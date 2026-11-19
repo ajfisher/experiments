@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161715">
+  <meta name="description" content="Pirate radio from parallel Melbournes. Listen to three impossible stations and find the caller on the other side.">
+  <link rel="canonical" href="https://wrongwave-fm.arcticchar16.chatgpt.site/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Wrongwave FM">
+  <meta property="og:description" content="Pirate radio from parallel Melbournes. Listen to three impossible stations and find the caller on the other side.">
+  <meta property="og:url" content="https://wrongwave-fm.arcticchar16.chatgpt.site/">
+  <meta property="og:image" content="https://wrongwave-fm.arcticchar16.chatgpt.site/assets/wrongwave-fm.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A green Melbourne tram floats above the rooftops of Fitzroy North under an orange eclipse.">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Wrongwave FM — Melbourne off-band receiver</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="receiver.css">
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5v14M17 5v14" stroke-width="5"/></symbol>
+    <symbol id="i-tape" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="7" cy="10.5" r="2.1"/><circle cx="17" cy="10.5" r="2.1"/><path d="m6 18 1.5-3h9l1.5 3"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4-8.4a6 6 0 0 1 0 8.4M4.5 4.5a10.6 10.6 0 0 0 0 15m15-15a10.6 10.6 0 0 1 0 15"/></symbol>
+    <symbol id="i-reel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.7" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><path d="M3 12h3l2-7 4 14 3-11 2 4h4"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+    <symbol id="i-notes" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="1.8"/><path d="M9 3v18m3-12h5m-5 4h4M3 7h3m-3 5h3m-3 5h3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V8a4 4 0 1 1 8 0v2m-4 5v2"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4.1" ry="9"/><path d="M3 12h18"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+    <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 1 1 16 0v3"/><rect x="3" y="12" width="4" height="8" rx="1.5"/><rect x="17" y="12" width="4" height="8" rx="1.5"/></symbol>
+  </svg>
+  <header class="masthead">
+    <div class="mast-inner">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <h1 class="wordmark">WRONGWAVE<span>FM</span></h1>
+      </div>
+      <p class="strapline">Pirate radio from<br>parallel Melbournes.</p>
+      <div class="head-tools">
+        <div class="local-clock"><svg class="icon"><use href="#i-globe"/></svg><span>MELBOURNE</span><time id="clock">--:--:--</time></div>
+        <button class="box-button" id="open-tapes"><svg class="icon"><use href="#i-tape"/></svg><span>Tape box</span><span class="count" id="tape-count">0</span></button>
+      </div>
+    </div>
+  </header>
+  <main class="workspace">
+    <section class="receiver" aria-label="Radio receiver">
+      <div class="hardware">
+        <div class="feed" id="feed">
+          <div id="scene-images" class="scene-images" aria-hidden="true"></div>
+          <canvas id="interference" aria-hidden="true"></canvas>
+          <div class="feed-vignette"></div>
+          <div class="feed-top">
+            <div class="carrier-tag"><span class="carrier-dot"></span><span id="carrier-state">Signal lock</span></div>
+            <button id="open-art" class="art-button" title="View the full station photograph" aria-label="View full station photograph"><svg class="icon"><use href="#i-expand"/></svg></button>
+          </div>
+          <div class="feed-caption">
+            <p class="location-line"><span></span><span id="location">Fitzroy North</span></p>
+            <h2 id="station-name">The Last Tram</h2>
+            <p class="description" id="station-description">A night service for the things you left behind.</p>
+          </div>
+        </div>
+        <div class="console">
+          <div class="console-top"><span class="instrument-label"><svg class="icon"><use href="#i-radio"/></svg>Field receiver</span><span class="vent" aria-hidden="true"></span></div>
+          <div class="readout-line"><output id="frequency" aria-label="Tuned frequency">88.3</output><div class="frequency-unit"><b>FM</b><span>MHz</span></div></div>
+          <div class="scope">
+            <div class="scope-label"><span id="scope-mode">Standby</span><span id="scope-right">Audio out</span></div>
+            <svg id="oscilloscope" viewBox="0 0 320 100" preserveAspectRatio="none" role="img" aria-label="Carrier strengths across the FM band"><path id="scope-trace" d="M0 82H320" fill="none" stroke="#aac18b" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+          </div>
+          <button class="listen-button" id="listen"><svg class="icon"><use id="play-icon" href="#i-play"/></svg><span id="listen-label">Listen live</span></button>
+          <div class="utility-row">
+            <button class="console-key" id="record"><svg class="icon record-icon"><use id="record-icon" href="#i-reel"/></svg><span id="record-label">Record tape</span></button>
+            <button class="console-key" id="perform"><svg class="icon"><use href="#i-pad"/></svg><span id="pad-label">Ring bell</span></button>
+          </div>
+          <label class="volume"><svg class="icon"><use href="#i-volume"/></svg><span class="sr-only">Speaker volume</span><input id="volume" type="range" min="0" max="100" value="70"><output id="volume-value">70%</output></label>
+        </div>
+      </div>
+      <div class="tuner">
+        <div class="band-label"><span class="instrument-label">FM band</span><small>Drag to tune</small></div>
+        <div id="dial" class="dial" role="slider" tabindex="0" aria-label="Tuning frequency" aria-valuemin="87.5" aria-valuemax="108" aria-valuenow="88.3" aria-valuetext="88.3 megahertz">
+          <canvas id="dial-canvas" aria-hidden="true"></canvas><div class="dial-needle" id="dial-needle"></div>
+        </div>
+        <div class="fine-tune">
+          <div class="tuning-knob" title="Turn the rim or use the arrow keys to tune by 0.1 MHz">
+            <input id="fine-frequency" type="range" min="87.5" max="108" step="0.1" value="88.3" aria-label="Fine-tuning dial" aria-valuetext="88.3 megahertz">
+            <span class="knob-grip" aria-hidden="true"><span class="knob-pointer"></span></span>
+          </div>
+          <span class="knob-label" aria-hidden="true">Fine tune</span>
+        </div>
+      </div>
+      <div class="wire"><span class="wire-label"><svg class="icon"><use href="#i-pad"/></svg><span id="wire-label">On the wire</span></span><p id="caption">“All aboard for Lost Property.”</p><button id="replay" title="Replay the station bulletin" aria-label="Replay station bulletin">Replay</button></div>
+    </section>
+    <section class="memory" aria-labelledby="memory-title">
+      <div class="section-heading"><h2 id="memory-title">Station memory</h2><button class="notes-button" id="open-notes"><svg class="icon"><use href="#i-notes"/></svg>Field notes <span id="notes-count">0/3</span></button></div>
+      <div class="preset-grid" id="presets"></div>
+    </section>
+    <footer><span class="foot-location"><svg class="icon"><use href="#i-headphones"/></svg> Stereo headphone mix</span><span class="shortcuts"><kbd>Space</kbd> Listen <kbd>←</kbd><kbd>→</kbd> Tune <kbd>P</kbd> Perform</span><button id="open-manual">Receiver manual</button></footer>
+  </main>
+  <dialog id="drawer" aria-labelledby="dialog-title">
+    <div class="dialog-shell"><div class="dialog-head"><span class="instrument-label" id="dialog-eyebrow">Wrongwave FM</span><button class="close-button" id="close-dialog" aria-label="Close panel"><svg class="icon"><use href="#i-close"/></svg></button></div><h2 id="dialog-title" tabindex="-1"></h2><div id="dialog-content"></div></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript>This receiver needs JavaScript to tune and synthesise its broadcasts.</noscript>
+  <!-- OFFLINE_ASSETS -->
+  <script src="worlds.js"></script>
+  <script src="voices.js"></script>
+  <script src="score.js"></script>
+  <script src="deck.js"></script>
+  <script src="instruments.js"></script>
+  <script src="receiver.js"></script>
+</body>
+</html>
