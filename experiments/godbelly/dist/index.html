@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#170f1d">
+  <meta name="description" content="A god ate the moon. Pilot a salvage ship into its gut, split time and steal it back. A playable cosmic-horror arcade heist.">
+  <title>GODBELLY — Lunar Salvage Arcade</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23221728'/%3E%3Cpath d='M29 7A14 14 0 1 0 33 26 13 13 0 0 1 29 7Z' fill='%23ff774c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" href="assets/barlow-condensed-black-italic.ttf" as="font" type="font/ttf" crossorigin>
+  <script defer src="flight.js"></script>
+  <script defer src="models.js"></script>
+  <script defer src="renderer.js"></script>
+  <script defer src="sound.js"></script>
+  <script defer src="arcade.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-salvage" viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="2"/><path d="M28 8c-7 4-9 13-5 19s10 8 17 5c-4 8-15 11-23 6-8-4-11-13-7-21C13 11 20 7 28 8Z" fill="currentColor"/><path d="M4 36 43 12M7 39l11-6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square"/></symbol>
+    <symbol id="icon-speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8c2.5 2 2.5 6 0 8m3-11c4.4 3.6 4.4 10.4 0 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="icon-silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="m16 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="icon-book" viewBox="0 0 24 24"><path d="M3 4c3.3-.4 6.4.3 9 2 2.6-1.7 5.7-2.4 9-2v14c-3.4-.1-6.3.3-9 2-2.7-1.7-5.6-2.1-9-2zm9 2v14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 20 20"><path d="m5 3 12 7-12 7z"/></symbol>
+    <symbol id="icon-pause" viewBox="0 0 20 20"><path d="M4 3h4v14H4zm8 0h4v14h-4z"/></symbol>
+    <symbol id="icon-rewind" viewBox="0 0 24 24"><path d="m12 5-9 7 9 7zm9 0-9 7 9 7z"/></symbol>
+    <symbol id="icon-thrust" viewBox="0 0 24 24"><path d="m14 1-10 13h7l-1 9 11-14h-8z"/></symbol>
+    <symbol id="icon-cross" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+    <symbol id="icon-trophy" viewBox="0 0 24 24"><path d="M7 3h10v5c0 4-2 6-5 7-3-1-5-3-5-7zm5 12v4m-4 2h8M7 5H3v2c0 3 2 5 5 5m9-7h4v2c0 3-2 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  </svg>
+  <main id="cabinet" data-screen="title">
+    <img hidden id="wall-print" src="assets/gut-etch.webp" alt="">
+    <img hidden id="home-print" src="assets/homebound.webp" alt="">
+    <section id="title-screen" aria-label="Title screen">
+      <div class="cover-plate" aria-hidden="true"><img src="assets/cover.webp" alt=""><div class="cover-shade"></div></div>
+      <div class="menu-body">
+        <div class="eyebrow title-tag"><i></i> A deep-space moon heist</div>
+        <h1 aria-label="Godbelly"><span aria-hidden="true">GOD</span><span aria-hidden="true">BELLY</span></h1>
+        <p class="premise">A god ate the moon.<br>Go in. Get it back.</p>
+        <div class="menu-actions">
+          <button class="launch" id="launch"><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Launch heist</span><kbd>Enter</kbd></button>
+          <button class="manual-link" id="open-manual"><svg aria-hidden="true"><use href="#icon-book"/></svg> Flight manual</button>
+        </div>
+      </div>
+      <footer class="deck">
+        <div class="deck-controls desktop-legend"><span><kbd>WASD</kbd><em>/</em><kbd>↑↓←→</kbd> Steer</span><span><kbd>Shift</kbd> Boost</span><span><kbd>Space</kbd> Rewind</span></div>
+        <div class="deck-controls touch-legend">Drag to steer <em>/</em> Tap to rewind</div>
+        <div class="record"><svg aria-hidden="true"><use href="#icon-trophy"/></svg><span>Best haul</span><strong id="best-score">000000</strong></div>
+      </footer>
+    </section>
+    <header id="topbar" class="topbar">
+      <div class="unit"><svg aria-hidden="true"><use href="#icon-salvage"/></svg><span>Lunar Salvage<span class="division"> Division</span></span></div>
+      <div class="utilities">
+        <button class="utility sound" id="sound" aria-label="Mute sound" title="Toggle sound (M)" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-speaker"/></svg><span>Sound on</span></button>
+        <span class="utility-rule"></span>
+        <button class="utility square" id="fullscreen" aria-label="Enter full screen" title="Full screen"><svg aria-hidden="true"><use href="#icon-expand"/></svg></button>
+      </div>
+    </header>
+    <section id="cockpit" aria-label="Flight deck" hidden>
+      <canvas id="world" aria-hidden="true"></canvas>
+      <canvas id="glass" aria-label="Flight controls. Drag to steer, or use the arrow keys or WASD." tabindex="-1"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+      <div class="hud-top">
+        <div class="sector"><span class="readout-label" id="sector-no">Organ 01 / 04</span><strong id="sector-name">The Gullet</strong></div>
+        <div class="route"><div class="route-label"><span id="route-caption">Inbound</span><span id="percent">0%</span></div><div class="route-track"><i id="route-fill"></i><b></b><b></b><b></b></div></div>
+        <div class="haul"><div class="flight-score"><span class="readout-label">Haul</span><strong id="score">000000</strong></div><button class="utility square" id="pause" aria-label="Pause flight" title="Pause (P or Esc)"><svg aria-hidden="true"><use href="#icon-pause"/></svg></button></div>
+      </div>
+      <div id="announcement" class="announcement" aria-live="polite"><span id="call-sign"></span><strong id="call-text"></strong></div>
+      <div id="toast" class="toast" aria-hidden="true"></div>
+      <div class="hud-bottom">
+        <div class="systems">
+          <div class="hull"><span class="readout-label">Hull</span><span class="plates" id="hull" aria-label="3 hull points"><i></i><i></i><i></i></span></div>
+          <button id="boost" class="system-button" aria-label="Hold to boost"><svg aria-hidden="true"><use href="#icon-thrust"/></svg><span>Boost</span><kbd>Shift</kbd><span class="meter"><i id="boost-fill"></i></span></button>
+        </div>
+        <div id="cargo" class="cargo" hidden><span class="tiny-moon"></span>Luna tethered</div>
+        <button id="rewind" class="system-button echo-button" aria-label="Rewind flight"><svg aria-hidden="true"><use href="#icon-rewind"/></svg><span>Rewind</span><kbd>Space</kbd><span class="cells" id="cells"><i></i><i></i></span></button>
+      </div>
+      <div id="critical" class="critical" hidden><span class="eyebrow" id="critical-caption">Hull breached</span><h2>One more timeline.</h2><button class="launch" id="last-chance"><svg aria-hidden="true"><use href="#icon-rewind"/></svg> Rewind <kbd>Space</kbd></button><div class="critical-clock"><i></i></div></div>
+      <div id="reversing" class="reversing" hidden><svg aria-hidden="true"><use href="#icon-rewind"/></svg> Rewinding</div>
+      <div id="homecoming" hidden><div><span class="eyebrow"><i></i>Recovery control</span><h2>Welcome home, Luna.</h2></div><button class="system-button" id="skip-outro">Flight report <kbd>Enter</kbd></button></div>
+    </section>
+    <dialog id="manual-dialog" class="panel manual-panel">
+      <div class="panel-inner">
+        <button class="close" data-close="manual-dialog" aria-label="Close flight manual"><svg aria-hidden="true"><use href="#icon-cross"/></svg></button>
+        <span class="eyebrow"><i></i>Pilot issue</span><h2>Flight manual</h2>
+        <p class="manual-intro">Fly into the god, catch the moon in the third organ, and make it out with your hull intact.</p>
+        <div class="instructions">
+          <div><span class="sample ring-sample"></span><p><strong>Fly through mint rings.</strong> Line up your white sight with the opening. Rings score points and refill boost.</p></div>
+          <div><span class="sample spore-sample">✷</span><p><strong>Punch through red spores.</strong> Hold boost before impact, or steer clear. Duck the spinning red membranes even at full thrust.</p></div>
+          <div><span class="sample echo-sample">≪</span><p><strong>Fly both sides of a fork.</strong> Rewind up to three seconds. Your echo repeats the old line while you take the other ring for a duet. Four fresh rings refill one rewind cell.</p></div>
+        </div>
+        <div class="bindings"><span><kbd>WASD</kbd> or <kbd>Arrows</kbd> to steer</span><span><kbd>Shift</kbd> boost</span><span><kbd>Space</kbd> rewind</span><span><kbd>Esc</kbd> pause</span></div>
+        <p class="touch-note">Drag anywhere in flight to steer with a mouse or touch screen. Hold the Boost button or tap Rewind.</p>
+        <button class="launch compact" data-close="manual-dialog">Got it</button>
+      </div>
+    </dialog>
+    <dialog id="pause-dialog" class="panel">
+      <div class="panel-inner"><span class="eyebrow"><i></i>Flight paused</span><h2>Holding orbit.</h2>
+        <div class="pause-actions"><button class="launch" id="resume"><svg aria-hidden="true"><use href="#icon-play"/></svg>Resume flight <kbd>Esc</kbd></button>
+          <button class="line-button" id="pause-manual">Flight manual</button>
+          <button class="line-button" id="pause-sound">Mute sound</button>
+          <button class="line-button" id="quit">Return to title</button></div>
+      </div>
+    </dialog>
+    <dialog id="result" class="panel result">
+      <div class="panel-inner">
+        <span class="eyebrow" id="outcome-kicker"><i></i>Flight report</span><h2 id="outcome-title">Hull breached.</h2>
+        <p id="outcome-line"></p>
+        <div class="result-score"><span class="readout-label" id="outcome-score-label">Final haul</span><strong id="final-score"></strong></div>
+        <div class="result-stats"><div><strong id="final-rings"></strong><span>Rings</span></div><div><strong id="final-duets"></strong><span>Duets</span></div><div><strong id="final-route"></strong><span>Route</span></div></div>
+        <div class="end-actions"><button class="launch" id="retry"><svg aria-hidden="true"><use href="#icon-play"/></svg>Fly again <kbd>Enter</kbd></button><button class="line-button" id="end-title">Title screen</button></div>
+      </div>
+    </dialog>
+    <noscript>This game uses JavaScript to fly the ship. Enable JavaScript and reload to play.</noscript>
+  </main>
+</body></html>
