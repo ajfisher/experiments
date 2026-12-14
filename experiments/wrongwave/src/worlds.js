@@ -26,5 +26,7 @@
       colour: '#78cbe7', alt: 'An orange payphone stands in the middle of the Yarra. A blue aurora glows inside the booth.'
     }
   ];
-  window.wrongwaveAsset = path => window.WrongwaveAssets?.[path] || path;
+  // CloudFront keeps /wrongwave in the address bar even when it serves index.html.
+  const scriptURL = document.currentScript.src || document.baseURI;
+  window.wrongwaveAsset = path => window.WrongwaveAssets?.[path] || new URL(path,scriptURL).href;
 })();

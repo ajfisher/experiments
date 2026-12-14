@@ -15,7 +15,7 @@
   const deck = new RadioDeck(saveTape,Boolean(receipt));
   let frequency=883, station=stations[0], strength=1, instruments;
   let starting=null, recordBusy=false, tapeCount=0, modal='', modalToken=0, toastTimer, padTimer;
-  let modalUrls=[], lastClock='', lastCaption='', currentTake=null;
+  let modalUrls=[], lastClock='', lastCaption='', currentTake=null, tapeContext=null;
   const artImages = new Map(), presetButtons = new Map();
   const setFineDial=bindFineDial($('fine-frequency'),tune);
   if (saved?.foundReturn === true && !foundReturn) saveLog();
@@ -232,9 +232,10 @@
   }
 
   function clearModalMedia() {
-    for (const audio of $('dialog-content').querySelectorAll('audio')) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    currentTake?.pause();
+    if (tapeContext) { tapeContext.close(); tapeContext=null; }
     for (const url of modalUrls) URL.revokeObjectURL(url);
-    modalUrls=[]; currentTake=null;
+    modalUrls=[];
   }
   function show(kind,eyebrow,title) {
     modalToken++; clearModalMedia(); modal=kind; const dialog=$('drawer');
@@ -288,6 +289,70 @@
       list.append(li);
     }
   }
+  // The experiments site allows WAV downloads but blocks blob: media URLs.
+  // Decode just the selected reel. The live receiver suspends when paused,
+  // so the tape box owns its own Web Audio output until the drawer closes.
+  function tapePlayer(tape,title,level) {
+    const row=node('div','tape-player'), button=action('',toggle,'pill-button');
+    const seek=node('input'), time=node('span','small-label');
+    seek.type='range'; seek.min=0; seek.max=tape.duration; seek.step=.01;
+    seek.setAttribute('aria-label','Seek in '+title+' recording');
+    function position(seconds) {
+      seek.value=seconds;
+      time.textContent=duration(seconds);
+      seek.setAttribute('aria-valuetext',time.textContent+' of '+duration(tape.duration));
+    }
+    function label(playing) {
+      const text=playing?'Pause':'Play';
+      button.replaceChildren(symbol(playing?'pause':'play'),text);
+      button.setAttribute('aria-label',text+' '+title+' recording');
+    }
+    async function toggle() {
+      const playing=currentTake?.button===button;
+      currentTake?.pause();
+      if (playing) return;
+      if (deck.active) pause();
+      let source, timer, start;
+      function disconnect() {
+        if (!source) return;
+        source.onended=null; source.stop(); source.disconnect(); source=null;
+      }
+      const take=currentTake={button,pause() {
+        clearInterval(timer); disconnect(); seek.oninput=null; level.oninput=null;
+        take.gain?.disconnect();
+        label(false); currentTake=null;
+      }};
+      label(true);
+      try {
+        const Audio=window.AudioContext || window.webkitAudioContext;
+        const ctx=tapeContext ??= new Audio();
+        await ctx.resume();
+        const buffer=await ctx.decodeAudioData(await tape.blob.arrayBuffer());
+        if (currentTake!==take) return;
+        take.gain=ctx.createGain();
+        take.gain.gain.value=level.valueAsNumber/100;
+        take.gain.connect(ctx.destination);
+        level.oninput=() => take.gain.gain.setTargetAtTime(level.valueAsNumber/100,ctx.currentTime,.018);
+        function playFromCursor() {
+          disconnect();
+          const offset=seek.valueAsNumber>=buffer.duration?0:seek.valueAsNumber;
+          start=ctx.currentTime-offset;
+          source=ctx.createBufferSource(); source.buffer=buffer;
+          source.connect(take.gain);
+          source.onended=() => { source.disconnect(); source=null; take.pause(); position(0); };
+          source.start(0,offset);
+        }
+        playFromCursor();
+        seek.oninput=playFromCursor;
+        timer=setInterval(() => position(ctx.currentTime-start),100);
+      } catch {
+        if (currentTake===take) { take.pause(); toast('Could not play this tape. Try downloading the WAV.'); }
+      }
+    }
+    seek.addEventListener('input',() => position(seek.valueAsNumber));
+    label(false); position(0); row.append(button,seek,time);
+    return row;
+  }
   async function openTapes() {
     const body=show('tapes','Receiver recordings','Tape box'), token=modalToken;
     body.append(node('p','dialog-intro','Pull up a reel, or take a stereo WAV with you. Each tape holds up to a minute of the receiver’s output.'));
@@ -299,6 +364,15 @@
       actions.append(action(deck.tape?.current?'Back to recording':'Record a tape',() => { close(); if (!deck.tape?.current) record(); },'pill-button primary-action','reel'));
       body.append(actions); return;
     }
+    const volume=node('label','volume'), level=node('input'), value=node('output');
+    level.type='range'; level.value=$('volume').value;
+    function updateVolume() {
+      value.textContent=level.value+'%';
+      level.style.setProperty('--gain',value.textContent);
+    }
+    level.addEventListener('input',updateVolume); updateVolume();
+    volume.append(symbol('volume'),node('span','sr-only','Tape volume'),level,value);
+    body.append(volume);
     const list=node('ol','tape-list');
     for (const tape of tapes) {
       const li=node('li','tape-row'), head=node('div','tape-heading');
@@ -306,8 +380,7 @@
       head.append(node('strong','',title),node('span','small-label',duration(tape.duration)+' stereo'));
       const meta=node('p','tape-meta'); meta.textContent=date(tape.created)+' · '+clock(tape.created)+' MEL';
       const url=URL.createObjectURL(tape.blob); modalUrls.push(url);
-      const player=node('audio'); player.controls=true; player.preload='none'; player.src=url; player.setAttribute('aria-label','Play the '+title+' recording');
-      player.addEventListener('play',() => { if (currentTake && currentTake!==player) currentTake.pause(); currentTake=player; if (deck.active) pause(); });
+      const player=tapePlayer(tape,title,level);
       const links=node('div','tape-options'); const file=node('a','','Download WAV');
       file.href=url; file.download='wrongwave-'+new Date(tape.created).toISOString().replace(/[:.]/g,'-')+'.wav';
       const erase=action('Erase',() => {

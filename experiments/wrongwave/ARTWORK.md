@@ -4,7 +4,7 @@ The four station photographs were generated with OpenAI’s built-in image gener
 
 ## The Last Tram
 
-[View the station artwork](dist/assets/art/tram.webp)
+[View the station artwork](src/assets/art/tram.webp)
 
 ```text
 Use case: stylized-concept. Asset: an original, full-bleed cinematic 16:9 landscape still for an independent Melbourne pirate radio receiver. One photograph, single uninterrupted composition, imaginary but utterly tangible. Meticulously art-directed practical effects and miniature model photography shot on 35mm with cinematic real light, a restrained grain, exquisite production design and crisp subject detail. This is the photograph alone: no graphic design, no title, no border, no logos and no watermark. Unclutter the bottom-left fifth where a title may be placed later.
@@ -14,7 +14,7 @@ A classic green and cream Melbourne W-class electric tram is impossibly suspende
 
 ## Underwater Flinders Street
 
-[View the station artwork](dist/assets/art/tide.webp)
+[View the station artwork](src/assets/art/tide.webp)
 
 ```text
 Use case: stylized-concept. Asset: an original, full-bleed cinematic 16:9 landscape still for an independent Melbourne pirate radio receiver. One photograph, single uninterrupted composition, imaginary but utterly tangible. Meticulously art-directed practical effects and miniature model photography shot on 35mm with cinematic real light, a restrained grain, exquisite production design and crisp subject detail. This is the photograph alone: no graphic design, no title, no border, no logos and no watermark. Unclutter the bottom-left fifth where a title may be placed later.
@@ -24,7 +24,7 @@ We are underwater, on a flooded Swanston Street in a world in which the sea has 
 
 ## The Ibis Exchange
 
-[View the station artwork](dist/assets/art/ibis.webp)
+[View the station artwork](src/assets/art/ibis.webp)
 
 ```text
 Use case: stylized-concept. Asset: an original, full-bleed cinematic 16:9 landscape still for an independent Melbourne pirate radio receiver. One photograph, single uninterrupted composition, imaginary but utterly tangible. Meticulously art-directed practical effects and miniature model photography shot on 35mm with cinematic real light, a restrained grain, exquisite production design and crisp subject detail. This is the photograph alone: no graphic design, no title, no border, no logos and no watermark. Unclutter the bottom-left fifth where a title may be placed later.
@@ -34,7 +34,7 @@ Several Australian white ibis birds, unmistakable long BLACK downward-curved bil
 
 ## The Return Channel
 
-[View the station artwork](dist/assets/art/return.webp)
+[View the station artwork](src/assets/art/return.webp)
 
 ```text
 Use case: stylized-concept. Asset: an original, full-bleed cinematic 16:9 landscape still for an independent Melbourne pirate radio receiver. One photograph, single uninterrupted composition, imaginary but utterly tangible. Meticulously art-directed practical effects and miniature model photography shot on 35mm with cinematic real light, a restrained grain, exquisite production design and crisp subject detail. This is the photograph alone: no graphic design, no title, no border, no logos and no watermark. Unclutter the bottom-left fifth where a title may be placed later.
