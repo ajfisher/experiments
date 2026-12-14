@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100a25">
+<title>Overclock — AJ Fisher</title>
+<meta name="description" content="It starts with a smile and a couple of bleeps. Turn up the sound and take the controls for a two-minute trip through the demoscene.">
+<link rel="canonical" href="https://experiments.ajf.io/overclock">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://experiments.ajf.io/overclock">
+<meta property="og:title" content="Overclock — AJ Fisher">
+<meta property="og:description" content="It starts with a smile and a couple of bleeps. Turn up the sound and take the controls for a two-minute trip through the demoscene.">
+<meta property="og:image" content="https://experiments.ajf.io/overclock/assets/overclock-card.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Overclock in pixel lettering beside a smiling CRT computer overlooking pink mountains at dusk.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Overclock — AJ Fisher">
+<meta name="twitter:description" content="It starts with a smile and a couple of bleeps. Turn up the sound and take the controls for a two-minute trip through the demoscene.">
+<meta name="twitter:image" content="https://experiments.ajf.io/overclock/assets/overclock-card.jpg">
+<meta name="twitter:image:alt" content="Overclock in pixel lettering beside a smiling CRT computer overlooking pink mountains at dusk.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Crect width='14' height='14' fill='%23100a25'/%3E%3Cpath fill='%23ff5e9a' d='M4 3h2v3H4zm4 0h2v3H8zM2 7h2v2H2zm8 0h2v2h-2zM4 9h6v2H4z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="on" viewBox="0 0 24 24"><path d="M1 9h4V7h2V5h2V3h3v18H9v-2H7v-2H5v-2H1zM15 8h2v2h2v4h-2v2h-2v-3h1v-2h-1zM18 4h2v2h2v3h2v6h-2v3h-2v2h-2v-3h2V7h-2z"/></symbol>
+ <symbol id="off" viewBox="0 0 24 24"><path d="M1 9h4V7h2V5h2V3h3v18H9v-2H7v-2H5v-2H1zM15 8h2v2h2v2h-2v-2h-2zm6 0h2v2h-2v2h-2v-2h2zM17 12h4v2h2v2h-2v-2h-4v2h-2v-2h2z"/></symbol>
+ <symbol id="expand" viewBox="0 0 24 24"><path d="M2 2h8v3H5v5H2zm12 0h8v8h-3V5h-5zM2 14h3v5h5v3H2zm17 0h3v8h-8v-3h5z"/></symbol>
+ <symbol id="contract" viewBox="0 0 24 24"><path d="M2 7h5V2h3v8H2zm12-5h3v5h5v3h-8zM2 14h8v8H7v-5H2zm12 0h8v3h-5v5h-3z"/></symbol>
+ <symbol id="triangle" viewBox="0 0 18 18"><path d="M2 1v16h3v-2h3v-2h3v-2h3V9h2V8h-2V7h-3V5H8V3H5V1z"/></symbol>
+ <symbol id="pause" viewBox="0 0 18 18"><path d="M3 2h4v14H3zm8 0h4v14h-4z"/></symbol>
+ <symbol id="gamepad" viewBox="0 0 26 20"><path fill-rule="evenodd" d="M4 2h18v2h2v4h2v10h-6v-2h-2v-2H8v2H6v2H0V8h2V4h2zm2 3v2H4v2h2v2h2V9h2V7H8V5zm13 0v2h2V5zm-3 3v2h2V8z"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m4 2 8 8 8-8 2 2-8 8 8 8-2 2-8-8-8 8-2-2 8-8-8-8z"/></symbol>
+</svg>
+<audio id="track" src="assets/overclock.mp3" preload="auto" playsinline></audio>
+<main id="stage">
+ <canvas id="screen" aria-label="Overclock"></canvas>
+ <div id="splash">
+  <div class="art"></div><div id="twinkles" aria-hidden="true"></div>
+  <section class="deck">
+   <div class="byline"><i></i>AJ FISHER PRESENTS<i></i></div>
+   <h1 aria-label="Overclock"><canvas width="1216" height="240" id="word"></canvas><b></b><b></b></h1>
+   <button id="launch" class="action"><span><svg><use href="#triangle"/></svg><strong>Play</strong></span></button>
+  </section>
+  <footer>
+   <button id="help"><svg><use href="#gamepad"/></svg>Controls</button>
+   <div class="warning"><svg viewBox="0 0 16 16"><path d="M7 1h2v2h1v2h1v2h1v2h1v2h1v2h1v2H1v-2h1v-2h1V9h1V7h1V5h1V3h1zM7 5v5h2V5zm0 6v2h2v-2z" fill-rule="evenodd"/></svg>Flashing lights &amp; fast motion</div>
+  </footer>
+ </div>
+ <div id="top" class="interface">
+  <button id="sound" title="Mute (M)" aria-label="Mute"><svg><use href="#on"/></svg></button>
+  <button id="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen"><svg><use href="#expand"/></svg></button>
+ </div>
+ <div id="transport" class="interface" hidden>
+   <button id="toggle" aria-label="Pause" title="Pause (Space)"><svg><use href="#pause"/></svg></button>
+   <div class="chapter" id="chapter"></div>
+   <output id="now">00:00</output>
+   <input id="seek" aria-label="Seek" type="range" min="0" max="127.5" value="0" step="0.01">
+   <time>02:08</time>
+   <button id="live" aria-pressed="true" title="Toggle autopilot (P)"><svg><use href="#gamepad"/></svg><span>Live</span></button>
+   <button id="back" title="Back to title (Esc)" aria-label="Back to title"><svg><use href="#close"/></svg></button>
+ </div>
+ <div id="status" role="status" hidden></div>
+</main>
+<dialog id="manual" aria-labelledby="help-title">
+ <div class="manualhead"><h2 id="help-title">Controls</h2><button aria-label="Close" id="dismiss"><svg><use href="#close"/></svg></button></div>
+ <p>Take the wheel or let it fly.</p>
+ <dl>
+  <dt>Steer</dt><dd>Move, drag or <kbd>WASD</kbd></dd>
+  <dt>Boost</dt><dd>Hold or <kbd>Shift</kbd></dd>
+  <dt>Play / pause</dt><dd><kbd>Space</kbd></dd>
+  <dt>Skip a scene</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
+  <dt>Autopilot</dt><dd><kbd>P</kbd></dd>
+  <dt>Mute / fullscreen</dt><dd><kbd>M</kbd> <kbd>F</kbd></dd>
+  <dt>Back to title</dt><dd><kbd>Esc</kbd></dd>
+ </dl>
+ <p class="touch">Hold boost to play along. Steer up or down to change pitch. Tap to show the controls.</p>
+</dialog>
+<script src="src/pixels.js"></script>
+<script src="src/geometry.js"></script>
+<script src="src/reactor.js"></script>
+<script src="src/water.js"></script>
+<script src="src/gravity.js"></script>
+<script src="src/bands.js"></script>
+<script src="src/return.js"></script>
+<script src="src/interceptor.js"></script>
+<script src="src/show.js"></script>
+<script src="src/title.js"></script>
+<script src="src/player.js"></script>
+</body>
+</html>

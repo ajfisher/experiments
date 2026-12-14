@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BucketBench — Frontier AI vs. a plastic bucket</title>
+<meta name="description" content="Four frontier AI models. Six real-world tasks. One $12.99 bucket. Only one model held water.">
+<meta property="og:title" content="BucketBench — Frontier AI vs. a plastic bucket">
+<meta property="og:description" content="A $12.99 bucket has achieved state-of-the-art performance on all six tasks.">
+<meta property="og:image" content="https://experiments.ajf.io/bucketbench/results.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BucketBench results. MultiPail passes all six physical tasks. ChatGPT, Claude, Gemini and Grok score zero.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%231853f5' d='M1 3H31L27 29H5Z'/%3E%3Cpath stroke='white' fill='none' stroke-width='2' d='M6 9a10 10 0 0 0 20 0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<a href="#" class="brand" aria-label="BucketBench home"><svg viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" d="M2 3h32v5H2zM4 10h28l-3 20q-.3 2-3 2H10q-2.7 0-3-2z"/><path d="M9.5 13a8.5 8.5 0 0 0 17 0" stroke="white" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>BucketBench</a>
+<nav><a href="#leaderboard">Leaderboard</a><button data-action="method">Methodology</button><a class="video" href="https://bsky.app/profile/852dude.bsky.social/post/3n4lqqdaqtc2p" target="_blank" rel="noopener">Original video <i data-i="out"></i></a></nav>
+<button class="share" data-action="share"><i data-i="share"></i>Share results</button>
+</div></header>
+<main class="wrap">
+<section class="hero">
+<div class="intro">
+<div class="meta"><span></span> BENCHMARK REPORT <b>/</b> DEC 2026</div>
+<h1>Frontier AI vs.<br><em>a plastic bucket.</em></h1>
+<p>We evaluated four leading AI models and a $12.99 MultiPail on six real-world tasks. Only one held water.</p>
+<div class="actions"><button class="primary" id="run"><i data-i="play"></i>Run benchmark</button><button data-action="paper"><i data-i="doc"></i>Read paper</button></div>
+</div>
+<figure>
+<img id="pail" width="1254" height="1254" src="multipail.png" alt="Blue MultiPail with a wide flared dustpan, ribbed paint tray and pointed pouring spout on the opposite side.">
+<svg class="specs" viewBox="0 0 600 450" aria-hidden="true">
+  <path d="M19 129h134l51 43M579 247H438l-48 47" stroke="#7195cc" stroke-width="1.4" fill="none"/>
+  <g fill="#1555ef" stroke="#fff" stroke-width="2"><circle cx="204" cy="172" r="4.5"/><circle cx="390" cy="294" r="4.5"/></g>
+  <text x="19" y="121">5 US GAL</text><text x="579" y="239" text-anchor="end">0 TOKENS</text>
+</svg>
+</figure>
+</section>
+<section id="leaderboard">
+<div class="bar"><h2>Leaderboard</h2><span class="version">v1.0</span>
+<div class="switch"><button id="matrix" aria-pressed="true"><i data-i="grid"></i>Table</button><button id="ranking" aria-pressed="false"><i data-i="bars"></i>Chart</button></div>
+<button id="save" aria-label="Download results as PNG" title="Download results as PNG"><i data-i="down"></i></button></div>
+<div id="results"></div>
+<div class="below"><span id="status" role="status">Select a task to inspect the test notes.</span><button data-action="add"><i data-i="plus"></i>Add a test</button></div>
+</section>
+<section class="notes"><div><div class="meta">01 / KEY FINDING</div><h3>Scaling laws hold up.</h3><p>Stacking two buckets increased available capacity by 100% once we took them apart. Stacking two language models produced a longer answer about buckets.</p></div>
+<div><div class="meta">02 / EFFICIENCY</div><h3>Zero inference cost.</h3><p>We left the winning model running overnight. In the morning the water was still there. Our electricity meter attributed the entire load to the fridge.</p></div>
+<div><div class="meta">03 / LIMITATIONS</div><h3>Potential contamination.</h3><p>There is evidence that the winning model was specifically designed for the tasks in the evaluation set. We have asked the manufacturer to look into this.</p></div></section>
+</main>
+<footer class="wrap"><span>BucketBench · Independent satire · No models were wetted.</span><button data-action="method">Methodology</button><a href="https://bsky.app/profile/852dude.bsky.social/post/3n4lqqdaqtc2p" target="_blank" rel="noopener">Original video ↗</a></footer>
+<dialog><button id="close" aria-label="Close"><i data-i="x"></i></button><div id="content"></div></dialog>
+<script src="app.js"></script>
+</body></html>

@@ -1,0 +1,35 @@
+# Local material, backups, credentials and standalone editions
+/.local/
+/exports/
+.openai/
+.DS_Store
+.env
+.env.*
+*.pem
+*.key
+*.sqlite*
+*.tfstate*
+.terraform/
+node_modules/
+__pycache__/
+*.pyc
+
+# Generated hosted pages and media
+dist/
+aws-dist/
+build/
+.godbelly-stage-*/
+.experiments-stage-*/
+*.mp4
+*.wav
+*.h264
+/experiments/bucketbench/checks/
+/experiments/bucketindex/checks/
+/experiments/overclock/checks/
+/experiments/overclock/first-cut/
+/experiments/overclock/src/bands.js
+/experiments/overclock/assets/overclock.mp3
+/experiments/godbelly/GODBELLY.html
+/experiments/bucket*/src/multipail.png
+/experiments/bucketbench/src/results.png
+/experiments/bucketindex/src/preview.png
