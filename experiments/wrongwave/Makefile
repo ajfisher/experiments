@@ -1,0 +1,19 @@
+.NOTPARALLEL:
+.DEFAULT_GOAL := help
+
+guard = python3 tools/guard.py
+
+.PHONY: help dist check-dist portable
+help:
+	@echo 'make dist         Build dist/ for experiments.ajf.io/wrongwave/'
+	@echo 'make check-dist   Test the hosted URLs, broadcasts and tape box locally'
+	@echo 'make portable     Build ../Wrongwave FM.html for offline listening'
+
+dist:
+	$(guard) build node tools/dist.mjs
+
+check-dist: dist
+	$(guard) focused node tools/check-dist.cjs
+
+portable:
+	$(guard) build node pack.mjs
