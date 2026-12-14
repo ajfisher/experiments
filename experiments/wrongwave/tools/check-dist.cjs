@@ -1,6 +1,8 @@
-// Use a real loopback origin. Chrome fetches AudioWorklets outside page.route().
+// Chrome fetches AudioWorklets outside page.route(). Serve local checks on
+// loopback and use the public HTTPS origin directly for --live.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
 const { createServer } = require('node:http');
 const { extname, resolve } = require('node:path');
@@ -8,6 +10,7 @@ const { pathToFileURL } = require('node:url');
 
 const base = '/wrongwave/';
 const canonical = 'https://experiments.ajf.io' + base;
+const live = process.argv.includes('--live');
 const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css',
   '.woff2':'font/woff2', '.mp3':'audio/mpeg', '.webp':'image/webp', '.jpg':'image/jpeg' };
 const requests = new Set(), errors = [];
@@ -44,12 +47,26 @@ async function localSite() {
   return server;
 }
 
+async function checkDeployment(page) {
+  // Only request public files tracked in dist/. Ignore local scratch files.
+  const files = execFileSync('git',['ls-files','-z','--','dist/'],{encoding:'utf8'}).split('\0').filter(Boolean);
+  assert(files.includes('dist/index.html'));
+  for (const file of files) {
+    const url = canonical+file.slice('dist/'.length);
+    const response = await page.request.get(url,{maxRedirects:0,timeout:8000});
+    assert.equal(response.status(),200,url);
+    assert((await response.body()).equals(readFileSync(file)),'Live file differs from '+file);
+    console.log('OK live bytes',file);
+  }
+}
+
 async function checkPaths(page,origin) {
   for (const path of [base,base+'index.html',base.slice(0,-1)]) {
     requests.clear();
     const response = await page.goto(origin+path);
     assert.equal(response.status(),200);
     assert.equal(page.url(),origin+path);
+    assert((await response.body()).equals(readFileSync('dist/index.html')),'Unexpected HTML at '+path);
     await page.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all([...document.images].map(image => image.decode()));
@@ -88,7 +105,9 @@ async function checkTapes(page) {
   await page.waitForFunction(()=>document.querySelector('#record-label').textContent.includes('0:01'));
   await page.click('#record');
   await page.waitForFunction(()=>document.querySelector('#tape-count').textContent==='1');
-  assert(requests.has('tape-worklet.js'));
+  // The loopback server sees worklet requests even when Playwright cannot.
+  // Both modes also fail on Chrome's ScriptProcessor fallback warning.
+  if (!live) assert(requests.has('tape-worklet.js'));
   await page.reload();
   await page.click('#open-tapes');
   const wav = await download(page,page.getByText('Download WAV'));
@@ -149,14 +168,26 @@ async function checkStations(page) {
 }
 
 (async () => {
-  const server = await localSite();
+  const server = live ? null : await localSite();
   let browser;
   try {
-    const origin = 'http://127.0.0.1:'+server.address().port;
-    browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-      args:['--wrongwave-worker','--disable-breakpad','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+    const origin = live ? new URL(canonical).origin : 'http://127.0.0.1:'+server.address().port;
+    const args = ['--wrongwave-worker','--disable-breakpad'];
+    if (!live) args.push('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1');
+    browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args});
     const page = await browser.newPage();
     page.setDefaultTimeout(8500);
+    if (live) {
+      console.log('Checking',canonical);
+      await checkDeployment(page);
+      page.on('response',response=>{
+        const url = new URL(response.url());
+        if (url.origin!==origin) return;
+        if (response.status()>=400) errors.push(response.status()+' '+url.pathname);
+        if (response.request().isNavigationRequest()) requests.add('index.html');
+        else if (url.pathname.startsWith(base)) requests.add(url.pathname.slice(base.length));
+      });
+    }
     page.on('pageerror',error=>errors.push(error.message));
     page.on('console',msg=>{
       if (msg.type()==='error' || msg.text().includes('ScriptProcessorNode')) errors.push(msg.text());
@@ -167,6 +198,6 @@ async function checkStations(page) {
     assert.deepEqual(errors,[]);
   } finally {
     await browser?.close();
-    server.close();
+    server?.close();
   }
 })().catch(error=>{ console.error(error,errors); process.exitCode=1; });

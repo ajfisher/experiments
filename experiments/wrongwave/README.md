@@ -22,6 +22,8 @@ Run `make check-dist` with Google Chrome and the Playwright Node package availab
 NODE_PATH="$HOME/dev/tools/node_modules" AJF_HANDLERS="$HOME/dev/ajf.io/code/handlers" make check-dist
 ```
 
+After an upload, run `NODE_PATH="$HOME/dev/tools/node_modules" make check-live` from this Git checkout. It compares every tracked file in **dist/** with the public HTTPS response and runs the same playthrough in a fresh Chrome session. This check leaves the build and the bucket untouched.
+
 ## Listening
 
 Listen for one clue from each of the three announcers. Once they’re all in your field notes, you can tune the return frequency. Drag across the band for a coarse sweep, or turn the fine-tuning dial for 0.1 MHz steps. The dial also supports a scroll wheel and arrow keys. **P** plays the current station’s instrument. **R** starts or finishes a stereo WAV recording. The tape box holds your recordings and the field notes remember the clues in the browser where you listened.
