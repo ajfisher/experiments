@@ -4,25 +4,25 @@ The ship, obstacles, tunnel geometry, lighting, flight simulation, percussion an
 
 ## Cover
 
-[View the cover](dist/assets/cover.webp)
+[View the cover](src/assets/cover.webp)
 
 > Create an original full-bleed text-free landscape 16:9 cover illustration for an arcade game. A monumental deep-space leviathan, seen three-quarter front on the RIGHT side of frame, opening a terrifyingly lovely circular lamprey maw at x 71%, y 44%. A bright small cratered ivory moon hangs in the velvety pitch-black core of the mouth, beyond two broken rings of long off-white needle fangs; orange-vermilion lips and gums. A tiny orange short-winged rescue craft with a thin arcing orange engine trail races toward the opening for scale. Show the animal's outer horned skull, rolling ridges of hide and huge streaming ribbed fins trailing off the upper/right edge. The LEFT 40% stays very dark open deep-violet space with just a few pinpoint stars for later typography; let the image flow organically across the width. No lettering. Style: extraordinary 1970s cosmic-horror science-fiction paperback original, like hand cut linocut relief engraving and offset print; meticulous ivory crosshatching and stipple describe the heavy organic anatomy, really bold silhouette, hard black pools of shadow, electric lilac edge lighting, sparse blazing vermilion red-orange accents and delicate aged paper texture. Near-black purple, lilac, warm ivory, vermilion only. Strikingly graphic and readable at a distance, lovely ink craft close up. The moon must read unmistakably as a small perfectly round MOON, with cratered texture, clearly detached from the creature deep inside the mouth. Wide cinematic composition, edge to edge image. No type, logos, UI, border, frames or watermark.
 
 ## Living wall
 
-[View the engraved material](dist/assets/gut-etch.webp)
+[View the engraved material](src/assets/gut-etch.webp)
 
 > A square 1:1 seamless tiling material texture, for the interior surface of a cosmic leviathan, rendered exclusively as a beautifully hand-engraved monochrome scientific natural-history plate. Perfectly flat top-down close view of an alien whalebone and gill-lamella tissue surface. Across the entire tile form several broad sweeping intersecting C-shaped gill folds and interrupted concentric crescent scallops, with interwoven fine muscle fibers, rough little pores and occasional tiny irregular barnacle sockets. Large serpentine folds and little fluted ridges read from a distance. Dense graceful old-fashioned relief engraving, diagonal crosshatching and delicate parallel curved lines, ink on buff paper. Mostly uniform mid-tones punctuated by cream highlights and small deep-black engraved creases. Uninterrupted surface, edge to edge. Distribute detail evenly, balance all four edges so they join convincingly. No main focal point or central seam. No picture of a whole animal or object. No identifiable face, eyes, teeth, limbs, side view, lighting gradient, drop shadow, vignette, border, label, numbers, logo, or lettering. A tactile tileable flat texture, organically patterned at multiple scales; a masterful hand-inked illustration evocative of 1970s cosmic horror.
 
 ## Homebound
 
-[View the flyover background](dist/assets/homebound.webp)
+[View the flyover background](src/assets/homebound.webp)
 
 > Make an original cinematic landscape 16:9 full-bleed victory backdrop illustration for a sci-fi arcade game, with no text. Seen from high in space after a lunar heist. The graceful, visibly CURVED limb of a vast Earth-like planet fills the lower RIGHT, sweeping from near bottom center out toward the right edge midway up. A blazing veil-thin vermilion and pale ivory sunrise sweeps along the atmospheric limb. Delicately engraved spiral cloud formations, small oceans and landmasses on the surface below, not a barren rocky sphere. Far back in the upper LEFT third, a foreshortened, now distant great cosmic leviathan with a horned skull, immense flowing skeletal fins and a round, clearly EMPTY, startled dark circular lamprey mouth rimmed by ivory teeth. A sense of an enormous living presence shrinking into the distance. Its full silhouette can fit within the upper-left quarter, leaving most of this picture open. The horizontal middle band and middle-right are continuous mostly empty near-black violet space with just a few pinprick stars, designed to receive a moving spacecraft and moon dynamically later. No satellite, rocket, spacecraft, moon, lettering, labels, emblems, or framing. Extraordinary 1970s cosmic-horror paperback/arcade cabinet art, finely hand-cut relief engraving, offset halftone, intricate warm bone and soft lilac ink hatching, heavy dark purple shadows, restrained vermilion-coral accents. Beautiful limited inks and atmospheric perspective. Epic altitude, the triumph and stillness of having escaped. Single continuous scene without typography.
 
 ## Type
 
-Barlow Condensed and Space Mono are distributed under the SIL Open Font License. Both licenses are embedded in the portable game. [Barlow license](dist/assets/barlow-license.txt) · [Space Mono license](dist/assets/space-mono-license.txt)
+Barlow Condensed and Space Mono are distributed under the SIL Open Font License. Both licenses are embedded in the portable game. [Barlow license](src/assets/barlow-license.txt) · [Space Mono license](src/assets/space-mono-license.txt)
 
 ## Launch-week references
 

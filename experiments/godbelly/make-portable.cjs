@@ -2,7 +2,7 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const source=path.join(__dirname,'dist');
+const source=path.join(__dirname,'src');
 const read=name=>fs.readFileSync(path.join(source,name),'utf8');
 const mime={'.ttf':'font/ttf','.webp':'image/webp'};
 function asset(name){

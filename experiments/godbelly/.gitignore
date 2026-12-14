@@ -1,0 +1,5 @@
+/dist/
+/build/
+/.godbelly-stage-*/
+/node_modules/
+.DS_Store

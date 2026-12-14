@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const base = path.join(__dirname, '../dist');
+const base = path.join(__dirname, '../src');
 const sandbox = {window:{}};
 for (const file of ['flight.js','models.js','renderer.js','sound.js','arcade.js']) {
   const script = new vm.Script(fs.readFileSync(path.join(base,file),'utf8'),{filename:file});
