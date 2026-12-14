@@ -22,6 +22,7 @@ html=html.replace(/\s*<script defer src="([^"]+)"><\/script>/g,(_,name)=>{
 });
 const licenses=['assets/barlow-license.txt','assets/space-mono-license.txt'].map(read).join('\n\n');
 html=html.replace('</body>',()=>'<script type="text/plain" id="font-licenses">'+licenses+'</script>\n<script>\n'+scripts.join('\n')+'\n</script>\n</body>');
-const output=path.join(__dirname,'GODBELLY.html');
+const output=path.resolve(__dirname,'../../exports/GODBELLY.html');
+fs.mkdirSync(path.dirname(output),{recursive:true});
 fs.writeFileSync(output,html);
 console.log('Packed '+path.basename(output)+' ('+Math.round(Buffer.byteLength(html)/1024)+' KiB).');

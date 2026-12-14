@@ -1,6 +1,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
 (async()=>{
+ fs.mkdirSync('checks',{recursive:true});
  const browser=await chromium.launch({...(process.env.BB_CHROME?{executablePath:process.env.BB_CHROME}:{channel:'chrome'}),args:['--bucketbench-worker']});
  try{
  const p=await browser.newPage({viewport:{width:1440,height:1040}}),errors=[];
@@ -72,7 +73,7 @@ const {pathToFileURL}=require('node:url');
  const size=await p.evaluate(async()=>{const i=new Image();i.src=document.querySelector('meta[property="og:image"]').content;await i.decode();return [i.naturalWidth,i.naturalHeight]});
  assert.deepEqual(size,[1200,630]);
  assert.deepEqual(visited,['index.html','index.html','index.html','results.png']);
- assert(fs.readFileSync('dist/index.html').equals(fs.readFileSync('../BucketBench.html')));
+ assert(fs.readFileSync('dist/index.html').equals(fs.readFileSync('../../exports/BucketBench.html')));
  assert.equal(errors.length,0);console.log('Local deployment rehearsal passed',folder||'with default routing');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

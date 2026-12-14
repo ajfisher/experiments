@@ -1,0 +1,13 @@
+{
+  "slug": "bucketbench",
+  "title": "BucketBench",
+  "description": "Four frontier AI models and a plastic bucket tackle six physical tasks.",
+  "date": "2026-12-14",
+  "type": "satire",
+  "tags": [
+    "benchmark",
+    "interactive"
+  ],
+  "thumbnail": "results.png",
+  "status": "published"
+}

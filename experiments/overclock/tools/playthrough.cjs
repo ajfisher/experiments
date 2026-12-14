@@ -7,7 +7,7 @@ const open=require('./browser.cjs')
  const {browser,page,errors}=await open()
  try{
   await page.setViewportSize({width:1920,height:1080})
-  await page.goto('file://'+path.resolve('../Overclock.html'),{waitUntil:'domcontentloaded',timeout:7000})
+  await page.goto('file://'+path.resolve('../../exports/Overclock.html'),{waitUntil:'domcontentloaded',timeout:7000})
   await page.evaluate(()=>{
     const track=document.querySelector('audio')
     const canvas=document.querySelector('#screen')

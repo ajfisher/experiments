@@ -2,7 +2,7 @@
 // loopback and use the public HTTPS origin directly for --live.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const assets = require('./assets.cjs');
 const { readFileSync } = require('node:fs');
 const { createServer } = require('node:http');
 const { extname, resolve } = require('node:path');
@@ -48,9 +48,7 @@ async function localSite() {
 }
 
 async function checkDeployment(page) {
-  // Only request public files tracked in dist/. Ignore local scratch files.
-  const files = execFileSync('git',['ls-files','-z','--','dist/'],{encoding:'utf8'}).split('\0').filter(Boolean);
-  assert(files.includes('dist/index.html'));
+  const files = ['index.html', 'wrongwave.js', ...assets].map(file => 'dist/' + file);
   for (const file of files) {
     const url = canonical+file.slice('dist/'.length);
     const response = await page.request.get(url,{maxRedirects:0,timeout:8000});

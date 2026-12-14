@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const rootHosted = process.argv.includes('--site');
-const output = rootHosted ? 'build' : 'dist';
+const output = rootHosted ? 'build' : (process.env.EXPERIMENT_OUTPUT || 'dist');
 const prefix = rootHosted ? '' : '/godbelly/';
 const canonical = 'https://experiments.ajf.io/godbelly';
 const card = 'assets/godbelly-card.jpg';

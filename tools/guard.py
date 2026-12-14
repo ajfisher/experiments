@@ -1,9 +1,9 @@
-"""Run one Wrongwave job at a time, tracking the process tree including detached browsers."""
+"""Run one collection job at a time, tracking the process tree including detached browsers."""
 import fcntl, os, time, sys, subprocess, selectors, signal, tempfile
 from pathlib import Path
 
 BUDGET = 4*1024*1024  # KiB
-LOCK = Path(tempfile.gettempdir()) / 'ajf-wrongwave-worker.lock'
+LOCK = Path(tempfile.gettempdir()) / 'ajf-experiments-worker.lock'
 handle = LOCK.open('a+')
 fcntl.flock(handle, fcntl.LOCK_EX|fcntl.LOCK_NB)
 handle.seek(0)
@@ -18,7 +18,9 @@ def table():
     return out
 def say(*a):
     print(*a, flush=True)
-stale = [(i,x[4][:90]) for i,x in table().items() if i in last or x[1] in last or '--wrongwave-worker' in x[4] and 'Chrome' in x[4]]
+markers = [f'--{p.name}-worker' for p in (Path(__file__).resolve().parents[1]/'experiments').iterdir() if p.is_dir()]
+stale = [(i,x[4][:90]) for i,x in table().items()
+         if i in last or x[1] in last or ('Chrome' in x[4] and any(m in x[4] for m in markers))]
 if stale:
     raise SystemExit(f'Previous workers still alive {stale}')
 args=sys.argv[1:]
@@ -59,8 +61,8 @@ tail=''
 history=[]
 failed=False
 try:
-    while job.poll() is None:
-        for key,_ in watch.select(.28):
+    while True:
+        for key,_ in watch.select(.08 if not history else .25):
             raw=os.read(key.fd,8192)
             if raw:
                 progress=time.monotonic()
@@ -80,6 +82,8 @@ try:
             say('STOP',groups,'RSS',rss,'KiB',cpu,'CPU',tail)
             stop()
             failed=True
+            break
+        if job.poll() is not None:
             break
         if now-report>12:
             say('PGID',sorted(groups),'RSS',rss//1024,'MiB CPU',cpu,'last output',round(now-progress,1),'s ago')

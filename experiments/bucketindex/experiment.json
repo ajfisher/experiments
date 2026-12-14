@@ -1,0 +1,16 @@
+{
+  "slug": "bucketindex",
+  "title": "Bucket Conversion Index",
+  "description": "How long can you resist buying a bucket? Time yourself against the demonstration.",
+  "date": "2026-12-14",
+  "type": "interactive",
+  "tags": [
+    "video",
+    "poll"
+  ],
+  "thumbnail": "preview.png",
+  "status": "published",
+  "localInputs": [
+    "bucketindex-original.mp4"
+  ]
+}

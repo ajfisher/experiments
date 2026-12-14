@@ -1,0 +1,13 @@
+{
+  "slug": "overclock",
+  "title": "Overclock",
+  "description": "A tiny phosphor grin, 68 bars in F-sharp minor and a flight over the Yarra.",
+  "date": "2026-12-14",
+  "type": "demo",
+  "tags": [
+    "webgl",
+    "music"
+  ],
+  "thumbnail": "assets/overclock-card.jpg",
+  "status": "published"
+}

@@ -2,9 +2,9 @@
 
 One tiny phosphor grin, 68 bars in F-sharp minor and a flight over the Yarra. The second cut runs for 2 minutes and 7.5 seconds at 128 BPM.
 
-Open **../Overclock.html** in a WebGL 2 browser, turn on sound and press **Play**. Everything is embedded. You can also open **index.html** directly alongside its assets. For a screening, use **../Overclock.mp4**. It starts on the first note and excludes the title menu and playback controls.
+Run `make portable` here, then open **../../exports/Overclock.html** in a WebGL 2 browser, turn on sound and press **Play**. Everything is embedded. Once the generated audio and bands are present, you can also open **index.html** directly alongside its assets. For a screening, use **../../exports/Overclock.mp4**. It starts on the first note and excludes the title menu and playback controls.
 
-The lossless soundtrack is in **build/overclock.wav**. The first cut is archived in **first-cut/** for comparison.
+The lossless soundtrack is in **build/overclock.wav**. The first cut is archived locally in `../../exports/overclock-first-cut/`. Rendered films and archives are outside Git.
 
 The performance has flashing lights, rapid movement and a substantial increase in volume after the quiet opening.
 
@@ -12,7 +12,7 @@ The performance has flashing lights, rapid movement and a substantial increase i
 
 Run `make dist` from this directory after editing the player. The upload directory is **dist/**. It contains the page, one JavaScript bundle, CSS, artwork, music, fonts and licences. The films, masters and test captures stay outside it.
 
-The ajf.io origin handler maps both `/overclock` and `/overclock/` to `/overclock/index.html`. The hosted player uses explicit `/overclock/` resource URLs so the browser can load the site at either address. Open **../Overclock.html** for offline viewing.
+The ajf.io origin handler maps both `/overclock` and `/overclock/` to `/overclock/index.html`. The hosted player uses explicit `/overclock/` resource URLs so the browser can load the site at either address. Open **../../exports/Overclock.html** for offline viewing.
 
 The share link is [experiments.ajf.io/overclock](https://experiments.ajf.io/overclock). The Open Graph and X card tags in **index.html** point to **assets/overclock-card.jpg**. After changing the title artwork, run `make card` to capture a new 1200 × 630 preview without the player controls. Run `make dist` to include it in the upload.
 
@@ -46,7 +46,7 @@ The editable site has no framework, network services or runtime packages. The Ma
 
 | Command | Output |
 | --- | --- |
-| `make portable` | Synthesises the score when needed, encodes MP3 and embeds scripts, fonts, licences, cover and music into ../Overclock.html |
+| `make portable` | Synthesises the score when needed, encodes MP3 and embeds scripts, fonts, licences, cover and music into ../../exports/Overclock.html |
 | `make movie` | Renders 7,650 frames, then writes build/Overclock.mp4 and checks the stream counts |
 | `make check` | Checks desktop and emulated touch playback from the packaged file |
 | `make playthrough` | Plays the complete show with input and reports frame counts for each 15-second interval and the last 7.5 seconds |

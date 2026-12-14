@@ -8,7 +8,7 @@ const open=require('./browser.cjs')
    const p=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}})
    p.setDefaultTimeout(4500)
    p.on('pageerror',e=>{throw e})
-   await p.goto('file://'+path.resolve('../Overclock.html'),{waitUntil:'domcontentloaded'})
+   await p.goto('file://'+path.resolve('../../exports/Overclock.html'),{waitUntil:'domcontentloaded'})
    await p.evaluate(()=>document.fonts.ready)
    const rects=await p.evaluate(()=>['#top','#launch','footer','#help','.warning'].map(s=>{
       const {x,y,width,height}=document.querySelector(s).getBoundingClientRect()

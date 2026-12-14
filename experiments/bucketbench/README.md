@@ -1,13 +1,12 @@
 # BucketBench
 
-Open [the standalone page](../BucketBench.html) offline. The site and the share card use a static render based on [MultiPail’s product photography](https://www.edgeconcepts.work/). The original rotation experiment is in archive/ and is excluded from the build.
+Run `make portable` in this folder, then open `../../exports/BucketBench.html` offline. The site and the share card use a static render based on [MultiPail’s product photography](https://www.edgeconcepts.work/). The original rotation experiment is in archive/ and is excluded from the build.
 
 ## Deploy
 
-The prepared dist/ directory contains index.html and results.png. No rebuild is needed. Upload the social card first so the preview is available when the page goes live.
+Run `make dist` here to build `dist/index.html` and copy the saved card from `src/results.png`. Upload the social card first so the preview is available when the page goes live.
 
 ```sh
-cd experiments/bucketbench
 aws s3 cp dist/results.png s3://experiments.ajf.io/bucketbench/results.png --content-type image/png &&
 aws s3 cp dist/index.html s3://experiments.ajf.io/bucketbench/index.html --content-type 'text/html; charset=utf-8'
 ```
@@ -24,4 +23,4 @@ Run from this directory with Node, Python 3, cwebp, Chrome and Playwright instal
 NODE_PATH="$HOME/dev/tools/node_modules" AJF_HANDLERS="$HOME/dev/ajf.io/code/handlers" make ready
 ```
 
-The build packs the standalone page. Browser checks generate the 1200 × 630 share image in dist/ and a printable paper in checks/. They intercept hosted requests locally and exercise the URL rewrites and security headers without contacting production. Only deploy after a successful exit.
+The browser checks generate a fresh 1200 × 630 share image in dist/ and a printable paper in checks/. Run `make card` to update the versioned card after artwork changes. They intercept hosted requests locally and exercise the URL rewrites and security headers without contacting production. Only deploy after a successful exit.
