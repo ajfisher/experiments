@@ -99,7 +99,7 @@ p { margin: 0; font-family: Bitter, Georgia, serif; font-weight: 400 }
 
 #work { container: catalogue / inline-size }
 .tools { border-bottom: 1px solid var(--rule); margin: 0 0 30px; color: var(--muted) }
-.filters { gap: clamp(18px, 2.7vw, 44px) }
+.filters { gap: clamp(18px, 2.7vw, 44px); flex-wrap: wrap; row-gap: 0 }
 .filters button { position: relative; min-height: 52px; font-weight: 600 }
 .filters sup { margin-left: 4px; font-size: .7em }
 .filters [aria-pressed=true]::after {
@@ -185,7 +185,7 @@ footer { margin: 76px 0 0; padding: 26px 0 36px; border-top: 1px solid var(--rul
   .intro { margin: 34px 0 25px; min-height: 0 }
   .intro p { font-size: 1.05rem; max-width: 50vw }
   .wide { display: none }
-  .filters { gap: 16px }
+  .filters { column-gap: 16px }
   .filters button { font-size: .92rem }
   .views button { width: 40px }
   .list article { padding-left: 0 }
@@ -202,7 +202,7 @@ footer { margin: 76px 0 0; padding: 26px 0 36px; border-top: 1px solid var(--rul
   .motion { right: calc(-6vw - 8px) }
   .remix { right: calc(36px - 6vw) }
   .tools { margin-bottom: 22px }
-  .filters { gap: 3.6vw; flex-wrap: wrap; row-gap: 0 }
+  .filters { column-gap: 3.6vw }
   .filters button { font-size: clamp(.79rem, 3.5vw, 1rem); min-height: 46px }
   .filters sup { display: none }
   .views { margin-right: -7px }
@@ -210,4 +210,19 @@ footer { margin: 76px 0 0; padding: 26px 0 36px; border-top: 1px solid var(--rul
   .works.list { margin-top: -22px }
   h2 { margin-top: 16px; font-size: 1.57rem }
   footer { margin-top: 48px }
+}
+
+/* Keep All and Featured beside the view controls, with topics on a second line. */
+@container catalogue (max-width: 28rem) {
+  .tools { position: relative }
+  .filters:has([data-topic=featured]) {
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
+    width: 100%;
+    justify-content: space-between;
+    justify-items: start;
+    column-gap: 0;
+  }
+  .filters [data-topic=featured] + button { grid-column: 1 }
+  .filters:has([data-topic=featured]) + .views { position: absolute; top: 1px; right: 0 }
 }

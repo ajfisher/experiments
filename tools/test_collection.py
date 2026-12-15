@@ -41,6 +41,35 @@ class CollectionTests(unittest.TestCase):
         (self.root / '.local/private.mp4').touch()
         self.assertEqual(select(self.root, self.items, ''), ['sample'])
 
+    def test_featured_filter(self):
+        self.assertIs(self.data['featured'], False)
+        base = dict(self.data, status='published', date='2026-03-01', thumbnail='card.png',
+                    timeline=True, tags=['featured', 'sound'])
+        items = {'sample': base, 'draft': dict(base, status='draft', slug='draft', featured=True),
+                 'hidden': dict(base, status='unlisted', slug='hidden', featured=True)}
+        dest = self.root / 'gallery'
+        gallery.render(dest, items)
+        html = (dest / 'index.html').read_text()
+        self.assertNotIn('data-topic="featured"', html)
+        self.assertIn('data-topics="sound"', html)
+
+        for slug, stamp in [('older', '2026-01-01'), ('z', '2026-02-01'), ('a', '2026-02-01')]:
+            items[slug] = dict(base, slug=slug, date=stamp, tags=['games'], featured=True)
+        dest = self.root / 'with-featured'
+        gallery.render(dest, items)
+        html = (dest / 'index.html').read_text()
+        self.assertIn('data-topic="" aria-pressed="true">All<sup>4</sup>', html)
+        self.assertIn('data-topic="featured" aria-pressed="false">Featured<sup>3</sup>', html)
+        self.assertLess(html.index('data-topic=""'), html.index('data-topic="featured"'))
+        self.assertLess(html.index('data-topic="featured"'), html.index('data-topic="sound"'))
+        self.assertEqual(html.count('data-topics="featured games"'), 3)
+        order = ['a', 'z', 'older', 'sample']
+        positions = [html.index(f'href="{gallery.ORIGIN}/{slug}/"') for slug in order]
+        self.assertEqual(positions, sorted(positions))
+        feed = json.loads((dest / 'experiments.json').read_text())['experiments']
+        self.assertEqual([entry['slug'] for entry in feed], ['sample', 'a', 'z', 'older'])
+        self.assertEqual(feed[1]['tags'], ['games'])
+
     def test_gallery(self):
         item = dict(self.data, status='published', title='A & B', thumbnail='image.png',
                     description='<script>oops</script>', tags=['sound'], date='2026-01-01',
