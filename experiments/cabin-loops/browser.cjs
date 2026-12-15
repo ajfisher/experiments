@@ -82,6 +82,9 @@ async function run() {
       const file = await context.newPage();
       await file.setViewportSize({ width: 1280, height: 900 });
       await file.goto(pathToFileURL(portable).href);
+      await file.click('[data-row="1"] .dial');
+      await file.click('[data-size="32"]');
+      assert.equal(await file.locator('[data-row="1"] .pad').count(), 32);
       await file.click('[data-row="0"] [data-step="0"]');
       await file.waitForSelector('[data-row="0"] .pad.v2');
       await file.click('#play');
@@ -93,11 +96,26 @@ async function run() {
     }
     if (process.argv.includes('--file')) return await standalone();
     const page = await context.newPage();
+    async function soundCheck() {
+      const peaks = await page.evaluate(async () => {
+        const peaks = {};
+        for (const id of ['conga', 'tines', 'organ', 'marimba', 'strings', 'rubber']) {
+          const mix = preset('lofi');
+          mix.tracks = [track(id, 16, 1)];
+          const wav = await engine.exportWav(mix, 1);
+          const samples = new Int16Array(await wav.arrayBuffer(), 44);
+          peaks[id] = samples.reduce((max, x) => Math.max(max, Math.abs(x)), 0);
+        }
+        return peaks;
+      });
+      for (const [id, peak] of Object.entries(peaks)) assert.ok(peak > 100 && peak < 32767, id);
+      console.log('New voices render independently', peaks);
+    }
     const tap = (sel) => page.locator(sel).tap();
     const shot = async (name) => {
       if (process.env.CABIN_CAPTURE) {
         fs.mkdirSync('build', { recursive: true });
-        await page.screenshot({ path: 'build/' + name + '.png', fullPage: true });
+        await page.screenshot({ path: 'build/' + name + '.png', fullPage: !name.startsWith('dialog') });
       }
     };
     const fits = async () => {
@@ -127,6 +145,8 @@ async function run() {
       );
       throw error;
     }
+    await soundCheck();
+    if (process.argv.includes('--sounds')) return;
     if (process.argv.includes('--offline')) {
       await context.setOffline(true);
       await page.close();
@@ -152,6 +172,48 @@ async function run() {
     }
     console.log('Checked phone, landscape, tablet and desktop layouts');
     if (process.argv.includes('--layout')) return;
+    await tap('#length-strip [data-action=length]');
+    await shot('dialog-length');
+    await tap('[data-size="32"]');
+    assert.equal(await page.locator('#pads .pad').count(), 32);
+    assert.equal(await page.locator('#pads .v1').count(), 8);
+    await tap('[data-row="1"] .voice');
+    assert.equal(await page.locator('#pads .pad').count(), 16);
+    await tap('[data-row="0"] .voice');
+    await tap('#length-strip [data-action=length]');
+    await tap('[data-size="128"]');
+    await tap('#length-strip [data-page="3"]');
+    await tap('#pads [data-step="127"]');
+    await tap('#undo');
+    assert.equal(await page.locator('#pads [data-step="127"]').getAttribute('aria-pressed'), 'false');
+    await tap('#pads [data-step="127"]');
+    await fits();
+    await shot('long');
+    await tap('#length-strip [data-page="0"]');
+    await page.reload();
+    await tap('#length-strip [data-page="3"]');
+    assert.equal(await page.locator('#pads [data-step="127"]').getAttribute('aria-pressed'), 'true');
+    await tap('#length-strip [data-action=length]');
+    await page.fill('#step-count', '7');
+    await tap('#custom-length button');
+    assert.equal(await page.locator('#pads .pad').count(), 7);
+    await page.selectOption('#groove', 'orbit');
+    console.log('Per-loop length, custom steps, 32 beats and saved edits on the last page passed');
+    if (process.argv.includes('--length')) return;
+    await page.selectOption('#groove', 'lofi');
+    await tap('#harmony');
+    await shot('dialog-chords');
+    assert.equal(await page.locator('#ideas button').count(), 8);
+    assert.equal(await page.locator('#key').inputValue(), '5');
+    await tap('[data-prog=tide]');
+    assert.equal(await page.locator('#key').inputValue(), '2');
+    assert.equal(await page.locator('#mode').inputValue(), 'minor');
+    assert.equal(await page.locator('#rate').inputValue(), '2');
+    await page.waitForFunction(() => engine.active.size > 0 && !engine.playing);
+    await tap('#chords .close');
+    await page.selectOption('#groove', 'orbit');
+    console.log('Key, scale, rate and piano audition passed');
+    if (process.argv.includes('--harmony')) return;
     const touch = await context.newCDPSession(page);
     const sweep = async (from, to) => {
       const centre = async (i) => {
@@ -206,7 +268,7 @@ async function run() {
     await tap('.loop-tools [data-action=remove]');
     assert.equal(await page.locator('.row').count(), 6);
     await tap('#harmony');
-    await tap('[data-prog="1,5,6,4"]');
+    await tap('[data-prog=lift]');
     await fits();
     await tap('#chords .close');
     await tap('#play');

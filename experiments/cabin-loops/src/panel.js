@@ -52,13 +52,23 @@ function save() {
   }
 }
 function checkpoint() {
-  undo.push(clone({ state, scenes, selected, grooveName }));
+  undo.push(
+    clone({
+      state,
+      scenes,
+      selected,
+      grooveName,
+      pageNumbers: state.tracks.map((t) => offset(t) / pageSize),
+    }),
+  );
   if (undo.length > 40) undo.shift();
   $('undo').disabled = $('undo-scene').disabled = false;
 }
 function restore() {
   if (!undo.length) return;
-  ({ state, scenes, selected, grooveName } = undo.pop());
+  const snapshot = undo.pop();
+  ({ state, scenes, selected, grooveName } = snapshot);
+  state.tracks.forEach((t, i) => pages.set(t, snapshot.pageNumbers[i]));
   render();
   save();
 }
@@ -83,14 +93,79 @@ function switches(t) {
     )
     .join('');
 }
+const pages = new WeakMap();
+function offset(t) {
+  return Math.min(pages.get(t) || 0, Math.floor((t.steps - 1) / pageSize)) * pageSize;
+}
+function pagesFor(t) {
+  if (t.steps <= pageSize) return '';
+  return (
+    '<div class="pages">' +
+    list(Math.ceil(t.steps / pageSize), (i) => {
+      const start = i * pageSize;
+      const label = start + 1 + '–' + Math.min(start + pageSize, t.steps);
+      return `<button data-page="${i}" aria-label="Edit steps ${label}" aria-pressed="${offset(t) === start}">${label}</button>`;
+    }) +
+    '</div>'
+  );
+}
 function pads(t) {
+  const start = offset(t);
   return t.pattern
-    .map(
-      (v, i) =>
-        `<button data-step="${i}" class="pad v${v}" aria-label="${nameOf(t)} step ${i + 1}, ${['off', 'hit', 'accent'][v]}" aria-pressed="${!!v}"><span>${i + 1}</span></button>`,
-    )
+    .slice(start, start + pageSize)
+    .map((v, j) => {
+      const i = j + start;
+      const label = ['off', 'hit', 'accent · louder hit'][v];
+      return `<button data-step="${i}" class="pad v${v}" title="Step ${i + 1} · ${label}" aria-label="${nameOf(t)} step ${i + 1}, ${label}" aria-pressed="${!!v}"><span>${i + 1}</span></button>`;
+    })
     .join('');
 }
+function duration(steps) {
+  const beats = steps / 4,
+    bars = steps / stepsPerBar;
+  return (
+    beats +
+    (beats === 1 ? ' beat' : ' beats') +
+    (Number.isInteger(bars) ? ' · ' + bars + (bars === 1 ? ' bar' : ' bars') : '')
+  );
+}
+function showLength() {
+  const t = active();
+  $('length-title').textContent = nameOf(t) + ' length';
+  $('length-now').textContent = t.steps + ' steps · ' + duration(t.steps);
+  $('step-count').value = t.steps;
+  $('lengths').innerHTML = [4, 8, 12, 16, 24, 32, 64, 128]
+    .map(
+      (n) =>
+        `<button data-size="${n}" aria-pressed="${n === t.steps}">${n} steps<small>${duration(n)}</small></button>`,
+    )
+    .join('');
+  $('length').showModal();
+}
+function setLength(n) {
+  $('length').close();
+  if (n === active().steps) return;
+  checkpoint();
+  resizeLoop(active(), n);
+  pages.delete(active());
+  changed();
+  render();
+}
+$('lengths').onclick = (e) => {
+  const button = e.target.closest('[data-size]');
+  if (button) setLength(+button.dataset.size);
+};
+$('custom-length').onsubmit = (e) => {
+  e.preventDefault();
+  setLength(+$('step-count').value);
+};
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-page]');
+  if (!button) return;
+  selected = Number(button.closest('[data-row]')?.dataset.row ?? selected);
+  pages.set(active(), Number(button.dataset.page));
+  render();
+});
 function scope(t) {
   const points = t.pattern.map((v, i) => {
     const angle = (2 * Math.PI * i) / t.steps;
@@ -112,6 +187,11 @@ function row(t, i) {
       clap: 'snare',
       rim: 'snare',
       pad: 'keys',
+      tines: 'keys',
+      organ: 'keys',
+      marimba: 'wood',
+      conga: 'kick',
+      rubber: 'bass',
       acid: 'bass',
       cowbell: 'bell',
     }[t.sound] || t.sound;
@@ -119,26 +199,36 @@ function row(t, i) {
   return `<div class="row ${muted ? 'quiet' : ''}" data-row="${i}" style="--c:${colours[i]}">
  <button class="voice" data-action="select" aria-pressed="${selected === i}" aria-label="Edit ${nameOf(t)}${t.mute ? ', muted' : ''}${t.solo ? ', solo' : ''}">
  ${icon(glyph)}<b>${nameOf(t)}</b><em>${t.mute ? 'M' : t.solo ? 'S' : ''}</em>
- <span class="mini">${t.pattern.map((v, j) => `<i data-dot="${j}" class="v${v}"></i>`).join('')}</span>
+ <span class="mini">${t.pattern
+   .slice(offset(t), offset(t) + pageSize)
+   .map((v, j) => `<i data-dot="${j + offset(t)}" class="v${v}"></i>`)
+   .join('')}</span>
  </button>
  ${switches(t)}
  <div class="grid ${t.steps > 16 ? 'long' : ''}">${pads(t)}</div>
- ${action('select', 'Edit ' + nameOf(t) + ' rhythm', scope(t), 'class="dial"')}
+ ${action('length', 'Length of ' + nameOf(t) + ' · ' + t.steps + ' steps · ' + duration(t.steps), scope(t) + '<span>' + t.steps + ' steps ▾</span>', 'class="dial"')}
+ ${pagesFor(t)}
  </div>`;
 }
 function drawTracks() {
   $('tracks').innerHTML =
-    `<div class="ruler"><strong>Loops</strong><div class="grid">${list(16, (i) => `<span>${i + 1}</span>`)}</div></div>` +
-    state.tracks.map(row).join('') +
-    action('add', 'Add loop', icon('add') + 'Add loop', state.tracks.length >= 12 ? 'disabled' : '');
-  document.querySelector('footer [data-action=add]').disabled = state.tracks.length >= 12;
-  $('pads').innerHTML = pads(active());
+    `<div class="ruler"><strong>Loops</strong><div class="grid">${list(16, (i) => `<span>${i + 1}</span>`)}</div><strong>Length</strong></div>` +
+    state.tracks.map(row).join('');
+  document.querySelectorAll('[data-action=add]').forEach((b) => (b.disabled = state.tracks.length >= 12));
+  const t = active();
+  $('length-strip').innerHTML =
+    action('length', 'Set ' + nameOf(t) + ' length', 'Length · ' + t.steps + ' steps ▾') +
+    '<span>' +
+    duration(t.steps) +
+    '</span>' +
+    pagesFor(t);
+  $('pads').innerHTML = pads(t);
   markTick();
 }
 const sliders = {
-  steps: ['Steps', 1, 32],
-  pulses: ['Hits', 0, 32],
-  rotation: ['Rotate', 0, 31],
+  steps: ['Length', 1, maxSteps, ' steps'],
+  pulses: ['Hits', 0, maxSteps],
+  rotation: ['Rotate', 0, maxSteps - 1],
   volume: ['Level', 0, 100, '%'],
   pitch: ['Tune', -24, 24, ' st'],
   decay: ['Decay', 0.2, 2, '×', 0.1],
@@ -218,7 +308,7 @@ function render() {
   const focus = document.activeElement;
   const key = focus.dataset.action;
   const step = focus.dataset.step;
-  const parent = focus.closest('[data-row], #channel, #pads');
+  const parent = focus.closest('[data-row], #channel, #pads, #length-strip');
   $('undo').disabled = $('undo-scene').disabled = !undo.length;
   $('groove').value = grooveName;
   drawTracks();
@@ -232,7 +322,13 @@ function render() {
     }
     const target = parent.id ? $(parent.id) : document.querySelector(`[data-row="${parent.dataset.row}"]`);
     target
-      ?.querySelector(step !== undefined ? `[data-step="${step}"]` : `[data-action="${key}"]`)
+      ?.querySelector(
+        focus.dataset.page !== undefined
+          ? `[data-page="${focus.dataset.page}"]`
+          : step !== undefined
+            ? `[data-step="${step}"]`
+            : `[data-action="${key}"]`,
+      )
       ?.focus({ preventScroll: true });
   } else if (focus.id && !focus.isConnected) $(focus.id)?.focus({ preventScroll: true });
 }
@@ -247,6 +343,14 @@ function preview(accent = 2) {
 function edit(button) {
   const index = Number(button.closest('[data-row]')?.dataset.row ?? selected);
   const key = button.dataset.action;
+  if (key === 'length') {
+    if (selected !== index) {
+      selected = index;
+      render();
+    }
+    showLength();
+    return;
+  }
   if (key === 'select') {
     selected = index;
     render();
@@ -304,6 +408,11 @@ function adjust(el) {
   const key = el.dataset.range;
   const v = +el.value / (percentKeys.includes(key) ? 100 : 1);
   if (rhythmKeys.includes(key)) {
+    if (key === 'steps') {
+      // Every point of a drag starts from the same phrase. A temporary
+      // shorter length must not discard notes when the slider moves back.
+      Object.assign(active(), clone(undo.at(-1).state.tracks[selected]));
+    }
     editRhythm(active(), key, v);
     drawTracks();
   } else if (mixerKeys.includes(key)) state[key] = v;
@@ -327,11 +436,23 @@ document.addEventListener('change', (e) => {
     render();
   }
 });
+for (const [label, withChords] of [
+  ['With chords', true],
+  ['Straight rhythm', false],
+]) {
+  const items = Object.entries(grooves)
+    .filter(([, g]) => Boolean(g[1]) === withChords)
+    .map(([id, [name]]) => [id, name]);
+  $('groove').insertAdjacentHTML(
+    'beforeend',
+    `<optgroup label="${label}">${options(items, grooveName)}</optgroup>`,
+  );
+}
 $('groove').onchange = (e) => {
   checkpoint();
   grooveName = e.target.value;
   const master = state.master;
-  state = preset(grooveName, state.harmony);
+  state = preset(grooveName);
   state.master = master;
   selected = 0;
   render();
@@ -381,11 +502,11 @@ document.addEventListener('pointermove', (e) => {
   stroke.pattern = track.pattern.slice();
   if (end !== start)
     stroke.pattern.fill(track.pattern[start] ? 0 : 1, Math.min(start, end), Math.max(start, end) + 1);
-  stroke.pattern.forEach((v, i) => {
-    const cell = grid.children[i];
+  for (const cell of grid.children) {
+    const v = stroke.pattern[Number(cell.dataset.step)];
     cell.classList.remove('v0', 'v1', 'v2');
     cell.classList.add('v' + v);
-  });
+  }
 });
 function endStroke(e) {
   if (!stroke || stroke.id !== e.pointerId) return;

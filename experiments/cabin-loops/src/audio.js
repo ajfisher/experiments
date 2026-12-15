@@ -167,6 +167,51 @@ function voice(ctx, bus, track, time, accent, active, harmony, tick = 0) {
         tone('sawtooth', f, 0.32 * decay, 0.42, { filter: 2400, filterEnd: 100, q: 6 }),
       );
       break;
+    case 'conga':
+      tone('sine', 310, 0.31 * decay, 0.58, { to: 195, drop: 0.035 });
+      tone('triangle', 412, 0.094 * decay, 0.19, { to: 370, drop: 0.02 });
+      hiss(0.022, 0.23, 1350, 'bandpass', 0.8);
+      break;
+    case 'tines':
+      (harmonyNotes || [220]).forEach((f) => {
+        tone('sine', f, 1.12 * decay, 0.5, { attack: 0.006 });
+        tone('sine', f * 2, 0.48 * decay, 0.17);
+        tone('sine', f * 5.02, 0.11 * decay, 0.105);
+      });
+      break;
+    case 'organ':
+      (harmonyNotes || [220]).forEach((f) => {
+        tone('sine', f, 0.66 * decay, 0.38, { attack: 0.012 });
+        tone('sine', f * 2, 0.63 * decay, 0.29, { detune: 4 });
+        tone('sine', f * 3, 0.58 * decay, 0.13, { detune: -3 });
+      });
+      break;
+    case 'marimba':
+      (harmonyNotes || [330]).forEach((f) => {
+        tone('sine', f, 0.45 * decay, 0.6);
+        tone('sine', f * 4, 0.083 * decay, 0.18);
+        tone('sine', f * 9.2, 0.03 * decay, 0.05);
+      });
+      break;
+    case 'strings':
+      (harmonyNotes || [220]).forEach((f) => {
+        for (const detune of [-7, 7]) {
+          tone('sawtooth', f, 1.45 * decay, 0.155, {
+            attack: 0.14 * decay,
+            detune,
+            filter: 2350,
+            filterEnd: 580,
+            q: 0.4,
+          });
+        }
+      });
+      break;
+    case 'rubber':
+      (harmonyNotes || [110]).forEach((f) => {
+        tone('triangle', f, 0.57 * decay, 0.56);
+        tone('square', f, 0.35 * decay, 0.185, { filter: 1250, filterEnd: 210, q: 2 });
+      });
+      break;
     case 'click':
       tone('sine', 1500, 0.025 * decay, 0.4);
       hiss(0.009, 0.2, 4000);
@@ -313,6 +358,27 @@ class LoopAudio {
       state && state.harmony,
       tick,
     );
+  }
+  async audition(harmony, level) {
+    this.stop();
+    const generation = this.generation;
+    await this.init();
+    if (generation !== this.generation) return;
+    this.setMaster(level);
+    const piano = track('tines', 16, 1, 0, { volume: 0.52 });
+    const start = this.ctx.currentTime + 0.02;
+    for (let i = 0; i < 4; i++) {
+      voice(
+        this.ctx,
+        this.bus,
+        piano,
+        start + i * 0.55,
+        2,
+        this.active,
+        harmony,
+        i * stepsPerBar * harmony.barsPerChord,
+      );
+    }
   }
   async exportWav(state, bars = 4) {
     const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;

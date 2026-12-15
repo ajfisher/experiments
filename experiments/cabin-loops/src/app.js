@@ -16,17 +16,38 @@ function drawChords() {
   $('progression').innerHTML = h.progression
     .map((d, i) => `<label>Chord ${i + 1}<select data-slot="${i}">${options(degrees, d)}</select></label>`)
     .join('');
+  $('audition').hidden = playing;
+  let tip = 'Pick a starting point or make your own with the four chord slots.';
+  $('ideas').innerHTML = Object.keys(progressions)
+    .map((id) => {
+      const { name, harmony, tip: idea } = suggestion(id);
+      const chords = harmony.progression.map((degree) => describeChord(harmony, degree).name).join(' · ');
+      const matches =
+        h.enabled &&
+        h.mode === harmony.mode &&
+        h.key === harmony.key &&
+        h.barsPerChord === harmony.barsPerChord &&
+        h.progression.every((degree, i) => degree === harmony.progression[i]);
+      if (matches) tip = idea;
+      return `<button data-prog="${id}" aria-pressed="${matches}">
+       <b>${name}</b><span>${noteNames[harmony.key]} ${harmony.mode}</span>
+       <small>${chords}</small></button>`;
+    })
+    .join('');
+  $('chord-tip').textContent = tip;
   markChord();
 }
 function markChord() {
   const h = state.harmony;
   const chord = currentChord(h, Math.max(tick, 0));
   $('harmony').querySelector('span').textContent = h.enabled ? chord.name : 'Chords';
+  $('harmony').title = h.enabled ? 'Chords · ' + chord.name : 'Chords off';
   Array.from($('progression').children).forEach((label, i) =>
     label.classList.toggle('lit', h.enabled && chord.slot === i),
   );
 }
 $('chords').onchange = ({ target }) => {
+  if (!playing) engine.stop();
   checkpoint();
   const h = state.harmony;
   if (target.dataset.slot !== undefined) h.progression[target.dataset.slot] = +target.value;
@@ -44,13 +65,22 @@ $('chords').onclick = (e) => {
   checkpoint();
   const h = state.harmony;
   if (!h.enabled) state.tracks.forEach(alignPitch);
-  if (button.dataset.prog) {
-    h.enabled = true;
-    h.progression = button.dataset.prog.split(',').map(Number);
-    h.mode = h.progression[1] === 6 ? 'minor' : 'major';
-  } else h.enabled = !h.enabled;
+  if (button.dataset.prog) state.harmony = suggestion(button.dataset.prog).harmony;
+  else h.enabled = !h.enabled;
   changed();
   render();
+  if (button.dataset.prog) {
+    $('ideas').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+    audition();
+  } else if (!playing) engine.stop();
+};
+function audition() {
+  if (!playing)
+    engine.audition({ ...state.harmony, enabled: true }, state.master).catch((err) => toast(err.message));
+}
+$('audition').onclick = audition;
+$('chords').onclose = () => {
+  if (!playing) engine.stop();
 };
 function drawScenes() {
   $('slots').innerHTML = scenes
@@ -86,7 +116,7 @@ function download(blob, name) {
 }
 $('save').onclick = () =>
   download(
-    new Blob([JSON.stringify({ app: 'Cabin Loops', version: 2, state, scenes }, null, 2)], {
+    new Blob([JSON.stringify({ app: 'Cabin Loops', version: 3, state, scenes }, null, 2)], {
       type: 'application/json',
     }),
     'cabin-loops-project.json',
@@ -138,7 +168,13 @@ function markTick() {
         .querySelectorAll(`[data-step="${step}"],[data-dot="${step}"]`)
         .forEach((el) => el.classList.add('current'));
     });
-    $('pads').children[tick % active().steps].classList.add('current');
+    const step = tick % active().steps;
+    $('pads').querySelector(`[data-step="${step}"]`)?.classList.add('current');
+    document.querySelectorAll('[data-page]').forEach((button) => {
+      const index = Number(button.closest('[data-row]')?.dataset.row ?? selected);
+      const page = Math.floor((tick % state.tracks[index].steps) / pageSize);
+      if (page === Number(button.dataset.page)) button.classList.add('current');
+    });
   }
   $('bar').textContent = String(Math.floor(Math.max(tick, 0) / 16) + 1).padStart(2, '0');
   markChord();
@@ -242,6 +278,7 @@ for (const dialog of document.querySelectorAll('dialog')) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.open === 'chords') drawChords();
   if (b.dataset.open) $(b.dataset.open).showModal();
   if (b.dataset.mode) {
     mode = b.dataset.mode;

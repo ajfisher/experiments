@@ -70,11 +70,6 @@
         <label class="groove">
           @disc
           <select id="groove" aria-label="Load groove">
-            <option value="orbit">Orbit</option>
-            <option value="house">House</option>
-            <option value="broken">Broken</option>
-            <option value="drift">Drift</option>
-            <option value="odd">Odd time</option>
             <option value="" disabled>Custom</option>
           </select>
         </label>
@@ -96,12 +91,24 @@
       <section id="tracks" aria-label="Select a loop"></section>
       <section id="editor" aria-label="Loop editor">
         <div id="channel"></div>
+        <div id="length-strip" class="compact"></div>
         <div class="compact" id="pads"></div>
-        <p class="hint">
-          Tap for hit → accent → off
-          <span>·</span>
-          Swipe to draw or erase
-        </p>
+        <div class="hint">
+          <button data-action="add">@add Add loop</button>
+          <span>
+            <i class="sample"></i>
+            Hit
+          </span>
+          <span>
+            <i class="sample accent"></i>
+            Louder accent
+          </span>
+          <span>
+            <i class="sample cursor"></i>
+            Playhead
+          </span>
+          <small>Tap to cycle hit → accent → off. Swipe to draw or erase.</small>
+        </div>
         <div class="editbar">
           <div class="switch">
             <button data-mode="rhythm">Rhythm</button>
@@ -126,9 +133,28 @@
       <h2>Mix</h2>
       <div id="mix-controls"></div>
     </dialog>
+    <dialog id="length" aria-labelledby="length-title">
+      <h2 id="length-title">Loop length</h2>
+      <p id="length-now"></p>
+      <div id="lengths"></div>
+      <form id="custom-length">
+        <label>
+          Steps
+          <input id="step-count" type="number" min="1" max="128" required inputmode="numeric" />
+        </label>
+        <button>Set length</button>
+      </form>
+      <p>
+        Four steps make one beat. Lengthening repeats the pattern. Shortening trims the end. Undo restores
+        it.
+      </p>
+    </dialog>
     <dialog id="chords" aria-label="Chords">
       <h2>Chords</h2>
-      <button id="toggle-chords"></button>
+      <div class="actions">
+        <button id="toggle-chords"></button>
+        <button id="audition">@preview Hear chords</button>
+      </div>
       <div class="settings">
         <label>
           Key
@@ -151,13 +177,13 @@
         </label>
       </div>
       <div id="progression"></div>
-      <h3>Try a progression</h3>
-      <div class="actions">
-        <button data-prog="1,6,3,7">i VI III VII</button>
-        <button data-prog="1,5,6,4">I V vi IV</button>
-        <button data-prog="2,5,1,6">ii V I vi</button>
-      </div>
-      <p>Turning chords on tunes melodic loops to octaves. Pick a role or keep a fixed pitch in Sound.</p>
+      <h3>Key &amp; progression ideas</h3>
+      <p id="chord-tip"></p>
+      <div id="ideas"></div>
+      <p>
+        Choose an idea to set the key, chords and pace. Change Key above to transpose it. Turning chords on
+        tunes melodic loops to octaves. Set a fixed pitch under Sound to opt out.
+      </p>
     </dialog>
     <dialog id="scenes" aria-label="Scenes">
       <h2>Scenes</h2>
@@ -199,9 +225,15 @@
         to change tempo.
       </p>
       <p>
-        Pick a loop and tap its pads. A second tap adds an accent, a third turns it off. Swipe across a row
-        to draw hits. Start on a lit pad to erase. Each pad lasts a sixteenth note. Try a seven-step loop
-        against the kick.
+        The moving outline marks the current step. Coloured pads play a hit. Tap again for a white dash.
+        That accent plays the same note louder, at full level instead of 72%. Tap again to turn it off.
+        Swipe from an empty pad to draw hits or from a lit pad to erase.
+      </p>
+      <p>
+        Choose an instrument and open
+        <b>Length</b>
+        to change just that loop. Each step is a sixteenth note. 16 steps make one bar, 32 make two bars and
+        128 make 32 beats. For long loops, choose a range of steps to edit while playback carries on.
       </p>
       <p>
         <b>Hits</b>
@@ -222,10 +254,10 @@
         to tune, pan or change decay. On small screens you can also duplicate or remove loops there.
       </p>
       <p>
-        Turn on
+        Choose a groove to load its sounds, rhythms and harmony. Try the ideas under
         <b>Chords</b>
-        to let bass follow the roots, plucks and bells arpeggiate, and soft chords play triads. Store
-        variations in
+        to change harmony while keeping your beats. Bass follows the roots, plucks and bells arpeggiate, and
+        piano, organ and strings play triads. Store variations in
         <b>Scenes</b>
         .
       </p>
