@@ -18,7 +18,7 @@ def table():
     return out
 def say(*a):
     print(*a, flush=True)
-markers = [f'--{p.name}-worker' for p in (Path(__file__).resolve().parents[1]/'experiments').iterdir() if p.is_dir()]
+markers = ['--gallery-worker'] + [f'--{p.name}-worker' for p in (Path(__file__).resolve().parents[1]/'experiments').iterdir() if p.is_dir()]
 stale = [(i,x[4][:90]) for i,x in table().items()
          if i in last or x[1] in last or ('Chrome' in x[4] and any(m in x[4] for m in markers))]
 if stale:

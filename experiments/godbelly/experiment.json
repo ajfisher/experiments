@@ -1,13 +1,16 @@
 {
   "slug": "godbelly",
   "title": "GODBELLY",
-  "description": "Steal the moon from a hungry god with a little help from your past self.",
+  "description": "A god ate the moon. Fly into its belly and team up with your past self to steal it back.",
   "date": "2026-11-19",
   "type": "game",
   "tags": [
+    "games",
     "arcade",
     "time travel"
   ],
   "thumbnail": "assets/godbelly-card.jpg",
-  "status": "published"
+  "status": "published",
+  "featured": true,
+  "timeline": true
 }

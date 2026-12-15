@@ -20,13 +20,16 @@ make check
 make dev
 ```
 
-Open [Wrongwave FM](http://127.0.0.1:8000/wrongwave/) or another experiment at its own path. The root currently lists the built folders. Ctrl-C stops the server.
+Open the [gallery](http://127.0.0.1:8000/) or go directly to [Wrongwave FM](http://127.0.0.1:8000/wrongwave/). Ctrl-C stops the server.
 
 **Bucket Conversion Index** uses a third-party video excluded from Git. Its [README](experiments/bucketindex/README.md) explains the local input. An ordinary checkout builds four projects and still runs the Bucket Index scoring and API tests. A missing video is reported explicitly. Use `make build-all` when a complete collection is required.
 
 | Command | Behaviour |
 | --- | --- |
-| `make build` | Assemble available published and unlisted projects in a fresh root `dist/`. |
+| `make gallery` | Build the homepage, JSON and gallery assets in `build/gallery/` using existing hosted experiment URLs. |
+| `make check-gallery` | Exercise the standalone gallery in Chrome with local routing and artwork. |
+| `make gallery-card` | Capture the gallery social preview in `gallery/share.jpg`. Rebuild the gallery to include it. |
+| `make build` | Assemble the gallery and available published and unlisted projects in a fresh root `dist/`. |
 | `make build NAME=overclock` | Replace just `dist/overclock/`. Named builds also work for drafts and fail on missing inputs. |
 | `make check` | Test collection behaviour, validate metadata, run project tests and build available projects. |
 | `make browser` | Run each available project's hosted Chrome checks, with no production writes. |
@@ -40,12 +43,26 @@ Use `NAME=slug` to narrow browser checks, project checks, builds and exports. Th
 Keep the source in `experiments/<slug>/`. Each folder has a README, Makefile and `experiment.json`. The folder name and slug must match. Use lowercase letters, numbers and single hyphens. Set a title, description, ISO project date, type, tags and status. A published project needs a thumbnail path relative to its hosted output.
 
 - `draft` stays out of collection builds. A named build can preview it.
-- `unlisted` builds at its own path and stays out of future listings.
-- `published` builds and is eligible for listing.
+- `unlisted` builds at its own path and stays out of the gallery and JSON.
+- `published` builds and appears in the gallery.
 
 All committed files and their history are public, including drafts. Keep private inputs under the ignored root `.local/` directory. List their paths relative to it in `localInputs` when required for a build.
 
 The project target `make dist` writes its hosted files, including `index.html`, to `EXPERIMENT_OUTPUT` when set. It defaults to the project's own output folder. Each project supplies a quick `test` target. Add `check-dist` for browser checks and `portable` for offline editions before including a project in those collection tasks. Use the shared guard for resource-intensive steps. The [agent instructions](AGENTS.md) cover the workflow.
+
+## Gallery
+
+Edit the template, styles and browser behaviour in `gallery/`. The Python renderer in `tools/gallery.py` reads project metadata. The static page works without JavaScript. A script adds filters, a list view, a light theme and the waveform. Click the waveform to remix it. Filter and view state travel in the URL, for example `/?topic=sound&view=list`.
+
+- Set `featured` to `true` to place an experiment before the rest. Within each group, newer dates come first and slugs break ties.
+- Add any of `sound`, `games`, `visuals` and `satire` to `tags` to include the project in those filters. Other tags are preserved in the feed.
+- Set `timeline` to `true` to opt a published project into `/experiments.json`. This is independent of featuring. New projects default to off. Version 1 contains a numeric `version` and an `experiments` array ordered by date, newest first. Each entry has a stable `slug`, `title`, ISO `date`, `excerpt`, absolute `url` and `image`, `type` and `tags`. No local input paths are exported.
+
+Named builds only replace the chosen project. Use a full build to refresh the local gallery. Published experiments missing local media still link to the hosted edition. The standalone gallery always uses hosted links, so publish the corresponding experiment and thumbnail before listing it.
+
+For a gallery-only release, run `make gallery` and inspect `build/gallery/`. After release approval, upload its `gallery/` assets first, followed by `experiments.json` and then `index.html` at the origin root. Keep other prefixes intact. Invalidate only `/`, `/index.html`, `/experiments.json` and `/gallery/*`. Check the root, JSON and project links after cache invalidation. Recreate the share image when changing the featured artwork, especially before removing an entry.
+
+The gallery uses Schibsted Grotesk and Bitter from AJ's 2026 slide theme. Their SIL Open Font Licences are bundled in [gallery/fonts](gallery/fonts/).
 
 ## Publishing and credits
 

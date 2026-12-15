@@ -1,11 +1,20 @@
 .NOTPARALLEL:
 .DEFAULT_GOAL := help
 export NAME
-.PHONY: help list new build build-all check browser portable dev test
+.PHONY: help list new gallery gallery-card check-gallery build build-all check browser portable dev test
 
 help:
-	@echo 'make list | new NAME=slug | build | build-all | check | browser | portable | dev'
+	@echo 'make list | new NAME=slug | gallery | check-gallery | gallery-card | build | build-all | check | browser | portable | dev'
 	@echo 'Select one experiment with NAME=slug. build-all requires all local inputs.'
+
+gallery:
+	python3 tools/guard.py build python3 tools/collection.py gallery
+
+check-gallery: gallery
+	python3 tools/guard.py focused node tools/check-gallery.cjs
+
+gallery-card: gallery
+	python3 tools/guard.py focused node tools/check-gallery.cjs --card
 
 list new build build-all browser portable:
 	python3 tools/collection.py $@

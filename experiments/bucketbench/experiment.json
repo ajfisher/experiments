@@ -1,13 +1,16 @@
 {
   "slug": "bucketbench",
   "title": "BucketBench",
-  "description": "Four frontier AI models and a plastic bucket tackle six physical tasks.",
+  "description": "Four frontier AI models take on a $12.99 plastic bucket. Only one can hold water.",
   "date": "2026-12-14",
-  "type": "satire",
+  "type": "benchmark",
   "tags": [
+    "satire",
     "benchmark",
     "interactive"
   ],
   "thumbnail": "results.png",
-  "status": "published"
+  "status": "published",
+  "featured": false,
+  "timeline": false
 }

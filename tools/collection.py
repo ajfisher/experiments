@@ -1,4 +1,4 @@
-"""Orchestrate the experiment Makefiles, leaving the website root to the gallery."""
+"""Orchestrate the experiment Makefiles, including the website gallery."""
 import json
 import os
 import re
@@ -8,15 +8,20 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
+import gallery
+
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 
 
 def validate(data, slug):
-    if not SLUG.fullmatch(slug) or data.get('slug') != slug:
+    if slug == 'gallery' or not SLUG.fullmatch(slug) or data.get('slug') != slug:
         raise ValueError(f'Invalid or mismatched slug: {slug}')
     if data.get('status') not in ('draft', 'published', 'unlisted'):
         raise ValueError(f'{slug}: unknown status')
+    for key in ('timeline', 'featured'):
+        if key in data and not isinstance(data[key], bool):
+            raise ValueError(f'{slug}: {key} must be true or false')
     for key in ('title', 'description', 'type', 'date'):
         if not isinstance(data.get(key), str) or not data[key].strip():
             raise ValueError(f'{slug}: missing {key}')
@@ -53,13 +58,13 @@ def catalogue(root):
 
 
 def new(root, slug):
-    if not SLUG.fullmatch(slug):
+    if slug == 'gallery' or not SLUG.fullmatch(slug):
         raise ValueError('Supply NAME=lowercase-slug')
     folder = root / 'experiments' / slug
     folder.mkdir()
     title = slug.replace('-', ' ').title()
     data = dict(slug=slug, title=title, description='Work in progress', date=date.today().isoformat(),
-                type='interactive', tags=[], status='draft')
+                type='interactive', tags=[], status='draft', timeline=False)
     (folder / 'experiment.json').write_text(json.dumps(data, indent=2) + '\n')
     (folder / 'README.md').write_text(f'# {title}\n\nRun `make build NAME={slug}` from the repository root.\n')
     (folder / 'src').mkdir()
@@ -103,6 +108,17 @@ def make(root, slug, target, **env):
                    env={**os.environ, **env}, check=True)
 
 
+def replace_output(stage, dest, previous):
+    if dest.exists():
+        dest.rename(previous)
+    try:
+        stage.rename(dest)
+    except OSError:
+        if previous.exists():
+            previous.rename(dest)
+        raise
+
+
 def build(root, items, selected, name):
     if not selected:
         raise ValueError('No experiments selected')
@@ -121,21 +137,15 @@ def build(root, items, selected, name):
             for file in required:
                 if not (out / file).is_file() or not (out / file).stat().st_size:
                     raise ValueError(f'{slug}: missing hosted file {file}')
+        if not name:
+            gallery.render(stage, items, selected)
         dest = root / 'dist'
         if dest.is_symlink():
             raise ValueError('Refusing to write through a dist symlink')
         if name:
             dest.mkdir(exist_ok=True)
             dest, stage = dest / name, stage / name
-        previous = Path(tmp) / 'previous'
-        if dest.exists():
-            dest.rename(previous)
-        try:
-            stage.rename(dest)
-        except OSError:
-            if previous.exists():
-                previous.rename(dest)
-            raise
+        replace_output(stage, dest, Path(tmp) / 'previous')
     print('Built:', ', '.join(selected), flush=True)
 
 
@@ -143,6 +153,17 @@ def main(command, name):
     if command == 'new':
         return new(ROOT, name)
     items = catalogue(ROOT)
+    if command == 'gallery':
+        if name:
+            raise ValueError('The gallery always includes every published experiment')
+        with tempfile.TemporaryDirectory(prefix='.experiments-stage-', dir=ROOT) as tmp:
+            stage = Path(tmp) / 'gallery'
+            gallery.render(stage, items)
+            dest = ROOT / 'build' / 'gallery'
+            dest.parent.mkdir(exist_ok=True)
+            replace_output(stage, dest, Path(tmp) / 'previous')
+        print('Built gallery only in build/gallery/')
+        return
     if command == 'list':
         for slug, data in items.items():
             print(f"{slug:16} {data['status']:10} {data['title']}")
