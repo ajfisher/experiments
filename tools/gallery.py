@@ -50,16 +50,16 @@ def card(item, local, position):
     stamp = date.fromisoformat(item['date'])
     return f"""
         <article data-topics="{' '.join(topics(item))}">
-          <a class="open" href="{url}">
-            <span class="art"><img src="{url}{item['thumbnail']}" alt="" width="1200" height="630" loading="{loading}"></span>
+          <a href="{url}">
+            <picture><img src="{url}{item['thumbnail']}" alt="" width="1200" height="630" loading="{loading}"></picture>
             <h2>{title} <svg aria-hidden="true"><use href="#arrow"/></svg></h2>
           </a>
           <p>{escape(item['description'])}</p>
-          <div class="meta">
+          <footer>
             <span>{escape(item['type'].capitalize())}</span>
             <time datetime="{stamp}">{stamp.day} {stamp:%b %Y}</time>
-            <a class="source" href="{REPO}/{slug}" aria-label="Source code for {title}"><svg aria-hidden="true"><use href="#code"/></svg>Source</a>
-          </div>
+            <a href="{REPO}/{slug}" aria-label="Source code for {title}"><svg aria-hidden="true"><use href="#code"/></svg>Source</a>
+          </footer>
         </article>"""
 
 

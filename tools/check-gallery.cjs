@@ -61,12 +61,12 @@ async function run() {
       await page.setViewportSize({width:1200,height:800});
       await page.addStyleTag({content:`
         body { width: 90% }
-        header, footer, .tools, .remix, .motion, #work article:nth-child(n+4), article :is(h2, p, .meta) { display: none }
-        .intro { margin: 62px 0 36px; min-height: 280px }
-        .works { column-gap: 24px }
-        .art img { aspect-ratio: 1.9 }
+        nav, footer, .controls, .remix, .motion, article:nth-child(n+4), article :is(h2, p) { display: none !important }
+        header { margin: 62px 0 36px; min-height: 280px }
+        .gallery { column-gap: 24px }
+        article picture img { aspect-ratio: 1.9 }
       `});
-      const bounds = await page.locator('.art:visible').evaluateAll(nodes =>
+      const bounds = await page.locator('article picture:visible').evaluateAll(nodes =>
         nodes.map(node => node.getBoundingClientRect().bottom));
       assert.equal(bounds.length, Math.min(items.length, 3));
       assert(bounds.every(bottom => bottom < 630), JSON.stringify(bounds));
@@ -89,9 +89,23 @@ async function run() {
     });
     assert.deepEqual(card, [1200,630]);
     const visible = page.locator('article:visible');
+    const checkCard = async layout => {
+      const card = visible.first();
+      const image = await card.locator('picture').boundingBox();
+      const title = await card.locator('h2').boundingBox();
+      if (layout === 'list') assert(image.x + image.width <= title.x, 'List thumbnail beside title');
+      else assert(image.y + image.height <= title.y, 'Grid thumbnail above title');
+      // Check the actual hit targets without following links off the page.
+      await card.locator('footer a').click({trial:true});
+      assert(await card.evaluate(node => {
+        const box = node.querySelector('p').getBoundingClientRect();
+        const target = document.elementFromPoint(box.x + box.width / 2, box.y + 1);
+        return target?.closest('a') === node.querySelector(':scope > a');
+      }), 'Description opens the experiment');
+    };
     if (!items.length) {
       assert.equal(await visible.count(), 0);
-      assert.equal(await page.locator('.tools').isVisible(), false);
+      assert.equal(await page.locator('.controls').isVisible(), false);
       return;
     }
     assert.equal(await visible.count(),items.length);
@@ -102,14 +116,14 @@ async function run() {
         'https://github.com/ajfisher/experiments/tree/main/experiments/'+item.slug);
     }
     console.log('Gallery links and images', items.length);
-    assert.equal(await page.locator('header a[href="https://ajfisher.me/"]').count(),1);
+    assert.equal(await page.locator('nav a[href="https://ajfisher.me/"]').count(),1);
     assert.equal(await page.locator('time').first().evaluate(el => getComputedStyle(el, '::before').content),'none');
     for (const width of [1280,1024,768,621,620,504,500,390,320]) {
       await page.setViewportSize({width,height:850});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
       assert(await page.locator('nav a').first().isVisible());
       const motionBox = await page.locator('.motion').boundingBox();
-      const viewBox = await page.locator('.views').boundingBox();
+      const viewBox = await page.getByRole('group', {name:'Display'}).boundingBox();
       assert(motionBox.y + motionBox.height <= viewBox.y, 'Wave controls overlap view buttons at ' + width);
       for (const button of await page.locator('[data-topic]').all()) {
         const box = await button.boundingBox();
@@ -124,8 +138,8 @@ async function run() {
           const top = nodes[0].offsetTop;
           const positions = nodes.filter(node => node.offsetTop === top).map(node => {
             const rect = selector => node.querySelector(selector).getBoundingClientRect();
-            return [rect('p').top, rect('.meta span').top, rect('time').top, rect('.source').top,
-              rect('time').left - rect('.meta').left, rect('.meta').right - rect('.source').right];
+            return [rect('p').top, rect('footer span').top, rect('time').top, rect('footer a').top,
+              rect('time').left - rect('footer').left, rect('footer').right - rect('footer a').right];
           });
           title.data = original;
           return positions;
@@ -136,11 +150,11 @@ async function run() {
         }
       }
       if (width === 390) {
-        assert.equal(await page.locator('header').count(),1);
+        assert.equal(await page.locator('nav').count(),1);
         const boxes = await page.locator('article').evaluateAll(nodes => nodes.map(n => n.offsetTop));
         console.log('Mobile card positions', boxes);
         assert(boxes.every((y,i) => !i || boxes[i-1] < y));
-        assert(await page.locator('header').evaluate(node => node.getBoundingClientRect().bottom < 120));
+        assert(await page.locator('nav').evaluate(node => node.getBoundingClientRect().bottom < 120));
       }
       if (width === 320) await snap('narrow');
     }
@@ -158,11 +172,12 @@ async function run() {
       assert.equal(page.url(), origin + '/?topic=featured');
       await page.reload();
       assert.equal(await selection.getAttribute('aria-pressed'), 'true');
-      const links = () => visible.locator('.open').evaluateAll(nodes => nodes.map(el => el.href));
+      const links = () => page.locator('article:visible > a').evaluateAll(nodes => nodes.map(el => el.href));
       const expected = featured.map(item => origin + '/' + item.slug + '/');
       assert.deepEqual(await links(), expected);
       await snap('featured');
       await page.locator('[data-view=list]').tap();
+      await checkCard('list');
       assert.deepEqual(await links(), expected);
       await page.locator('[data-topic=""]').tap();
       assert.equal(page.url(), origin + '/?view=list');
@@ -171,9 +186,9 @@ async function run() {
       assert.equal(page.url(), origin + '/');
       console.log('Featured selection, order, shared URL and reset passed');
     }
-    const signal = page.locator('.signal');
+    const signal = page.getByRole('button', {name:'Remix the waveform'});
     const motion = page.locator('.motion');
-    const pathData = () => signal.locator('.waves path').first().getAttribute('d');
+    const pathData = () => signal.locator('svg g path').first().getAttribute('d');
     const checkStopped = async () => {
       assert.equal(await motion.getAttribute('aria-label'), 'Play waveform');
       const frozen = await pathData();
@@ -182,7 +197,7 @@ async function run() {
     };
     const checkPlaying = async () => {
       assert.equal(await motion.getAttribute('aria-label'), 'Stop waveform');
-      await page.waitForFunction(d => document.querySelector('.waves path').getAttribute('d') !== d, await pathData());
+      await page.waitForFunction(d => document.querySelector('.signal svg g path').getAttribute('d') !== d, await pathData());
     };
     await checkStopped();
     const before = await pathData();
@@ -203,10 +218,10 @@ async function run() {
     await motion.press('Space');
     await checkPlaying();
     await page.emulateMedia({reducedMotion:'reduce'});
-    await page.waitForSelector('.motion:not(.playing)');
+    await page.waitForSelector('.motion[aria-label="Play waveform"]');
     await checkStopped();
     console.log('Touch, keyboard, slow drift and reduced motion passed');
-    await page.locator('.theme').click();
+    await page.getByRole('button', {name:'Light theme'}).click();
     await page.locator('[data-view=list]').click();
     for (const button of await page.locator('[data-topic]').all()) {
       await button.click();
@@ -217,20 +232,21 @@ async function run() {
     const filtered = await visible.count();
     await page.reload();
     assert.equal(await visible.count(),filtered);
-    assert.equal(await page.locator('.theme').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.getByRole('button', {name:'Light theme'}).getAttribute('aria-pressed'),'true');
     await page.locator('[data-topic=""]').click();
     await page.setViewportSize({width:1100,height:800});
     await snap('list');
-    if (items.length) {
-      await page.locator('.open').first().focus();
-      assert(await page.locator('.open').first().evaluate(el => el === document.activeElement));
-    }
+    await checkCard('list');
+    const firstLink = page.locator('article > a').first();
+    await firstLink.focus();
+    assert(await firstLink.evaluate(el => el === document.activeElement));
     await page.locator('[data-view=grid]').click();
     await snap('light');
+    await checkCard('grid');
     const plain = await browser.newPage({javaScriptEnabled:false});
     await plain.route('**/*',serve);
     await plain.goto(origin);
-    assert.equal(await plain.locator('article .open:visible').count(),items.length);
+    assert.equal(await plain.locator('article > a:visible').count(),items.length);
     assert.equal(await plain.locator('button:visible').count(),0);
     await plain.close();
     console.log('Static gallery without JavaScript passed');
