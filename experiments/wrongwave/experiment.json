@@ -1,13 +1,17 @@
 {
   "slug": "wrongwave",
   "title": "Wrongwave FM",
-  "description": "Find three clues between stations on a shortwave radio and tune in a hidden caller.",
+  "description": "Tune into pirate radio from three parallel Melbournes. Listen for clues to a hidden frequency.",
   "date": "2026-11-19",
-  "type": "interactive",
+  "type": "radio",
   "tags": [
+    "sound",
+    "games",
     "radio",
     "web audio"
   ],
   "thumbnail": "assets/wrongwave-fm.jpg",
-  "status": "published"
+  "status": "published",
+  "featured": true,
+  "timeline": true
 }

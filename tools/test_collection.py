@@ -1,8 +1,10 @@
 """Small isolated fixtures exercise the build contract without launching a browser."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
+import gallery
 from collection import build, catalogue, new, select, validate
 
 
@@ -17,12 +19,12 @@ class CollectionTests(unittest.TestCase):
         self.data = self.items['sample']
 
     def test_names_and_metadata(self):
-        for slug in ('', '..', 'a/b', 'Upper', '-n'):
+        for slug in ('', '..', 'a/b', 'Upper', '-n', 'gallery'):
             with self.assertRaises(ValueError):
                 new(self.root, slug)
         with self.assertRaises(FileExistsError):
             new(self.root, 'sample')
-        for bad in (dict(status='live'), dict(status='published'), dict(slug='other'),
+        for bad in (dict(status='live'), dict(timeline='false'), dict(featured=1), dict(status='published'), dict(slug='other'),
                     dict(thumbnail='../a'), dict(date='2026-02-31'), dict(localInputs=['/tmp/file'])):
             with self.assertRaises(ValueError):
                 validate({**self.data, **bad}, 'sample')
@@ -39,14 +41,44 @@ class CollectionTests(unittest.TestCase):
         (self.root / '.local/private.mp4').touch()
         self.assertEqual(select(self.root, self.items, ''), ['sample'])
 
+    def test_gallery(self):
+        item = dict(self.data, status='published', title='A & B', thumbnail='image.png',
+                    description='<script>oops</script>', tags=['sound'], date='2026-01-01',
+                    timeline=True, localInputs=['private.mov'])
+        items = {'sample': item, 'second': dict(item, slug='second', date='2026-02-01'),
+                 'third': dict(item, slug='third', timeline=False, featured=True),
+                 'hidden': dict(item, slug='hidden', status='unlisted'),
+                 'draft': dict(item, slug='draft', status='draft')}
+        dest = self.root / 'gallery'
+        gallery.render(dest, items, ['sample', 'third'])
+        html = (dest / 'index.html').read_text()
+        self.assertEqual(html.count('<article '), 3)
+        self.assertIn('A &amp; B', html)
+        self.assertIn('&lt;script&gt;', html)
+        self.assertIn('href="/sample/"', html)
+        self.assertIn('href="https://experiments.ajf.io/second/"', html)
+        self.assertLess(html.index('href="/third/"'), html.index('href="/sample/"'))
+        self.assertNotIn('private.mov', html)
+        self.assertNotIn('/draft/', html)
+        self.assertNotIn('/hidden/', html)
+        feed = (dest / 'experiments.json').read_text()
+        self.assertNotIn('private.mov', feed)
+        entries = json.loads(feed)['experiments']
+        self.assertEqual([x['slug'] for x in entries], ['second', 'sample'])
+        self.assertEqual(entries[1]['image'], 'https://experiments.ajf.io/sample/image.png')
+        del item['timeline']
+        self.assertEqual(json.loads(gallery.feed({'sample': item}))['experiments'], [])
+
     def test_staging(self):
         dest = self.root / 'dist'
         dest.mkdir()
         (dest / 'other').touch()
+        (dest / 'index.html').write_text('existing')
         build(self.root, self.items, ['sample'], 'sample')
         page = dest / 'sample/index.html'
         self.assertIn('Sample', page.read_text())
         self.assertTrue((dest / 'other').exists())
+        self.assertEqual((dest / 'index.html').read_text(), 'existing')
         self.data['thumbnail'] = 'missing.jpg'
         with self.assertRaisesRegex(ValueError, 'missing.jpg'):
             build(self.root, self.items, ['sample'], '')
@@ -54,6 +86,7 @@ class CollectionTests(unittest.TestCase):
         del self.data['thumbnail']
         build(self.root, self.items, ['sample'], '')
         self.assertFalse((dest / 'other').exists())
+        self.assertIn('No experiments published', (dest / 'index.html').read_text())
 
 
 if __name__ == '__main__':

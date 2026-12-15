@@ -1,13 +1,17 @@
 {
   "slug": "overclock",
   "title": "Overclock",
-  "description": "A tiny phosphor grin, 68 bars in F-sharp minor and a flight over the Yarra.",
+  "description": "Fly over the Yarra to 68 bars of synth music. Take the controls or sit back and watch. Contains flashing lights.",
   "date": "2026-12-14",
   "type": "demo",
   "tags": [
+    "sound",
+    "visuals",
     "webgl",
     "music"
   ],
   "thumbnail": "assets/overclock-card.jpg",
-  "status": "published"
+  "status": "published",
+  "featured": true,
+  "timeline": true
 }
