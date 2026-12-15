@@ -37,7 +37,9 @@ def feed(items):
 
 
 def topics(item):
-    return [topic for topic in TOPICS if topic in item.get('tags', [])]
+    # Featuring is an editorial choice, independent of project tags.
+    selected = ['featured'] if item.get('featured') else []
+    return selected + [topic for topic in TOPICS if topic in item.get('tags', [])]
 
 
 def card(item, local, position):
@@ -66,7 +68,7 @@ def render(dest, items, local=()):
     visible = public_items(items)
     visible.sort(key=lambda item: not item.get('featured', False))
     filters = []
-    for topic in ('', *TOPICS):
+    for topic in ('', 'featured', *TOPICS):
         count = sum(not topic or topic in topics(item) for item in visible)
         if count:
             label = topic.capitalize() or 'All'

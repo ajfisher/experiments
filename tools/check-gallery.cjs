@@ -104,13 +104,18 @@ async function run() {
     console.log('Gallery links and images', items.length);
     assert.equal(await page.locator('header a[href="https://ajfisher.me/"]').count(),1);
     assert.equal(await page.locator('time').first().evaluate(el => getComputedStyle(el, '::before').content),'none');
-    for (const width of [1280,1024,768,621,620,390,320]) {
+    for (const width of [1280,1024,768,621,620,504,500,390,320]) {
       await page.setViewportSize({width,height:850});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
       assert(await page.locator('nav a').first().isVisible());
       const motionBox = await page.locator('.motion').boundingBox();
       const viewBox = await page.locator('.views').boundingBox();
       assert(motionBox.y + motionBox.height <= viewBox.y, 'Wave controls overlap view buttons at ' + width);
+      for (const button of await page.locator('[data-topic]').all()) {
+        const box = await button.boundingBox();
+        assert(box.x + box.width <= viewBox.x || box.y >= viewBox.y + viewBox.height,
+          'Filters overlap view controls at ' + width);
+      }
       if (width > 620 && items.length > 1) {
         const row = await visible.evaluateAll(nodes => {
           const title = nodes[0].querySelector('h2').firstChild;
@@ -144,6 +149,28 @@ async function run() {
     await page.evaluate(() => document.fonts.ready);
     await snap('mobile');
     console.log('Responsive widths passed');
+    const featured = items.filter(item => item.featured)
+      .sort((a,b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+    const selection = page.locator('[data-topic=featured]');
+    assert.equal(await selection.count(), featured.length ? 1 : 0);
+    if (featured.length) {
+      await selection.tap();
+      assert.equal(page.url(), origin + '/?topic=featured');
+      await page.reload();
+      assert.equal(await selection.getAttribute('aria-pressed'), 'true');
+      const links = () => visible.locator('.open').evaluateAll(nodes => nodes.map(el => el.href));
+      const expected = featured.map(item => origin + '/' + item.slug + '/');
+      assert.deepEqual(await links(), expected);
+      await snap('featured');
+      await page.locator('[data-view=list]').tap();
+      assert.deepEqual(await links(), expected);
+      await page.locator('[data-topic=""]').tap();
+      assert.equal(page.url(), origin + '/?view=list');
+      assert.equal(await visible.count(), items.length);
+      await page.locator('[data-view=grid]').tap();
+      assert.equal(page.url(), origin + '/');
+      console.log('Featured selection, order, shared URL and reset passed');
+    }
     const signal = page.locator('.signal');
     const motion = page.locator('.motion');
     const pathData = () => signal.locator('.waves path').first().getAttribute('d');
@@ -184,7 +211,8 @@ async function run() {
     for (const button of await page.locator('[data-topic]').all()) {
       await button.click();
       const topic = await button.getAttribute('data-topic');
-      assert.equal(await visible.count(),items.filter(item => !topic || item.tags?.includes(topic)).length);
+      const matches = topic === 'featured' ? featured : items.filter(item => !topic || item.tags?.includes(topic));
+      assert.equal(await visible.count(), matches.length);
     }
     const filtered = await visible.count();
     await page.reload();

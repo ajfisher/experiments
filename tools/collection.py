@@ -64,7 +64,7 @@ def new(root, slug):
     folder.mkdir()
     title = slug.replace('-', ' ').title()
     data = dict(slug=slug, title=title, description='Work in progress', date=date.today().isoformat(),
-                type='interactive', tags=[], status='draft', timeline=False)
+                type='interactive', tags=[], status='draft', featured=False, timeline=False)
     (folder / 'experiment.json').write_text(json.dumps(data, indent=2) + '\n')
     (folder / 'README.md').write_text(f'# {title}\n\nRun `make build NAME={slug}` from the repository root.\n')
     (folder / 'src').mkdir()

@@ -54,7 +54,8 @@ The project target `make dist` writes its hosted files, including `index.html`, 
 
 Edit the template, styles and browser behaviour in `gallery/`. The Python renderer in `tools/gallery.py` reads project metadata. The static page works without JavaScript. A script adds filters, a list view, a light theme and the waveform. Tap the waveform to remix it or use the play and stop control to toggle the slow drift. Reduced motion starts the waveform stopped. Filter and view state travel in the URL, for example `/?topic=sound&view=list`.
 
-- Set `featured` to `true` to place an experiment before the rest. Within each group, newer dates come first and slugs break ties.
+- The gallery opens on **All**, with featured projects first. Within each group, newer dates come first and slugs break ties.
+- Set `featured` to `true` to include an experiment in [Featured](https://experiments.ajf.io/?topic=featured). New projects default to `false`. The filter appears when at least one published project is featured. A tag named `featured` has no effect on this selection.
 - Add any of `sound`, `games`, `visuals` and `satire` to `tags` to include the project in those filters. Other tags are preserved in the feed.
 - Set `timeline` to `true` to opt a published project into `/experiments.json`. This is independent of featuring. New projects default to off. Version 1 contains a numeric `version` and an `experiments` array ordered by date, newest first. Each entry has a stable `slug`, `title`, ISO `date`, `excerpt`, absolute `url` and `image`, `type` and `tags`. No local input paths are exported.
 
