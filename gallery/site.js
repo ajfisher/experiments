@@ -1,5 +1,5 @@
 const root = document.documentElement;
-const theme = document.querySelector('.theme');
+const theme = document.querySelector('nav button');
 theme.hidden = false;
 theme.setAttribute('aria-pressed', root.dataset.theme === 'light');
 theme.onclick = () => {
@@ -9,17 +9,15 @@ theme.onclick = () => {
   try { localStorage.setItem('ajf-theme', root.dataset.theme); } catch {}
 };
 
-const work = document.querySelector('.works');
 const filters = [...document.querySelectorAll('[data-topic]')];
 const views = [...document.querySelectorAll('[data-view]')];
-const projects = [...work.querySelectorAll('article')];
+const projects = [...document.querySelectorAll('article')];
 function display() {
   const query = new URLSearchParams(location.search);
   const topic = filters.find(b => b.dataset.topic === query.get('topic'))?.dataset.topic || '';
   const list = query.get('view') === 'list';
   for (const button of filters) button.setAttribute('aria-pressed', button.dataset.topic === topic);
   for (const button of views) button.setAttribute('aria-pressed', button.dataset.view === (list ? 'list' : 'grid'));
-  work.classList.toggle('list', list);
   for (const project of projects) {
     project.hidden = Boolean(topic && !project.dataset.topics.split(' ').includes(topic));
   }
@@ -35,14 +33,14 @@ function update(key, value) {
 }
 for (const button of filters) button.onclick = () => update('topic', button.dataset.topic);
 for (const button of views) button.onclick = () => update('view', button.dataset.view === 'list' ? 'list' : '');
-document.querySelector('.tools').hidden = !projects.length;
+document.querySelector('.controls').hidden = !projects.length;
 display();
 
 // Draw a bundle of phase-shifted oscillators. Each click retunes the envelope.
 const signal = document.querySelector('.signal');
 const motion = document.querySelector('.motion');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const waves = signal.querySelector('.waves');
+const waves = signal.querySelector('g');
 const paths = Array.from({length: 38}, () =>
   waves.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')));
 const presets = [[1.75, 2.3, .06], [2.5, 1.2, .4], [1.2, 3, .8], [3, 1.8, .25]];
@@ -103,7 +101,7 @@ function syncMotion() {
   cancelAnimationFrame(frame);
   last = undefined;
   if (playing && visible && !document.hidden) frame = requestAnimationFrame(tick);
-  motion.classList.toggle('playing', playing);
+  motion.querySelector('use').setAttribute('href', playing ? '#stop' : '#play');
   motion.title = playing ? 'Stop waveform' : 'Play waveform';
   motion.setAttribute('aria-label', motion.title);
 }
