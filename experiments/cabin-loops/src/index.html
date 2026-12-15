@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#141419" />
+    <meta
+      name="description"
+      content="A pocket sequencer for making beats offline. Layer synth loops, spin Euclidean rhythms and export a WAV."
+    />
+    <title>Cabin Loops · Pocket sequencer</title>
+    <link rel="icon" href="ICON_DATA" />
+    <!-- hosted -->
+    <style>
+      /* styles */
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <!-- sky -->
+        <div class="brand">
+          <h1>Cabin Loops</h1>
+          <p>
+            <i></i>
+            Pocket sequencer
+          </p>
+        </div>
+        <div class="files">
+          <button data-open="project" aria-label="Project and offline files">
+            @folder
+            <span>Project</span>
+          </button>
+          <button data-open="help" aria-label="How to play">@help</button>
+          <button data-open="project" id="offline">Offline file</button>
+        </div>
+      </header>
+      <section class="transport" aria-label="Playback">
+        <button id="play">@play Play</button>
+        <div class="tempo">
+          <button data-tempo="-1" aria-label="Slower">−</button>
+          <label>
+            <input
+              id="bpm"
+              type="number"
+              min="40"
+              max="240"
+              inputmode="numeric"
+              aria-label="Tempo in BPM"
+            />
+            BPM
+          </label>
+          <button data-tempo="1" aria-label="Faster">+</button>
+        </div>
+        <button id="tap" title="Tap along to set tempo">Tap</button>
+        <button class="compact" data-open="mix" aria-label="Tempo, swing and volume">@mix</button>
+        <div id="levels"></div>
+        <div id="meter">
+          <div id="lights">
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+          </div>
+          Bar
+          <span id="bar">01</span>
+        </div>
+      </section>
+      <section class="toolbar" aria-label="Grooves">
+        <label class="groove">
+          @disc
+          <select id="groove" aria-label="Load groove">
+            <option value="" disabled>Custom</option>
+          </select>
+        </label>
+        <button id="shuffle" aria-label="Shuffle rhythms" title="Shuffle rhythms">
+          @shuffle
+          <span>Shuffle</span>
+        </button>
+        <button id="undo" aria-label="Undo" title="Undo" disabled>
+          @undo
+          <span>Undo</span>
+        </button>
+        <button data-open="chords" id="harmony" aria-label="Chords">
+          @keys
+          <span>Chords</span>
+          <i></i>
+        </button>
+        <button data-open="scenes">@stack Scenes</button>
+      </section>
+      <section id="tracks" aria-label="Select a loop"></section>
+      <section id="editor" aria-label="Loop editor">
+        <div id="channel"></div>
+        <div id="length-strip" class="compact"></div>
+        <div class="compact" id="pads"></div>
+        <div class="hint">
+          <button data-action="add">@add Add loop</button>
+          <span>
+            <i class="sample"></i>
+            Hit
+          </span>
+          <span>
+            <i class="sample accent"></i>
+            Louder accent
+          </span>
+          <span>
+            <i class="sample cursor"></i>
+            Playhead
+          </span>
+          <small>Tap to cycle hit → accent → off. Swipe to draw or erase.</small>
+        </div>
+        <div class="editbar">
+          <div class="switch">
+            <button data-mode="rhythm">Rhythm</button>
+            <button data-mode="sound">Sound</button>
+          </div>
+          <button data-action="euclid" title="Spread hits evenly">Euclid</button>
+          <button data-action="random" aria-label="Random rhythm" title="Random rhythm">
+            @dice
+            <span>Random</span>
+          </button>
+          <button data-action="clear">Clear</button>
+        </div>
+        <div id="controls"></div>
+      </section>
+      <footer>
+        <button class="compact" data-action="add">@add Add loop</button>
+        <span id="saved" role="status"></span>
+        <button data-open="project">@download Save &amp; export</button>
+      </footer>
+    </main>
+    <dialog id="mix" aria-label="Mix">
+      <h2>Mix</h2>
+      <div id="mix-controls"></div>
+    </dialog>
+    <dialog id="length" aria-labelledby="length-title">
+      <h2 id="length-title">Loop length</h2>
+      <p id="length-now"></p>
+      <div id="lengths"></div>
+      <form id="custom-length">
+        <label>
+          Steps
+          <input id="step-count" type="number" min="1" max="128" required inputmode="numeric" />
+        </label>
+        <button>Set length</button>
+      </form>
+      <p>
+        Four steps make one beat. Lengthening repeats the pattern. Shortening trims the end. Undo restores
+        it.
+      </p>
+    </dialog>
+    <dialog id="chords" aria-label="Chords">
+      <h2>Chords</h2>
+      <div class="actions">
+        <button id="toggle-chords"></button>
+        <button id="audition">@preview Hear chords</button>
+      </div>
+      <div class="settings">
+        <label>
+          Key
+          <select id="key"></select>
+        </label>
+        <label>
+          Scale
+          <select id="mode">
+            <option value="minor">Minor</option>
+            <option value="major">Major</option>
+          </select>
+        </label>
+        <label>
+          Change every
+          <select id="rate">
+            <option value="1">1 bar</option>
+            <option value="2">2 bars</option>
+            <option value="4">4 bars</option>
+          </select>
+        </label>
+      </div>
+      <div id="progression"></div>
+      <h3>Key &amp; progression ideas</h3>
+      <p id="chord-tip"></p>
+      <div id="ideas"></div>
+      <p>
+        Choose an idea to set the key, chords and pace. Change Key above to transpose it. Turning chords on
+        tunes melodic loops to octaves. Set a fixed pitch under Sound to opt out.
+      </p>
+    </dialog>
+    <dialog id="scenes" aria-label="Scenes">
+      <h2>Scenes</h2>
+      <p>Save up to four versions of your mix. Recall one to keep playing from the current beat.</p>
+      <div id="slots"></div>
+      <button id="undo-scene">Undo</button>
+    </dialog>
+    <dialog id="project" aria-label="Project">
+      <h2>Project</h2>
+      <div class="actions">
+        <button id="save">@download Save project</button>
+        <button id="load">@folder Load project</button>
+      </div>
+      <input type="file" id="file" accept=".json,application/json" hidden />
+      <p>Take your loops and all four scenes to another device in a JSON file.</p>
+      <h3>Render audio</h3>
+      <div class="actions">
+        <select id="bars" aria-label="Length in bars">
+          <option value="4">4 bars</option>
+          <option value="8" selected>8 bars</option>
+          <option value="16">16 bars</option>
+        </select>
+        <button id="wav">@download Export WAV</button>
+      </div>
+      <p>Stereo with a three-second tail for ringing notes.</p>
+      <h3 id="offline-title">Offline file</h3>
+      <p id="offline-info">This file runs on its own. Save your project separately to keep your edits.</p>
+      <a id="portable" download="Cabin Loops.html" href="/cabin-loops/offline.html" hidden>
+        @download Download offline HTML
+      </a>
+    </dialog>
+    <dialog id="help" aria-label="How to play">
+      <h2>How to play</h2>
+      <p>
+        Start with the volume low. Press
+        <b>Play</b>
+        or the space bar. Tap in time on
+        <b>Tap</b>
+        to change tempo.
+      </p>
+      <p>
+        The moving outline marks the current step. Coloured pads play a hit. Tap again for a white dash.
+        That accent plays the same note louder, at full level instead of 72%. Tap again to turn it off.
+        Swipe from an empty pad to draw hits or from a lit pad to erase.
+      </p>
+      <p>
+        Choose an instrument and open
+        <b>Length</b>
+        to change just that loop. Each step is a sixteenth note. 16 steps make one bar, 32 make two bars and
+        128 make 32 beats. For long loops, choose a range of steps to edit while playback carries on.
+      </p>
+      <p>
+        <b>Hits</b>
+        and
+        <b>Euclid</b>
+        spread notes evenly.
+        <b>Rotate</b>
+        shifts a pattern. Try
+        <b>Shuffle</b>
+        for a new beat, then Undo to wind back.
+      </p>
+      <p>
+        <b>M</b>
+        mutes a loop and
+        <b>S</b>
+        solos it. Use the speaker to hear one note. Open
+        <b>Sound</b>
+        to tune, pan or change decay. On small screens you can also duplicate or remove loops there.
+      </p>
+      <p>
+        Choose a groove to load its sounds, rhythms and harmony. Try the ideas under
+        <b>Chords</b>
+        to change harmony while keeping your beats. Bass follows the roots, plucks and bells arpeggiate, and
+        piano, organ and strings play triads. Store variations in
+        <b>Scenes</b>
+        .
+      </p>
+      <p>
+        Visit
+        <b>Project</b>
+        to save, export audio or go offline. Keep the instrument in the foreground when playing on a phone.
+      </p>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script>
+      /* scripts */
+    </script>
+  </body>
+</html>

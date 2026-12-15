@@ -1,0 +1,12 @@
+{
+  "slug": "cabin-loops",
+  "title": "Cabin Loops",
+  "description": "Build a beat at cruising altitude. Stack synth loops, spin their rhythms and take the whole instrument offline.",
+  "date": "2026-12-11",
+  "type": "instrument",
+  "tags": ["sound", "music", "web audio"],
+  "thumbnail": "cover.svg",
+  "status": "published",
+  "featured": false,
+  "timeline": true
+}
