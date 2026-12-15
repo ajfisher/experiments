@@ -26,6 +26,7 @@ Open the [gallery](http://127.0.0.1:8000/) or go directly to [Wrongwave FM](http
 
 | Command | Behaviour |
 | --- | --- |
+| `make deploy-plan` | Build locally and print the upload order and cache paths. No AWS credentials or writes. |
 | `make gallery` | Build the homepage, JSON and gallery assets in `build/gallery/` using existing hosted experiment URLs. |
 | `make check-gallery` | Exercise the standalone gallery in Chrome with local routing and artwork. |
 | `make gallery-card` | Capture the gallery social preview in `gallery/share.jpg`. Rebuild the gallery to include it. |
@@ -61,11 +62,56 @@ Edit the template, styles and browser behaviour in `gallery/`. The Python render
 
 Named builds only replace the chosen project. Use a full build to refresh the local gallery. Published experiments missing local media still link to the hosted edition. The standalone gallery always uses hosted links, so publish the corresponding experiment and thumbnail before listing it.
 
-For a gallery-only release, run `make gallery` and inspect `build/gallery/`. After release approval, upload its `gallery/` assets first, followed by `experiments.json` and then `index.html` at the origin root. Keep other prefixes intact. Invalidate only `/`, `/index.html`, `/experiments.json` and `/gallery/*`. Check the root, JSON and project links after cache invalidation. Recreate the share image when changing the featured artwork, especially before removing an entry.
+Recreate the share image with `make gallery-card` when changing the featured artwork, especially before removing an entry.
 
 The gallery uses Schibsted Grotesk and Bitter from AJ's 2026 slide theme. Their SIL Open Font Licences are bundled in [gallery/fonts](gallery/fonts/).
 
-## Publishing and credits
+## Publishing from GitHub
+
+**A push to main releases the site.** This includes the merge that installs the
+[Publish experiments workflow](.github/workflows/publish.yml). There is no second
+approval. Use a PR to review both the code and the planned uploads before merging.
+
+### One-time setup
+
+1. Apply the reviewed GitHub OIDC provider and deploy role from the infrastructure
+   repository. The role trusts only this repository's immutable main branch identity.
+2. In this repository's Actions secrets, set `EXPERIMENTS_ROLE_ARN` to the role ARN
+   and `EXPERIMENTS_DISTRIBUTION` to the experiments.ajf.io CloudFront distribution ID.
+   The workflow exchanges its GitHub identity for temporary AWS credentials.
+3. Merge the workflow last and watch the first run under Actions. Keep branch
+   identity intact if changing the workflow. Adding a GitHub environment changes
+   the OIDC subject.
+
+### What goes live
+
+The [review workflow](.github/workflows/review.yml) runs tests, builds and stages
+the site without AWS credentials. PRs stop there. On main, a separate runner
+downloads that run's static files, checks the commit is still current, and
+assumes the publishing role. Production runs are serialised.
+
+- Published and unlisted projects ship under their own paths. Drafts stay out.
+- Anything with `localInputs` stays under manual management, even if the input
+  exists locally. For a published manual project, its live page and thumbnail
+  must respond before the first upload. Publish those separately before listing
+  a new one. The Bucket Index video, poll and API stay untouched.
+- Assets upload first, followed by project HTML, `experiments.json`, then the
+  homepage. The workflow invalidates the gallery paths and the released project
+  paths, waits for CloudFront and compares the served homepage, feed and project
+  pages (both slash variants) to the artifact.
+- There is no deletion step. Removing a listing or changing its slug does not
+  remove the old URL. Arrange removals separately.
+
+### Recovery
+
+Uploads are sequential. An interrupted run can leave a partial release. After
+correcting a transient issue, run **Publish experiments** on main again to
+republish the current revision. To roll back code, merge a revert PR. A rerun of
+an older commit cannot overwrite a newer main revision. Check the logs for the
+last successful upload or verification. The **Collection review** workflow can
+be run separately for a credential-free rehearsal.
+
+## Credits
 
 Building and checking never deploy anything. The `ajf.io` repository owns infrastructure, edge routing and the Bucket Index API. The review workflow checks the PR head in a fresh checkout without cloud credentials. Keep masters, recordings, standalone files, databases and generated build directories outside Git.
 
