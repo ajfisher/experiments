@@ -1,6 +1,6 @@
 // Project a strip of the road ahead of the chase camera. Roadside objects
 // and moving traffic share the same depth, hill clipping and bend integral.
-function trackRenderer(w, h, p, leg) {
+function flatRenderer(w, h, p, leg) {
   const sprite = scenery(p);
   const objects = [];
   for (const [z, route, label] of leg.signs) objects.push([z, gantry(p, route, label)]);

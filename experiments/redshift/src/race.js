@@ -10,23 +10,103 @@ function seeded(seed) {
 }
 
 function at(anchors, z) {
-  let i = 0;
-  while (i + 1 < anchors.length && anchors[i + 1][0] <= z) i++;
-  return i;
+  let lo = 0,
+    hi = anchors.length;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (anchors[mid][0] <= z) lo = mid;
+    else hi = mid;
+  }
+  return lo;
 }
 
+// Hermite interpolation keeps a steady grade between compatible survey
+// anchors, flattening only at a crest or trough.
 function elevation(leg, z) {
   const points = leg.elevations;
   const i = at(points, z);
   const [a, h] = points[i];
   if (i + 1 === points.length || z <= a) return h;
   const [b, k] = points[i + 1];
-  return mix(h, k, ease((z - a) / (b - a)));
+  const slope = (i) => {
+    if (!i || i === points.length - 1) return 0;
+    const [x, y] = points[i],
+      prev = points[i - 1],
+      next = points[i + 1];
+    const p = (y - prev[1]) / (x - prev[0]),
+      q = (next[1] - y) / (next[0] - x);
+    return p * q > 0 ? (2 * p * q) / (p + q) : 0;
+  };
+  const t = (z - a) / (b - a);
+  return mix(h, k, ease(t)) + (b - a) * t * (1 - t) * ((1 - t) * slope(i) - t * slope(i + 1));
 }
 
-function bend(leg, z) {
-  const [a, b, peak] = leg.bends[at(leg.bends, z)];
-  return z <= a || z >= b ? 0 : peak * ease(Math.min(1, (z - a) / 125, (b - z) / 125));
+// Interpolate the mapped polyline, extending the tangents for the camera
+// behind the start and the runoff beyond the finish. Smooth GPS-scale kinks
+// on a uniform grid rather than smoothing away a whole interchange.
+const alignments = new WeakMap();
+const grid = 4;
+function alignment(leg) {
+  if (alignments.has(leg)) return alignments.get(leg);
+  const points = leg.points;
+  const path = [];
+  for (let i = -12; i <= Math.ceil(leg.length / grid) + 180; i++) {
+    let x = 0,
+      z = 0;
+    for (let j = -6; j <= 6; j++) {
+      const d = (i + j) * grid;
+      const k = Math.min(points.length - 2, at(points, d));
+      const a = points[k],
+        b = points[k + 1],
+        t = (d - a[0]) / (b[0] - a[0]);
+      const weight = (7 - Math.abs(j)) / 49;
+      x += mix(a[1], b[1], t) * weight;
+      z += mix(a[2], b[2], t) * weight;
+    }
+    path.push({ x, z });
+  }
+  for (let i = 0; i < path.length; i++) {
+    const a = path[Math.max(0, i - 3)],
+      b = path[Math.min(i + 3, path.length - 1)];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    path[i].dx = (b.x - a.x) / len;
+    path[i].dz = (b.z - a.z) / len;
+  }
+  // Integrate lateral load over the approach, including sharp corners on
+  // Naarm Way. Blend the capped values so steering stays progressive.
+  const load = path.map((_, i) => {
+    const a = path[Math.max(0, i - 13)],
+      b = path[Math.min(i + 13, path.length - 1)];
+    const angle = Math.atan2(b.dx * a.dz - b.dz * a.dx, b.dx * a.dx + b.dz * a.dz);
+    return 1.28 * Math.tanh(angle * 3.5);
+  });
+  for (let i = 0; i < path.length; i++) {
+    const start = Math.max(0, i - 16),
+      end = Math.min(path.length, i + 17);
+    let sum = 0;
+    for (let j = start; j < end; j++) sum += load[j];
+    path[i].curve = sum / (end - start);
+  }
+  alignments.set(leg, path);
+  return path;
+}
+function station(leg, d) {
+  const path = alignment(leg),
+    u = clamp(d / grid + 12, 0, path.length - 1.01);
+  const i = Math.floor(u),
+    a = path[i],
+    b = path[i + 1],
+    t = u - i;
+  return { x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), y: elevation(leg, d), dx: mix(a.dx, b.dx, t), dz: mix(a.dz, b.dz, t) };
+}
+function relative(point, across, up = 0, ahead = 0) {
+  return [point.x + point.dz * across + point.dx * ahead, point.y + up, point.z - point.dx * across + point.dz * ahead];
+}
+function bend(leg, d) {
+  const path = alignment(leg),
+    u = clamp(d / grid + 12, 0, path.length - 1.01),
+    i = Math.floor(u);
+  return mix(path[i].curve, path[i + 1].curve, u - i);
 }
 
 // Packs all keep the same pace, so even after a wreck they'll never bunch up
@@ -159,4 +239,4 @@ function advance(r, input, emit) {
   }
 }
 
-if (typeof module === 'object') module.exports = { newRace, advance, elevation, bend, at, topSpeed, step };
+if (typeof module === 'object') module.exports = { newRace, advance, elevation, bend, station, relative, at, topSpeed, step };

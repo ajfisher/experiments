@@ -20,7 +20,22 @@ for (const [id, family, file] of [
 }
 const script =
   "'use strict';\n" +
-  ['legs', 'race', 'input', 'audio', 'art', 'coupe', 'cover', 'scenery', 'drive', 'app']
+  [
+    'centreline',
+    'legs',
+    'race',
+    'input',
+    'audio',
+    'art',
+    'coupe',
+    'cover',
+    'scenery',
+    'drive',
+    'skyline',
+    'highway',
+    'webgl',
+    'app',
+  ]
     .map((name) => read(name + '.js'))
     .join('\n');
 new Function(script);

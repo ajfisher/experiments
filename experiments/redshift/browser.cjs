@@ -46,6 +46,15 @@ async function check() {
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
     assert.deepEqual(errors, []);
+    if (process.argv.includes('--motion')) {
+      await page.close();
+      const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      await phone.goto(url);
+      await phone.tap('#menu .help');
+      await checkMotion(phone);
+      console.log('Accelerometer input, live meter and auto gas');
+      return;
+    }
     if (process.argv.includes('--frames')) {
       fs.mkdirSync('build', { recursive: true });
       const shot = async (name) => {
@@ -70,6 +79,17 @@ async function check() {
           run.time = 4;
         });
         await phone.screenshot({ path: 'build/' + name + '-drive.png' });
+        if (name !== 'tablet') {
+          for (const d of [4240, 5140]) {
+            await phone.evaluate((d) => {
+              run.distance = d;
+              run.traffic = [];
+              run.speed = 260;
+              draw(performance.now());
+            }, d);
+            await phone.screenshot({ path: 'build/' + name + '-' + d + '.png' });
+          }
+        }
         await phone.tap('#pause');
         await phone.tap('#home');
       }
@@ -79,7 +99,13 @@ async function check() {
         await page.click('[data-time=' + time + ']');
         if (time !== 'sunset') await shot('cover-' + time);
         await page.click('#start');
-        for (const distance of time === 'sunset' ? [0, 710, 3860, 4610, 8640, 8950, 18620, 26710] : [0, 4570, 11300]) {
+        assert.ok(await page.evaluate(() => drawRoad.webgl), 'Expected WebGL highway');
+        for (const distance of time === 'sunset'
+          ? [
+              0, 1000, 1120, 1560, 2170, 2780, 3250, 3780, 4050, 4240, 4450, 4670, 4870, 5140, 5360, 5530, 5880, 9100, 9580,
+              19200, 27200,
+            ]
+          : [0, 4320, 5210, 11300]) {
           await page.evaluate((distance) => {
             countdown = 0;
             run.distance = distance;
@@ -245,13 +271,18 @@ async function exercise(page, url) {
   await mobile.waitForFunction(() => input.read().tilt);
   await tilt(19);
   assert.ok(await mobile.evaluate(() => input.read().steer > 0.55 && input.read().gas === 1));
+  await mobile.waitForFunction(() => Number(document.querySelector('#tilt-meter').getAttribute('aria-valuenow')) > 55);
   await mobile.tap('#centre');
   assert.equal(await mobile.evaluate(() => input.read().steer), 0);
+  await mobile.tap('#tilt');
+  await mobile.evaluate(() => delete DeviceOrientationEvent.requestPermission);
+  await checkMotion(mobile);
+  await mobile.tap('#centre');
   await mobile.tap('#done');
   await mobile.tap('#continue');
   await mobile.setViewportSize({ width: 844, height: 390 });
   await mobile.waitForFunction(() => run.speed > 30);
-  console.log('Touch screen, denied sensor access, simulated tilt, calibration, rotation');
+  console.log('Touch screen, denied sensor access, simulated orientation and accelerometer, calibration, rotation');
   await mobile.context().setOffline(true);
   await mobile.goto(portable);
   await mobile.tap('#start');
@@ -261,4 +292,28 @@ async function exercise(page, url) {
   assert.equal(await mobile.evaluate(() => mode), 'driving');
   assert.deepEqual(errors, []);
   console.log('Standalone offline start and restart');
+}
+
+async function checkMotion(mobile) {
+  await mobile.tap('#tilt');
+  // The native permission promise can settle several frames after a tap.
+  // Keep sending centre samples until the game has calibrated.
+  await mobile.waitForFunction(
+    () => {
+      window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 0, y: 7, z: 6 } }));
+      return input.read().tilt;
+    },
+    null,
+    { timeout: 3500 },
+  );
+  await mobile.waitForFunction(
+    () => {
+      window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 3, y: 7, z: 6 } }));
+      return Number(document.querySelector('#tilt-meter').getAttribute('aria-valuenow')) < -55;
+    },
+    null,
+    { timeout: 1500 },
+  );
+  assert.equal(await mobile.textContent('#tilt-source'), 'Accelerometer');
+  assert.ok(await mobile.evaluate(() => input.read().steer < -0.55 && input.read().gas === 1));
 }

@@ -30,7 +30,7 @@ function clock(seconds) {
 }
 
 function record(time) {
-  const key = 'redshift-time-' + leg.id;
+  const key = 'redshift-time-' + leg.id + '-' + leg.length;
   let best = Infinity;
   try {
     const saved = Number(localStorage.getItem(key));
@@ -52,7 +52,10 @@ function layout() {
   h = canvas.height = Math.round(innerHeight * ratio);
   ctx.imageSmoothingEnabled = false;
   if (mode === 'title') scene = cover(w, h, lights[light], portrait);
-  else drawRoad = trackRenderer(w, h, lights[light], leg);
+  else {
+    drawRoad?.dispose?.();
+    drawRoad = trackRenderer(w, h, lights[light], leg);
+  }
   draw(performance.now());
 }
 function show(next) {
@@ -74,12 +77,13 @@ function show(next) {
 
 function title() {
   show('title');
+  drawRoad?.dispose?.();
   run = drawRoad = null;
   leg = legs[legIndex];
   canvas.setAttribute('aria-label', 'Arcade road race from ' + leg.from + ' to ' + leg.to);
   el('leg').textContent = 'Leg ' + pad2(legIndex + 1);
   el('city').textContent = leg.city;
-  el('length').textContent = (leg.length / 1000).toFixed(1) + ' km';
+  el('length').textContent = (leg.length / 1000).toFixed(2) + ' km';
   el('from').textContent = leg.from;
   el('to').textContent = leg.to;
   record();
@@ -133,7 +137,7 @@ function stats(lines) {
 }
 function remaining() {
   const left = leg.length - run.distance;
-  return left < 1000 ? Math.ceil(left) + ' m' : (left / 1000).toFixed(1) + ' km';
+  return left < 1000 ? Math.ceil(left) + ' m' : (Math.round(left / 100) / 10).toFixed(1) + ' km';
 }
 function points() {
   return Math.floor(run.score).toLocaleString('en-AU');
@@ -188,16 +192,66 @@ function dashboard(controls = {}) {
   }
 }
 
+// Show the shape of an approaching tight turn. Draw from the same metre
+// grid as the road, with the car pointing up and the travelled line in red.
+function cornerGuide(c) {
+  const path = alignment(leg),
+    i = Math.round(run.distance / grid) + 12;
+  let peak = 0;
+  for (let j = i - 12; j <= i + 96; j += 4) peak = Math.max(peak, Math.abs(path[j].curve));
+  const opacity = ease(clamp((peak - 0.58) / 0.38, 0, 1));
+  if (!opacity) return;
+  const pt = path[i],
+    size = Math.min(w * 0.115, h * 0.109);
+  c.save();
+  c.translate(w - size - w * 0.036, h * (touchScreen.matches ? 0.745 : 0.94) - size);
+  c.scale(size / 55, size / 55);
+  c.globalAlpha = opacity;
+  c.beginPath();
+  c.arc(0, 0, 55, 0, 2 * Math.PI);
+  c.fillStyle = 'rgba(15,12,40,.67)';
+  c.fill();
+  c.clip();
+  c.lineJoin = 'round';
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    c.moveTo(0, 0);
+    for (let k = 4; k <= 300; k += 4) {
+      const j = i + side * k;
+      if (j < 12 || j > leg.length / grid + 12) break;
+      const x = path[j].x - pt.x,
+        z = path[j].z - pt.z;
+      c.lineTo((x * pt.dz - z * pt.dx) * 0.172, -(x * pt.dx + z * pt.dz) * 0.172);
+    }
+    c.strokeStyle = '#19132f';
+    c.lineWidth = 10;
+    c.stroke();
+    c.strokeStyle = side < 0 ? '#ff365a' : '#fff7e7';
+    c.lineWidth = 5;
+    c.stroke();
+  }
+  poly(c, '#19132f', 0, -13, 10, 10, 0, 7, -10, 10);
+  poly(c, '#ffd451', 0, -9, 7, 7, 0, 4, -7, 7);
+  c.restore();
+}
+
 function draw(now) {
   if (mode === 'title') {
     ctx.drawImage(scene, 0, 0);
     flyPast(ctx, w, h, lights[light], portrait, reduced ? 0 : now / 1000);
-  } else drawRoad(ctx, run, reduced);
+  } else {
+    drawRoad(ctx, run, reduced);
+    cornerGuide(ctx);
+  }
 }
 function frame(now) {
   const dt = prev === null ? 0 : Math.min(0.12, (now - prev) / 1000);
   prev = now;
   const controls = input.read();
+  if (el('controls').open && !el('tilt').disabled) {
+    if (controls.tilt) updateTiltPreview(controls);
+    else if (!el('tilt-preview').hidden) showTiltState(controls);
+  }
   if (mode === 'driving') {
     if (countdown > 0) {
       countdown = Math.max(0, countdown - dt);
@@ -241,27 +295,55 @@ for (const b of document.querySelectorAll('[data-time]'))
   };
 for (const b of document.querySelectorAll('.help')) b.onclick = () => el('controls').showModal();
 el('dismiss').onclick = el('done').onclick = () => el('controls').close();
+const tiltHint = el('sensor').textContent;
+const motionSettings = 'In Chrome, check Settings → Site settings → Motion sensors.';
+const tiltErrors = {
+  insecure: 'No motion access over this connection. Open Redshift using HTTPS.',
+  denied: 'No motion permission. Allow sensor access and try again. ' + motionSettings,
+  policy: 'No motion access on this page. Open the game directly in your browser.',
+  unsupported: 'This browser has no motion controls. Use the touch buttons instead.',
+  timeout: 'No motion readings. Tilt your phone slightly and try again. ' + motionSettings,
+};
+
+function updateTiltPreview({ tiltSteer, tiltSource }) {
+  setText('tilt-source', tiltSource === 'orientation' ? 'Orientation' : 'Accelerometer');
+  const value = Math.round(tiltSteer * 100);
+  const meter = el('tilt-meter');
+  if (meter.getAttribute('aria-valuenow') === String(value) && meter.hasAttribute('aria-valuetext')) return;
+  const label = value ? (value < 0 ? 'Left ' : 'Right ') + Math.abs(value) + '%' : 'Centred';
+  meter.setAttribute('aria-valuenow', value);
+  meter.setAttribute('aria-valuetext', label);
+  meter.style.setProperty('--steering', 50 + value / 2 + '%');
+  setText('tilt-value', label);
+}
+
+el('controls').addEventListener('close', () => {
+  if (el('tilt').disabled) input.disableTilt();
+});
 el('tilt').onclick = async () => {
   const btn = el('tilt');
   const on = input.read().tilt;
   btn.disabled = true;
-  setText('sensor', on ? 'Tilt off.' : 'Hold steady to calibrate…');
+  setText('sensor', 'Hold steady to calibrate…');
   if (on) input.disableTilt();
-  const enabled = !on && (await input.tilt());
+  else await input.tilt();
   btn.disabled = false;
-  btn.textContent = enabled ? 'Disable tilt' : 'Enable tilt';
-  el('centre').hidden = !enabled;
-  if (!on)
-    setText(
-      'sensor',
-      enabled
-        ? 'Tilt on. Automatic gas enabled.'
-        : 'No motion reading. Try HTTPS and allow motion access, or use the buttons.',
-    );
+  showTiltState(input.read());
 };
+function showTiltState(controls) {
+  const enabled = controls.tilt;
+  el('tilt').textContent = enabled ? 'Disable tilt' : 'Enable tilt';
+  el('centre').hidden = el('tilt-preview').hidden = !enabled;
+  if (enabled) updateTiltPreview(controls);
+  setText(
+    'sensor',
+    enabled ? 'Automatic gas on. Lower either edge to test steering.' : tiltErrors[controls.tiltError] || tiltHint,
+  );
+}
 el('centre').onclick = () => {
   input.recenter();
-  setText('sensor', 'Centred. Tilt either way to steer.');
+  updateTiltPreview(input.read());
+  setText('sensor', 'Centred. Lower either edge to test steering.');
 };
 
 function icon(id, symbol, label, key) {

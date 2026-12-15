@@ -10,6 +10,7 @@ portable:
 	$(guard) build node build.cjs --portable
 
 test:
+	$(guard) focused node --test input.test.cjs
 	$(guard) focused node --test race.test.cjs
 	$(guard) focused node --check browser.cjs
 

@@ -322,6 +322,88 @@ dialog::backdrop,
   right: 1em;
   top: 1em;
 }
+#controls {
+  font-size: clamp(13px, min(3.8vw, 2vh), 18px);
+  padding: 1.5em;
+}
+#tilt-controls .actions {
+  margin-top: 0;
+}
+#tilt-controls button {
+  min-height: max(44px, 3.2em);
+}
+#tilt {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+#tilt:disabled {
+  opacity: 0.6;
+}
+#sensor {
+  margin: 0.8em 0;
+}
+#tilt-preview {
+  padding: 0.75em 1em;
+  background: #100e25;
+  font-size: 0.9em;
+}
+#tilt-preview > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#tilt-value {
+  color: var(--gold);
+}
+#tilt-meter {
+  margin-top: 0.6em;
+  gap: 1em;
+}
+#tilt-track {
+  position: relative;
+  flex: 1;
+  height: 1.1em;
+  background:
+    linear-gradient(var(--white) 0 0) center / 2px 100% no-repeat,
+    linear-gradient(#887caa 0 0) center / 100% 2px no-repeat,
+    repeating-linear-gradient(to right, #887caa 0 1px, transparent 1px 5%) center / 100% 60% no-repeat;
+}
+#tilt-track i {
+  position: absolute;
+  left: var(--steering, 50%);
+  top: 50%;
+  width: 0.95em;
+  height: 0.95em;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: var(--gold);
+  box-shadow: 0 0 9px #ff8227;
+}
+@media (min-width: 640px) and (max-height: 540px) {
+  #controls[open] {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    grid-template-rows: auto 1fr auto;
+    column-gap: 2em;
+    width: min(93vw, 60em);
+  }
+  #how {
+    grid-column: 1 / -1;
+  }
+  #drive-help {
+    grid-column: 2;
+    grid-row: 2 / 4;
+  }
+  #drive-help dl {
+    margin: 0;
+    gap: 0.55em 1em;
+  }
+  #drive-help p {
+    margin-bottom: 0;
+  }
+  #done {
+    margin-top: 0.7em;
+  }
+}
 h2 {
   margin: 0 0 0.4em;
   font: var(--display);
@@ -621,4 +703,10 @@ dialog button.primary {
   #notice {
     top: 23%;
   }
+}
+.credit {
+  font-size: 0.8em;
+}
+.credit a {
+  color: inherit;
 }

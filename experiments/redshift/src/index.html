@@ -83,17 +83,28 @@
 <dialog id="controls" aria-labelledby="how">
   <button id="dismiss" aria-label="Close">@close</button>
   <h2 id="how">Controls</h2>
-  <p>Thread the gaps. Pass within a whisker above 150 km/h for +500. Chain near misses within five seconds for up to 5×.</p>
-  <dl>
-    <dt>Keyboard</dt><dd>W A S D or arrows to drive<br>P or Esc to pause · M for sound</dd>
-    <dt>Gamepad</dt><dd>Stick or D-pad to steer<br>RT / A for gas · LT / B to brake<br>Start to pause</dd>
-    <dt>Touch</dt><dd>Hold the arrows and pedals together, or tilt to steer with automatic gas.</dd>
-  </dl>
-  <div class="actions">
-    <button id="tilt">Enable tilt</button>
-    <button id="centre" hidden>Re-centre</button>
+  <div id="tilt-controls">
+    <div class="actions">
+      <button id="tilt">Enable tilt</button>
+      <button id="centre" hidden>Re-centre</button>
+    </div>
+    <p id="sensor" role="status">Hold your phone in driving position. Enable tilt for automatic gas.</p>
+    <div id="tilt-preview" hidden>
+      <div><span id="tilt-source"></span><span id="tilt-value" aria-hidden="true"></span></div>
+      <div id="tilt-meter" role="meter" aria-label="Tilt steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+        <span>L</span><div id="tilt-track"><i></i></div><span>R</span>
+      </div>
+    </div>
   </div>
-  <p id="sensor" role="status">Hold your phone in driving position before enabling tilt.</p>
+  <div id="drive-help">
+    <dl>
+      <dt>Touch</dt><dd>Hold the arrows and pedals together. Brake overrides automatic gas.</dd>
+      <dt>Keyboard</dt><dd>W A S D or arrows to drive<br>P or Esc to pause · M for sound</dd>
+      <dt>Gamepad</dt><dd>Stick or D-pad to steer<br>RT / A gas · LT / B brake<br>Start to pause</dd>
+    </dl>
+    <p>Pass within a whisker at 150 km/h or faster for +500. Chain near misses within five seconds for up to 5×.</p>
+    <p class="credit">Route by <a href="https://project-osrm.org/">OSRM</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
+  </div>
   <button class="primary" id="done">Done</button>
 </dialog>
 <script>/* game */</script>
