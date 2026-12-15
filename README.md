@@ -52,7 +52,7 @@ The project target `make dist` writes its hosted files, including `index.html`, 
 
 ## Gallery
 
-Edit the template, styles and browser behaviour in `gallery/`. The Python renderer in `tools/gallery.py` reads project metadata. The static page works without JavaScript. A script adds filters, a list view, a light theme and the waveform. Click the waveform to remix it. Filter and view state travel in the URL, for example `/?topic=sound&view=list`.
+Edit the template, styles and browser behaviour in `gallery/`. The Python renderer in `tools/gallery.py` reads project metadata. The static page works without JavaScript. A script adds filters, a list view, a light theme and the waveform. Tap the waveform to remix it or use the play and stop control to toggle the slow drift. Reduced motion starts the waveform stopped. Filter and view state travel in the URL, for example `/?topic=sound&view=list`.
 
 - Set `featured` to `true` to place an experiment before the rest. Within each group, newer dates come first and slugs break ties.
 - Add any of `sound`, `games`, `visuals` and `satire` to `tags` to include the project in those filters. Other tags are preserved in the feed.

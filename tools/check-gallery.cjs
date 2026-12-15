@@ -19,7 +19,7 @@ async function run() {
   const headers = process.env.AJF_HANDLERS && await load('security_cache_headers.mjs');
   const browser = await chromium.launch({channel:'chrome', args:['--gallery-worker','--disable-background-networking']});
   try {
-    const page = await browser.newPage({viewport:{width:1440,height:1000}, reducedMotion:'reduce'});
+    const page = await browser.newPage({viewport:{width:1440,height:1000}, reducedMotion:'reduce', hasTouch:true});
     page.setDefaultTimeout(3500);
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
@@ -61,16 +61,15 @@ async function run() {
       await page.setViewportSize({width:1200,height:800});
       await page.addStyleTag({content:`
         body { width: 90% }
-        nav, footer, .tools, .remix, article:nth-child(n+4), article :is(h2, p, .meta) { display: none }
-        header { padding-top: 40px }
-        .brand { font-size: 28px }
-        .intro { margin: 16px 0 36px; min-height: 280px }
-        .works { gap: 24px }
+        header, footer, .tools, .remix, .motion, #work article:nth-child(n+4), article :is(h2, p, .meta) { display: none }
+        .intro { margin: 62px 0 36px; min-height: 280px }
+        .works { column-gap: 24px }
         .art img { aspect-ratio: 1.9 }
       `});
       const bounds = await page.locator('.art:visible').evaluateAll(nodes =>
         nodes.map(node => node.getBoundingClientRect().bottom));
-      assert(bounds.every(bottom => bottom < 630));
+      assert.equal(bounds.length, Math.min(items.length, 3));
+      assert(bounds.every(bottom => bottom < 630), JSON.stringify(bounds));
       await page.screenshot({path:'gallery/share.jpg', quality:92,
         clip:{x:0,y:0,width:1200,height:630}});
       console.log('Captured 1200 × 630 gallery card');
@@ -103,9 +102,34 @@ async function run() {
         'https://github.com/ajfisher/experiments/tree/main/experiments/'+item.slug);
     }
     console.log('Gallery links and images', items.length);
-    for (const width of [1280,1024,768,620,390,320]) {
+    assert.equal(await page.locator('header a[href="https://ajfisher.me/"]').count(),1);
+    assert.equal(await page.locator('time').first().evaluate(el => getComputedStyle(el, '::before').content),'none');
+    for (const width of [1280,1024,768,621,620,390,320]) {
       await page.setViewportSize({width,height:850});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      assert(await page.locator('nav a').first().isVisible());
+      const motionBox = await page.locator('.motion').boundingBox();
+      const viewBox = await page.locator('.views').boundingBox();
+      assert(motionBox.y + motionBox.height <= viewBox.y, 'Wave controls overlap view buttons at ' + width);
+      if (width > 620 && items.length > 1) {
+        const row = await visible.evaluateAll(nodes => {
+          const title = nodes[0].querySelector('h2').firstChild;
+          const original = title.data;
+          title.data += ' with a much longer title that wraps onto several lines';
+          const top = nodes[0].offsetTop;
+          const positions = nodes.filter(node => node.offsetTop === top).map(node => {
+            const rect = selector => node.querySelector(selector).getBoundingClientRect();
+            return [rect('p').top, rect('.meta span').top, rect('time').top, rect('.source').top,
+              rect('time').left - rect('.meta').left, rect('.meta').right - rect('.source').right];
+          });
+          title.data = original;
+          return positions;
+        });
+        assert.equal(row.length, Math.min(items.length, width > 1040 ? 3 : 2));
+        for (const positions of row) {
+          assert(positions.every((n, i) => Math.abs(n - row[0][i]) < 1), JSON.stringify(row));
+        }
+      }
       if (width === 390) {
         assert.equal(await page.locator('header').count(),1);
         const boxes = await page.locator('article').evaluateAll(nodes => nodes.map(n => n.offsetTop));
@@ -121,10 +145,40 @@ async function run() {
     await snap('mobile');
     console.log('Responsive widths passed');
     const signal = page.locator('.signal');
-    const pathData = () => signal.locator('path').first().getAttribute('d');
+    const motion = page.locator('.motion');
+    const pathData = () => signal.locator('.waves path').first().getAttribute('d');
+    const checkStopped = async () => {
+      assert.equal(await motion.getAttribute('aria-label'), 'Play waveform');
+      const frozen = await pathData();
+      await page.waitForTimeout(160);
+      assert.equal(await pathData(), frozen);
+    };
+    const checkPlaying = async () => {
+      assert.equal(await motion.getAttribute('aria-label'), 'Stop waveform');
+      await page.waitForFunction(d => document.querySelector('.waves path').getAttribute('d') !== d, await pathData());
+    };
+    await checkStopped();
     const before = await pathData();
-    await signal.click();
+    await signal.tap();
     assert.notEqual(await pathData(),before);
+    await checkStopped();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.reload();
+    await checkPlaying();
+    await signal.tap();
+    await checkPlaying();
+    await motion.tap();
+    await checkStopped();
+    const paused = await pathData();
+    await signal.tap();
+    assert.notEqual(await pathData(), paused);
+    await checkStopped();
+    await motion.press('Space');
+    await checkPlaying();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForSelector('.motion:not(.playing)');
+    await checkStopped();
+    console.log('Touch, keyboard, slow drift and reduced motion passed');
     await page.locator('.theme').click();
     await page.locator('[data-view=list]').click();
     for (const button of await page.locator('[data-topic]').all()) {

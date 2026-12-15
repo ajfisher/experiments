@@ -40,53 +40,100 @@ display();
 
 // Draw a bundle of phase-shifted oscillators. Each click retunes the envelope.
 const signal = document.querySelector('.signal');
+const motion = document.querySelector('.motion');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const waves = signal.querySelector('.waves');
 const paths = Array.from({length: 38}, () =>
   waves.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path')));
 const presets = [[1.75, 2.3, .06], [2.5, 1.2, .4], [1.2, 3, .8], [3, 1.8, .25]];
+const {sin, cos, PI} = Math;
+const samples = Array.from({length: 65}, (_, j) => {
+  const t = j / 64;
+  return {t, envelope: sin(PI*t) ** .75};
+});
+
 let preset = 0;
 let current = presets[0];
-function draw(settings) {
-  current = settings;
-  const [frequency, twist, phase] = settings;
-  const {sin, cos, PI} = Math;
+let remix = null;
+let seconds = 0;
+function draw() {
+  // Offset the oscillators at different rates so the bundle gently folds over itself.
+  const frequency = current[0] + .12*sin(seconds * .19);
+  const twist = current[1] + .32*sin(seconds * .27);
+  const phase = current[2] + .09*sin(seconds * .32);
   paths.forEach((path, i) => {
     const p = i / (paths.length - 1) - .5;
     let d = '';
     // Quadratic curves through adjacent midpoints keep the strands smooth.
-    let previous;
-    for (let j = 0; j <= 64; j++) {
-      const t = j / 64;
-      const envelope = sin(PI*t) ** .75;
+    let u, v;
+    for (const {t, envelope} of samples) {
       const a = 2*PI*(frequency*t + phase + .54*p);
       const b = PI*(twist*t - p*.85);
       const x = 8 + t*484 + envelope * 21*cos(a);
       const y = 125 + envelope * (91*sin(a) + 37*cos(b)) - 35*(t-.5);
-      if (!previous) d = 'M' + x + ' ' + y;
-      else {
-        const [u, v] = previous;
-        d += 'Q' + [u,v,(u+x)/2,(v+y)/2].map(n => n.toFixed(1)).join(' ');
-      }
-      previous = [x, y];
+      if (t === 0) d = 'M' + x + ' ' + y;
+      else d += 'Q' + u.toFixed(1) + ' ' + v.toFixed(1) + ' ' +
+        ((u+x)/2).toFixed(1) + ' ' + ((v+y)/2).toFixed(1);
+      u = x;
+      v = y;
     }
     path.setAttribute('d', d + 'L492 107.5');
   });
 }
-let frame;
-signal.onclick = () => {
-  cancelAnimationFrame(frame);
-  const from = current;
-  preset = (preset + 1) % presets.length;
-  const to = presets[preset];
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return draw(to);
-  const start = performance.now();
-  function step(now) {
-    const t = Math.max(0, Math.min(1, (now - start) / 550));
-    const ease = (1 - Math.cos(t * Math.PI)) / 2;
-    draw(from.map((v, i) => v + (to[i] - v) * ease));
-    if (t < 1) frame = requestAnimationFrame(step);
+
+let playing = !reduced.matches;
+let visible = true;
+let frame, last;
+function tick(now) {
+  frame = requestAnimationFrame(tick);
+  if (last === undefined) last = now;
+  if (now - last < 1000 / 24) return;
+  seconds += Math.min(now - last, 100) / 1000;
+  last = now;
+  if (remix) {
+    const t = Math.min(1, (seconds - remix.start) / .95);
+    const ease = (1 - cos(t * PI)) / 2;
+    current = remix.from.map((v, i) => v + (presets[preset][i] - v) * ease);
+    if (t === 1) remix = null;
   }
-  frame = requestAnimationFrame(step);
+  draw();
+}
+
+function syncMotion() {
+  cancelAnimationFrame(frame);
+  last = undefined;
+  if (playing && visible && !document.hidden) frame = requestAnimationFrame(tick);
+  motion.classList.toggle('playing', playing);
+  motion.title = playing ? 'Stop waveform' : 'Play waveform';
+  motion.setAttribute('aria-label', motion.title);
+}
+
+signal.onclick = () => {
+  preset = (preset + 1) % presets.length;
+  if (playing && !reduced.matches) {
+    remix = {from: current, start: seconds};
+  } else {
+    remix = null;
+    current = presets[preset];
+    draw();
+  }
 };
-signal.hidden = false;
-draw(presets[0]);
+motion.onclick = () => {
+  playing = !playing;
+  syncMotion();
+};
+reduced.addEventListener('change', () => {
+  if (reduced.matches) {
+    playing = false;
+    remix = null;
+    syncMotion();
+  }
+});
+document.addEventListener('visibilitychange', syncMotion);
+new IntersectionObserver(([entry]) => {
+  visible = entry.isIntersecting;
+  syncMotion();
+}).observe(signal);
+document.querySelector('.waveform').hidden = false;
+draw();
+syncMotion();
