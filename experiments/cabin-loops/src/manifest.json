@@ -1,0 +1,10 @@
+{
+ "name":"Cabin Loops",
+ "short_name":"Cabin Loops",
+ "start_url":"/cabin-loops/",
+ "scope":"/cabin-loops/",
+ "display":"standalone",
+ "background_color":"#141419",
+ "theme_color":"#141419",
+ "icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml"}]
+}

@@ -6,6 +6,7 @@ Small games, instruments and other investigations by [AJ Fisher](https://ajfishe
 | --- | --- | --- |
 | [BucketBench](https://experiments.ajf.io/bucketbench/) | [Code](experiments/bucketbench/) | Pit four AI models against a plastic bucket. |
 | [Bucket Conversion Index](https://experiments.ajf.io/bucketindex/) | [Code](experiments/bucketindex/) | Time how long it takes to want one. |
+| [Cabin Loops](https://experiments.ajf.io/cabin-loops/) | [Code](experiments/cabin-loops/) | Layer synth loops and take the beat offline. |
 | [GODBELLY](https://experiments.ajf.io/godbelly/) | [Code](experiments/godbelly/) | Steal the moon with help from your past self. |
 | [Overclock](https://experiments.ajf.io/overclock/) | [Code](experiments/overclock/) | Fly over the Yarra to a synthesised score. Watch for flashing lights. |
 | [Wrongwave FM](https://experiments.ajf.io/wrongwave/) | [Code](experiments/wrongwave/) | Tune into three parallel Melbournes and find the hidden caller. |
@@ -22,7 +23,7 @@ make dev
 
 Open the [gallery](http://127.0.0.1:8000/) or go directly to [Wrongwave FM](http://127.0.0.1:8000/wrongwave/). Ctrl-C stops the server.
 
-**Bucket Conversion Index** uses a third-party video excluded from Git. Its [README](experiments/bucketindex/README.md) explains the local input. An ordinary checkout builds four projects and still runs the Bucket Index scoring and API tests. A missing video is reported explicitly. Use `make build-all` when a complete collection is required.
+**Bucket Conversion Index** uses a third-party video excluded from Git. Its [README](experiments/bucketindex/README.md) explains the local input. An ordinary checkout builds five projects and still runs the Bucket Index scoring and API tests. A missing video is reported explicitly. Use `make build-all` when a complete collection is required.
 
 | Command | Behaviour |
 | --- | --- |
