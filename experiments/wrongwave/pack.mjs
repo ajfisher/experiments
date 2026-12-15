@@ -1,10 +1,11 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const project = dirname(fileURLToPath(import.meta.url));
 const source = join(project, 'src');
-const output = resolve(project, '..', 'Wrongwave FM.html');
+const output = resolve(project, '../../exports/Wrongwave FM.html');
+await mkdir(dirname(output), {recursive: true});
 const read = name => readFile(join(source, name), 'utf8');
 const uri = async (name, mime) => 'data:' + mime + ';base64,' + (await readFile(join(source, name))).toString('base64');
 

@@ -1,6 +1,6 @@
 # GODBELLY
 
-Open **GODBELLY.html** in a browser and choose **Launch heist**. The file includes the game, artwork, fonts, and synthesizer. It works offline.
+Run `make portable` here, then open `../../exports/GODBELLY.html` in a browser and choose **Launch heist**. The file includes the game, artwork, fonts, and synthesizer. It works offline.
 
 A god ate the moon. Fly through four organs, intercept Luna in the vault, and tow it back into orbit. A rewind gives you up to three seconds back. Your echo keeps flying the discarded route and can score the other half of a fork.
 
@@ -38,7 +38,7 @@ AJF_HANDLERS="$HOME/dev/ajf.io/code/handlers" make check-dist
 This rebuilds **dist/** and intercepts all requests locally. It exercises the three entry paths, applies the ajf.io routing and security headers, checks the share image and flies through the first ring. Plain `make check-dist` uses a local index rewrite when the handler checkout is unavailable.
 
 - **`make card`** captures the title artwork in **src/assets/godbelly-card.jpg** for Open Graph and X previews. Run it after changing the artwork, then rebuild with `make dist`.
-- **`make portable`** or `node make-portable.cjs` regenerates the standalone **GODBELLY.html** for offline play.
+- **`make portable`** or `node make-portable.cjs` regenerates the standalone `../../exports/GODBELLY.html` for offline play.
 - **`make site`** prepares **build/** with relative URLs for the existing root-hosted Sites project. Run it before packaging a Sites update.
 
 Artwork and type credits are in [CREDITS.md](CREDITS.md).

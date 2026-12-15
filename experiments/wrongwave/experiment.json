@@ -1,0 +1,13 @@
+{
+  "slug": "wrongwave",
+  "title": "Wrongwave FM",
+  "description": "Find three clues between stations on a shortwave radio and tune in a hidden caller.",
+  "date": "2026-11-19",
+  "type": "interactive",
+  "tags": [
+    "radio",
+    "web audio"
+  ],
+  "thumbnail": "assets/wrongwave-fm.jpg",
+  "status": "published"
+}

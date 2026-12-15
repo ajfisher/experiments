@@ -1,7 +1,7 @@
 .NOTPARALLEL:
 .DEFAULT_GOAL := help
 
-guard = python3 tools/guard.py
+guard = python3 ../../tools/guard.py
 
 .PHONY: help dist check-dist card portable site check
 help:
@@ -29,3 +29,6 @@ site:
 
 check:
 	$(guard) focused node checks/flight.cjs
+
+.PHONY: test
+test: check

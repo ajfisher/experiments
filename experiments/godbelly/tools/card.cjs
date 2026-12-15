@@ -6,7 +6,7 @@ const withBrowser = require('./browser.cjs');
 // A separate capture keeps Chrome out of the normal distribution build.
 withBrowser(async page => {
   // The portable edition embeds the fonts so the capture works over file://.
-  await page.goto(pathToFileURL('GODBELLY.html').href);
+  await page.goto(pathToFileURL('../../exports/GODBELLY.html').href);
   await page.addStyleTag({content: `
     #topbar, .deck, .menu-actions, .title-tag { display: none }
     .menu-body { left: 5.6%; transform: translateY(-47%) }

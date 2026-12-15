@@ -1,6 +1,6 @@
 # Wrongwave FM
 
-Open [Wrongwave FM](https://experiments.ajf.io/wrongwave/) and press **Listen live**. For offline listening, open **Wrongwave FM.html** in the parent folder.
+Open [Wrongwave FM](https://experiments.ajf.io/wrongwave/) and press **Listen live**. For offline listening, run `make portable` here and open `../../exports/Wrongwave FM.html`.
 
 ## Hosting on experiments.ajf.io
 
@@ -14,7 +14,7 @@ The ajf.io origin handler maps both `/wrongwave` and `/wrongwave/` to `/wrongwav
 
 ## Development
 
-Edit the files in **src/**. Serve that folder with a local static server during development. Run `make portable` to rebuild the standalone **../Wrongwave FM.html** from the same sources.
+Edit the files in **src/**. Serve that folder with a local static server during development. Run `make portable` to rebuild the standalone `../../exports/Wrongwave FM.html` from the same sources.
 
 Run `make check-dist` with Google Chrome and the Playwright Node package available. The check builds the site, starts a loopback server, checks all three URL forms, records a tape, listens for the three clues and downloads a postcard. It takes a little over a minute. By default the server rewrites directory URLs locally. To apply the ajf.io routing and response headers, point `AJF_HANDLERS` at the handlers directory. If Playwright is installed outside the project, set `NODE_PATH` as well.
 
@@ -22,7 +22,7 @@ Run `make check-dist` with Google Chrome and the Playwright Node package availab
 NODE_PATH="$HOME/dev/tools/node_modules" AJF_HANDLERS="$HOME/dev/ajf.io/code/handlers" make check-dist
 ```
 
-After an upload, run `NODE_PATH="$HOME/dev/tools/node_modules" make check-live` from this Git checkout. It compares every tracked file in **dist/** with the public HTTPS response and runs the same playthrough in a fresh Chrome session. This check leaves the build and the bucket untouched.
+After uploading a fresh local `make dist` build, run `NODE_PATH="$HOME/dev/tools/node_modules" make check-live` from this Git checkout. It compares every public file from the build list in **dist/** with the public HTTPS response and runs the same playthrough in a fresh Chrome session. This check leaves the build and the bucket untouched.
 
 ## Listening
 
