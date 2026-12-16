@@ -1,0 +1,25 @@
+<svg viewBox="-50 -5 617 113" role="img" aria-label="Redshift" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <linearGradient id="enamel" x1="0" y1="0" x2="0" y2="1">
+   <stop stop-color="#fffce6"/><stop offset=".38" stop-color="#ffdfa3"/>
+   <stop offset=".49" stop-color="#ffa657"/><stop offset=".5" stop-color="#ff713f"/>
+   <stop offset=".8" stop-color="#ff334f"/><stop offset="1" stop-color="#ff175e"/>
+  </linearGradient>
+  <path id="letters" fill-rule="evenodd" d="
+    M0 0H58L66 8V43L55 54H49L66 88H40L25 56H22V88H0Z M22 17V40H40L44 36V17Z
+    M72 0H133V18H95V34H128V52H95V69H133V88H72Z
+    M140 0H193L207 14V73L192 88H140Z M163 18V69H179L184 64V23L179 18Z
+    M224 0H281V18H240L237 21V32L241 35H270L281 46V76L269 88H214V69H254L258 65V55L255 52H225L214 41V10Z
+    M288 0H311V34H333V0H356V88H333V53H311V88H288Z
+    M364 0H387V88H364Z M395 0H456V18H418V36H450V55H418V88H395Z
+    M461 0H531V19H508V88H484V19H461Z"/>
+ </defs>
+ <g transform="translate(28 2) skewX(-19)" stroke-linejoin="round">
+  <path fill="#ff2756" d="M-66 34H7V44H-52ZM-96 52H0V61H-79ZM-57 69H6V80H-43Z"/>
+  <use href="#letters" y="10" stroke="#14102e" stroke-width="8"/>
+  <use href="#letters" y="9" stroke="#ff3265" stroke-width="2"/>
+  <use href="#letters" y="7" fill="#841346" stroke="#320f36" stroke-width="4"/>
+  <use href="#letters" stroke="#18112e" stroke-width="6"/>
+  <use href="#letters" fill="url(#enamel)" stroke="#fff5d6" stroke-width="1.2"/>
+ </g>
+</svg>

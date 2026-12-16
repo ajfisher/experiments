@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>Redshift — across the Bolte at sunset</title>
+  <defs>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#100d2c"/><stop offset=".37" stop-color="#4c276e"/>
+      <stop offset=".74" stop-color="#d4467c"/><stop offset="1" stop-color="#ff9469"/>
+    </linearGradient>
+    <radialGradient id="afterglow">
+      <stop stop-color="#ffef72"/><stop offset=".45" stop-color="#ff804c" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#ff3867" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fffdd6"/><stop offset=".45" stop-color="#ffdf61"/>
+      <stop offset="1" stop-color="#ff6450"/>
+    </linearGradient>
+    <clipPath id="haze">
+      <path d="M640 50h420v139H640z M640 192h420v20H640z M640 217h420v18H640z
+        M640 242h420v15H640z M640 266h420v12H640z M640 289h420v9H640z M640 310h420v6H640z"/>
+    </clipPath>
+    <pattern id="skyline" width="31" height="37" patternUnits="userSpaceOnUse">
+      <path fill="#bd89ff" d="M0 0h4v2H0z M16 14h4v2h-4z M8 21h4v2H8z M24 28h4v2h-4z"/>
+      <path fill="#ffd48c" d="M8 7h4v2H8z M0 28h4v2H0z M24 14h4v2h-4z"/>
+    </pattern>
+    <pattern id="floors" width="82" height="8" patternUnits="userSpaceOnUse">
+      <path stroke="#a16cac" stroke-width="3" d="M0 2H82"/>
+    </pattern>
+    <g id="block">
+      <path fill="#23183f" d="M0 0h47v154H0z"/>
+      <path fill="url(#skyline)" d="M3 3h40v148H3z"/>
+      <path fill="#ff8a8c" d="M0 0h3v154H0z"/>
+      <path fill="#412558" d="M47 0l12 9v145H47z"/>
+    </g>
+    <linearGradient id="pylon">
+      <stop stop-color="#ffe2a4"/><stop offset=".17" stop-color="#ea7b96"/>
+      <stop offset=".2" stop-color="#784587"/><stop offset=".46" stop-color="#905397"/>
+      <stop offset=".47" stop-color="#211937"/><stop offset="1" stop-color="#271b48"/>
+    </linearGradient>
+    <linearGradient id="asphalt" x2="0" y2="1">
+      <stop stop-color="#854274"/><stop offset=".33" stop-color="#3e214f"/><stop offset="1" stop-color="#100d2b"/>
+    </linearGradient>
+    <radialGradient id="reflection">
+      <stop stop-color="#f40a54"/><stop offset="1" stop-color="#db0047" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fff0b5"/><stop offset=".22" stop-color="#ffb068" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#ff4578" stop-opacity="0"/>
+    </radialGradient>
+    <g id="lamp">
+      <path d="M0 0v-115l13-21 30-3" fill="none" stroke="#110e34" stroke-width="5"/>
+      <circle cx="34" cy="-137" r="28" fill="url(#light)"/>
+      <path d="M21-136l22-2" stroke="#fff7c8" stroke-width="4"/>
+    </g>
+    <linearGradient id="lacquer" x2="0" y2="1">
+      <stop stop-color="#ffd286"/><stop offset=".17" stop-color="#ff5666"/>
+      <stop offset=".4" stop-color="#ff1547"/><stop offset=".8" stop-color="#bb084c"/>
+      <stop offset="1" stop-color="#570d44"/>
+    </linearGradient>
+    <g id="wheel">
+      <ellipse cx="6" rx="25" ry="31" fill="#090822"/>
+      <ellipse rx="21" ry="31" fill="#1e1537" stroke="#08091f" stroke-width="2"/>
+      <ellipse rx="16" ry="24" fill="#0a0824" stroke="#ca95db" stroke-width="1.8"/>
+      <path d="M0-23v46M-15 0h30M-12-15l24 30M-12 15l24-30M-6-21L6 21M-6 21L6-21M-15-7l30 14M-15 7l30-14"
+        fill="none" stroke="#805799" stroke-width="1.8"/>
+      <ellipse rx="5.5" ry="8" fill="#3f275f"/>
+      <ellipse rx="2.6" ry="4" fill="#ffc678"/>
+      <ellipse rx="1.5" ry="2.6" fill="#17142c"/>
+    </g>
+    <g id="tail">
+      <path fill="#ff053f" d="M0 0h64v16H0z"/>
+      <path stroke="#ff9058" stroke-width="5" d="M0 4h64M0 12h64"/>
+      <path stroke="#fff5bc" stroke-width="2" d="M0 3h64M0 11h64"/>
+      <path stroke="#a70a43" stroke-width="1.8" d="M16 0v16M32 0v16M48 0v16"/>
+      <ellipse cx="32" cy="8" rx="55" ry="27" opacity=".43" fill="url(#reflection)"/>
+    </g>
+    <pattern id="scan" width="1" height="4" patternUnits="userSpaceOnUse">
+      <path fill="#140e33" opacity=".13" d="M0 0h1v1H0z"/>
+    </pattern>
+  </defs>
+
+  <path fill="url(#dusk)" d="M0 0h1200v356H0z"/>
+  <ellipse cx="852" cy="225" rx="470" ry="344" fill="url(#afterglow)"/>
+  <circle cx="852" cy="215" r="139" fill="url(#sun)" clip-path="url(#haze)"/>
+  <path stroke="#fff5bf" stroke-linecap="round" stroke-width="2" opacity=".68"
+    d="M44 70h1M129 38h1M282 50h1M301 27h1M422 47h1M591 37h1M736 31h1M825 45h1M942 34h1M1078 101h1M1134 58h1M727 183h1M243 209h1M480 194h1M55 204h1"/>
+  <path fill="#ffb594" opacity=".45"
+    d="M560 218h40v-5h36v-6h51v9h55v3H560z M1038 123h17v-4h112v4h33v3h-162z M18 233h60v-5h88v4h37v2H18z M764 50h32v-4h60v4h39v2H764z"/>
+  <!-- A flight on final over the city. -->
+  <path d="M973 66l227-38v3L973 69z" fill="#ffc299" opacity=".6"/>
+  <path d="M920 72l8-5 22-2 21-25 9-1-9 23 23-2 10-10 6-1-4 17-29 6 15 18-7 1-30-16-25 1z" fill="#241135"/>
+
+  <!-- Southbank in three planes, with the gold crown and distinctive chevron. -->
+  <path fill="#9c426b" d="M0 328v-57l72-11 29 15 59-8 32 17 57-12 72 24 91-11 39-19 27 8 51-20 50 13 40-10 59 23 60-9 112 8 51-14 31 17 119-7 149-36v108H0z"/>
+  <path fill="#653468" d="M0 351v-91h46v36h18v-13h43v12h12v-33h48v23h17v-15h55v38h78v-20h36v14h56v-39h22v16h16v7h78v-11h24v13h38v-46h32v36h20v-15h30v21h32v-41h58v48h22v-30h43v19h20v-25h57v16h80v-34h80v-34h151v148z"/>
+  <g>
+    <use href="#block" transform="translate(29 262) scale(.76)"/>
+    <use href="#block" transform="translate(99 219) scale(.99)"/>
+    <use href="#block" transform="translate(162 256) scale(.8)"/>
+    <use href="#block" transform="translate(243 278) scale(.58)"/>
+    <use href="#block" transform="translate(464 262) scale(.74)"/>
+    <use href="#block" transform="translate(524 217) scale(.92)"/>
+    <use href="#block" transform="translate(587 280) scale(.67)"/>
+    <use href="#block" transform="translate(639 235) scale(.87)"/>
+    <use href="#block" transform="translate(713 266) scale(.78)"/>
+    <use href="#block" transform="translate(771 291) scale(.52)"/>
+    <use href="#block" transform="translate(889 214) scale(.99)"/>
+    <use href="#block" transform="translate(947 181) scale(1.07 1.29)"/>
+    <use href="#block" transform="translate(1007 133) scale(1.26 1.6)"/>
+    <use href="#block" transform="translate(1102 74) scale(1.04 1.97)"/>
+    <use href="#block" transform="translate(1169 155) scale(1 1.6)"/>
+  </g>
+  <path fill="#21173f" d="M1002 132h65v186h-65zM796 358v-60h23v-12h28v12h35v60zM1074 358V229h33v129z"/>
+  <path fill="url(#floors)" d="M1019 137h48v176h-48zM818 291h27v48h-27zM1079 235h26v89h-26z"/>
+  <path fill="#ffe594" d="M994 165l40 10 42-15-4 11-37 18-37-13zM1118 92h32v23h-32z"/>
+  <path stroke="#201738" stroke-width="3" d="M1141 96V54M964 183v-17M911 216v-12"/>
+
+  <!-- The pair of freestanding Bolte blades and the elevated deck. -->
+  <path fill="url(#pylon)" d="M324 194h14v154h-14z"/>
+  <path fill="url(#pylon)" d="M398 194h14v154h-14z"/>
+  <path stroke="#ff9b9c" stroke-width="4" d="M328 192h6M402 192h6"/>
+  <path fill="#18132f" d="M0 315Q368 267 682 316L1200 333v29H0z"/>
+  <path d="M0 314Q368 266 682 315L1200 332" fill="none" stroke="#83dfed" stroke-width="3"/>
+  <path fill="#41224e" d="M0 333l112-11v27H0zM125 320l100-8v37H125zM242 311l87-3v41h-87zM340 307h58v42h-58zM412 308l72 3v38h-72zM501 313l89 8v28h-89zM606 324l102 7v18H606z"/>
+  <path fill="#fba574" d="M36 332h38v3H36zM278 324h15v2h-15zM642 337h45v2h-45z"/>
+
+  <!-- Asphalt, rail reflectors and perspective markings. -->
+  <path fill="url(#asphalt)" d="M0 346h1200v284H0z"/>
+  <path fill="#120e2d" d="M0 345l427 1L0 476zM1200 319v230L427 346z"/>
+  <path fill="#72558e" d="M0 370l427-24L0 399zM1200 394L427 346l773 9z"/>
+  <path fill="#f4447b" d="M0 359l427-13L0 368zM1200 340l-773 6 773 8z"/>
+  <path fill="#ffdf9f" d="M0 443l427-97L0 454zM1200 484L427 346l773 118z"/>
+  <path d="M38 376h47M173 367h29M273 359h19M330 354h9M500 349h11M552 353h19M638 355h30M785 357h47M1042 370h81"
+    stroke="#ffe3a3" stroke-width="5"/>
+  <g>
+    <use href="#lamp" transform="translate(15 417) scale(1.15)"/>
+    <use href="#lamp" transform="translate(229 379) scale(.64)"/>
+    <use href="#lamp" transform="translate(314 364) scale(.38)"/>
+    <use href="#lamp" transform="translate(363 357) scale(.24)"/>
+    <use href="#lamp" transform="translate(394 351) scale(.13)"/>
+    <use href="#lamp" transform="translate(461 351) scale(-.13 .13)"/>
+    <use href="#lamp" transform="translate(499 357) scale(-.25 .25)"/>
+    <use href="#lamp" transform="translate(566 365) scale(-.4 .4)"/>
+    <use href="#lamp" transform="translate(688 379) scale(-.72 .72)"/>
+    <use href="#lamp" transform="translate(1173 455) scale(-1.58 1.58)"/>
+  </g>
+  <path fill="#e7b4b0" d="M0 475l427-129L0 491zM397 365l19-12-17 12zM365 385l17-11h3l-14 11zM288 433l46-29h8l-39 29zM126 535l99-63h22l-85 63zM0 615l39-25h45l-55 40H0z
+    M431 356l6 9h-3zM441 374l7 11h-4l-4-11zM455 404l17 29h-9l-13-29zM490 472l33 63h-21l-25-63zM545 590l21 40h-33l-16-40z"/>
+  <path fill="#d873b3" opacity=".45" d="M0 562l246-123L0 573zM206 630l140-179-122 179zM337 630l52-142-42 142zM0 415l195-31L0 422z"/>
+  <ellipse cx="829" cy="562" rx="404" ry="115" fill="url(#reflection)" opacity=".77"/>
+  <path fill="#fc2057" opacity=".45" d="M712 501l166 129h26zM786 485l223 145h28zM970 444l230 110v11zM992 467l208 113v23z"/>
+  <ellipse cx="805" cy="543" rx="357" ry="49" fill="#090824" opacity=".87"/>
+
+  <!-- The Redshift coupe. Shape the side and tail on a common 360 × 144 grid. -->
+  <g transform="translate(428 296) scale(1.97)" stroke-linejoin="round">
+    <path fill="#090821" d="M4 77l18-13 39-12 49-38 30-7 96 1 110 39 12 17-5 33-16 8-1 14-8 5-32 2-148 15-38-4L4 100z"/>
+    <path fill="url(#lacquer)" d="M4 74l20-12 39-11 59-6 41 29-18 60L4 96z"/>
+    <path fill="#630e47" d="M5 83l145 12-4 36L4 96z"/>
+    <path fill="#fa164b" d="M5 87l141 14-2 19L5 95z"/>
+    <path fill="#160f2d" d="M53 74l42 4-11 25-24-5zM4 96l142 35v6L4 100z"/>
+    <path fill="none" stroke="#a6114b" stroke-width="1.5" d="M56 79l35 4m-33 1 31 4m-30 1 28 4m-26 1 23 4"/>
+    <path stroke="#ff7583" stroke-width="2" d="M5 96l139 34"/>
+    <path fill="#fff6c8" d="M5 74l16-5-2 6-14 3z"/>
+    <path fill="#ff174b" d="M48 59l52-41 21-9 24-2 88 1 19 4 74 35-159 16z"/>
+    <path fill="#ffd07e" d="M49 57l52-41 21-8 22-2 89 1 14 4-111 1-27 6z"/>
+    <path fill="#100e27" d="M59 54l44-33 18-6-10 36zM114 51l8-34 31 34zM128 16l29-4h79l70 36-139 7z"/>
+    <path fill="#865599" d="M66 52l38-29 11-5-29 33zm24-2 23-28-10 27z"/>
+    <path fill="#ff9b73" d="M68 51l34-25-20 24z"/>
+    <path fill="#ff5367" d="M85 52l27-36h3L89 52z"/>
+    <path d="M137 18l106-2m-101 7 110-2m-105 7 114-3m-109 8 118-4m-113 9 122-5m-117 10 126-6m-121 11 130-7"
+      fill="none" stroke="#815294" stroke-width="2"/>
+    <path d="M136 17l107-2m-101 7 110-2m-105 7 114-3" stroke="#fd9ba0"/>
+    <path fill="#b31443" d="M54 59l-10-2-2-4 3-4 10-1 3 4z"/>
+    <path stroke="#ffcd8a" stroke-width="2" d="M43 52l10-3 4 3" fill="none"/>
+    <path fill="none" stroke="#ffb674" stroke-width="2" d="M10 70l34-12 82-5 32 11"/>
+    <path fill="#57103f" d="M81 59h10v2H81z"/>
+    <path fill="none" stroke="#ff5485" stroke-width="2" d="M53 67l61-3 43 6"/>
+    <path fill="url(#lacquer)" d="M104 56l233-16 15 13 6 10-4 27-7 22-198 26-13-47z"/>
+    <path fill="#ff4665" d="M104 55l231-15 17 14-195 14z"/>
+    <path stroke="#ffe3aa" stroke-width="2" d="M108 55l224-14 15 6" fill="none"/>
+    <path fill="#850c41" d="M6 94l11-15 8-11 13-1 9 6 8 28-38-5zM83 105l4-16 10-14 11-4 14 1 13 11 7 46-57-13z"/>
+    <path fill="#090824" d="M16 95l4-15 7-10 11-1 8 7 7 26zM86 116l3-25 10-14 10-4 12 2 12 10 7 44z"/>
+    <path fill="none" stroke="#ff94a3" stroke-width="1.7" d="M16 83l6-11 6-5 11-1 8 7 4 10M85 101l4-16 9-10 10-4 14 1 10 7 6 13"/>
+    <use href="#wheel" transform="translate(32 89) scale(.56 .66)"/>
+    <use href="#wheel" transform="translate(111 108)"/>
+
+    <!-- Rear wing, twin lamp clusters, enamel plate and four exhausts. -->
+    <path fill="#510f39" d="M155 60l7-17 11-2 7 17zM313 50l1-15 10-1 9 14z"/>
+    <path fill="#170e2c" d="M123 43l18-5 193-11 18 5-8 8-199 12-20-3z"/>
+    <path fill="#ff1948" d="M122 43l10-5 203-11 17 5-12 3-195 11z"/>
+    <path fill="none" stroke="#ffce83" stroke-width="2" d="M123 43l11-5 199-11"/>
+    <path stroke="#e93b74" stroke-width="1.5" d="M147 48l201-14"/>
+    <path fill="#110e29" d="M147 69l206-16 3 26-206 19z"/>
+    <path fill="none" stroke="#562044" d="M152 73l199-16M152 77l199-16M152 81l199-16M152 85l199-16M152 89l199-16M152 93l199-16"/>
+    <use href="#tail" transform="matrix(1.06 -.08 0 1 155 75)"/>
+    <use href="#tail" transform="matrix(.95 -.08 0 1 289 64)"/>
+    <path fill="#ffb577" d="M244 72l10 2 10-4-9 8z"/>
+    <path fill="#ff7491" d="M148 97l209-19-3 5-205 19z"/>
+    <path fill="#f51149" d="M149 101l205-18-3 14-202 21z"/>
+    <path stroke="#9e104b" stroke-width="2" d="M151 111l202-21"/>
+    <path fill="#110d27" d="M144 119l209-24-5 19-199 26-9-4z"/>
+    <path fill="#472352" d="M154 122l190-23-5 10-172 22z"/>
+    <path fill="none" stroke="#130d29" stroke-width="5" d="M196 117l-3 13m13-14-3 13m13-14-3 13m13-14-3 13m13-14-3 13m13-14-3 13m13-14-3 13m13-14-3 13m13-14-3 13m13-14-3 13m13-14-3 13"/>
+    <path fill="none" stroke="#ff5c7e" stroke-width="2" d="M142 134l8 3 198-24"/>
+    <g fill="#0c0820" stroke="#bc93ca" stroke-width="1.4">
+      <ellipse cx="164" cy="126" rx="5.4" ry="4.4"/><ellipse cx="178" cy="124" rx="5.4" ry="4.4"/>
+      <ellipse cx="314" cy="108" rx="5.4" ry="4.4"/><ellipse cx="327" cy="106" rx="5.4" ry="4.4"/>
+    </g>
+    <g transform="matrix(1 -.095 0 1 235 93)">
+      <rect width="43" height="18" fill="#ffc96b" stroke="#24102e" stroke-width="2"/>
+      <path fill="none" stroke="#371638" stroke-width="1.7" d="M4 14V6l2-2h2v10m-4-4h4m3 1v3h4V4h-4m7 10V4h4m-4 5h3m3 0h3m3-5h4v10h-4zM38 6l2-2v10"/>
+    </g>
+  </g>
+  <path fill="url(#scan)" d="M0 0h1200v630H0z"/>
+  <svg x="98" y="63" width="680" height="125" overflow="visible">
+    <style>svg { overflow: visible }</style>
+    <!-- logo -->
+  </svg>
+</svg>

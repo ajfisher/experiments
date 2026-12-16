@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#110f29">
+<meta name="author" content="AJ Fisher">
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="https://experiments.ajf.io/redshift/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Experiments by AJ Fisher">
+<meta property="og:locale" content="en_AU">
+<meta property="og:url" content="https://experiments.ajf.io/redshift/">
+<meta property="og:title" content="Redshift — Melbourne Airport Run">
+<meta property="og:description" content="{{description}}">
+<meta property="og:image" content="https://experiments.ajf.io/redshift/redshift-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A red sports car races towards the Bolte Bridge as a plane crosses the Melbourne skyline at sunset.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Redshift — Melbourne Airport Run">
+<meta name="twitter:description" content="{{description}}">
+<meta name="twitter:image" content="https://experiments.ajf.io/redshift/redshift-card.png">
+<meta name="twitter:image:alt" content="A red sports car races towards the Bolte Bridge as a plane crosses the Melbourne skyline at sunset.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23110d28'/%3E%3Cpath fill='%23ff3858' d='M10 5H28L24 18H20L23 27H16L13 18L10 27H3ZM15 10L14 14H19L20 10Z'/%3E%3C/svg%3E">
+<title>Redshift · AJ Fisher</title>
+<style>/* style */</style>
+</head>
+<body data-screen="title">
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5"/></symbol>
+  <symbol id="collapse" viewBox="0 0 24 24"><path d="M9 4v5H3m18 0h-6V4m0 16v-5h6M3 15h6v5"/></symbol>
+  <symbol id="day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
+  <symbol id="sunset" viewBox="0 0 24 24"><path d="M6 16a6 6 0 0 1 12 0M2 16h20M5 20h14M12 3v3M3 7l2 2m14 0 2-2"/></symbol>
+  <symbol id="night" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11A8 8 0 0 1 10 3ZM18 3v5m-2.5-2.5h5"/></symbol>
+  <symbol id="pad" viewBox="0 0 24 24"><path d="M8 17l-3 3q-4 1-3-5l2-7q1-4 5-3l3 1 3-1q4-1 5 3l2 7q1 6-3 5l-3-3zM6 11h5m-2.5-2.5v5M16 12h.1M18 9.5h.1"/></symbol>
+  <symbol id="arrows" viewBox="0 0 24 24"><path stroke-width="3.5" d="M3 3l7 9-7 9M13 3l7 9-7 9"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M1 12h21m-8-8 8 8-8 8"/></symbol>
+  <symbol id="bars" viewBox="0 0 24 24"><path stroke-width="5" d="M7 4v16M17 4v16"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M4 4l16 16M4 20 20 4"/></symbol>
+</svg>
+<canvas id="view" aria-label="Arcade road race from Kings Way to Melbourne Airport"></canvas>
+<div id="shade"></div>
+<div id="scan"></div>
+<header>
+  <div id="brand"><i class="flag"></i>AJF <b>Arcade</b></div>
+  <div id="utilities">
+    <button id="audio" title="Mute (M)" aria-label="Mute"><svg><use href="#volume"/></svg></button>
+    <button id="full" title="Fullscreen (F)" aria-label="Fullscreen">@expand</button>
+    <button id="pause" title="Pause (P)" aria-label="Pause" hidden>@bars</button>
+  </div>
+</header>
+<main id="menu">
+  <h1><!-- logo --></h1>
+  <div id="selection">
+    <select id="leg-picker" aria-label="Choose leg" hidden></select>
+    <div id="route"><span id="leg"></span><strong id="city"></strong><span id="length"></span></div>
+    <div id="journey"><span id="from"></span>@arrow<span id="to"></span></div>
+    <div id="times" role="group" aria-label="Time of day">
+      <button data-time="day" aria-pressed="false">@day Day</button>
+      <button data-time="sunset" aria-pressed="true">@sunset Sunset</button>
+      <button data-time="night" aria-pressed="false">@night Night</button>
+    </div>
+    <div class="actions">
+      <button id="start" class="primary"><span>Start run</span>@arrows</button>
+      <button class="help">@pad Controls</button>
+    </div>
+    <div id="record"></div>
+  </div>
+</main>
+<section id="hud" hidden>
+  <div id="location"><strong id="road"></strong><span id="remaining"></span>
+    <div id="lanes" aria-hidden="true" hidden></div>
+  </div>
+  <div id="progress"><i></i></div>
+  <div id="numbers"><span id="timer"></span><span id="points"></span></div>
+  <div id="dial"><strong id="speed"></strong> km/h <i id="rpm"></i></div>
+  <div id="cue" role="status"></div>
+  <div id="notice"></div>
+  <div id="touch">
+    <button data-drive="left" aria-label="Left">@arrow</button>
+    <button data-drive="right" aria-label="Right">@arrow</button>
+    <div id="pedals">
+      <button data-drive="gas">Gas</button>
+      <button data-drive="brake">Brake</button>
+    </div>
+  </div>
+</section>
+<section id="overlay" hidden>
+  <div class="sheet">
+    <div class="summary">
+      <div id="marker"></div>
+      <h2 id="state" tabindex="-1"></h2>
+      <div id="elapsed"><span>Time</span> <strong></strong></div>
+    </div>
+    <div id="stats"></div>
+    <button class="primary" id="continue"></button>
+    <div class="actions">
+      <button id="restart">Restart</button>
+      <button class="help">Controls</button>
+      <button id="home">Main menu</button>
+    </div>
+  </div>
+</section>
+<dialog id="controls" aria-labelledby="how">
+  <button id="dismiss" aria-label="Close">@close</button>
+  <h2 id="how">Controls</h2>
+  <div id="tilt-controls">
+    <div class="actions">
+      <button id="tilt">Enable tilt</button>
+      <button id="centre" hidden>Re-centre</button>
+    </div>
+    <p id="sensor" role="status">Hold your phone in driving position. Tilt to steer, hold Gas to go.</p>
+    <div id="tilt-preview" hidden>
+      <div><span id="tilt-source"></span><span id="tilt-value" aria-hidden="true"></span></div>
+      <div id="tilt-meter" role="meter" aria-label="Tilt steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+        <span>L</span><div id="tilt-track"><i></i></div><span>R</span>
+      </div>
+    </div>
+  </div>
+  <div id="drive-help">
+    <div role="tablist" aria-label="Driving guide">
+      <button id="inputs-tab" role="tab" aria-selected="true" aria-controls="inputs">Inputs</button>
+      <button id="tips-tab" role="tab" aria-selected="false" aria-controls="tips" tabindex="-1">Race tips</button>
+      <button id="credits-tab" role="tab" aria-selected="false" aria-controls="credits" tabindex="-1">Credits</button>
+    </div>
+    <div id="inputs" role="tabpanel" aria-labelledby="inputs-tab" tabindex="0">
+      <dl>
+        <dt>Touch</dt><dd>Steer with arrows or tilt. Hold Gas, lift to coast or slide down to Brake.</dd>
+        <dt>Keyboard</dt><dd>WASD or arrows to drive<br>P or Esc to pause · M for sound</dd>
+        <dt>Gamepad</dt><dd>Stick or D-pad to steer<br>RT / A gas · LT / B brake<br>Start to pause</dd>
+      </dl>
+    </div>
+    <div id="tips" role="tabpanel" aria-labelledby="tips-tab" tabindex="0" inert>
+      <p><b>Forks</b> Follow the green signs. At the first three forks, steer the yellow marker into a green lane. Miss a turn and you’ll crash and rejoin the route.</p>
+      <p><b>Near misses</b> Squeeze past at 150 km/h or more for +500. Chain near misses within five seconds for up to 5×.</p>
+    </div>
+    <div id="credits" role="tabpanel" aria-labelledby="credits-tab" tabindex="0" inert>
+      <p class="credit">Route by <a href="https://project-osrm.org/">OSRM</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
+      <p class="credit">Adapted from <a href="https://discover.data.vic.gov.au/dataset/vicmap-transport-rest-api">Vicmap Transport</a> and <a href="https://discover.data.vic.gov.au/dataset/bridges-and-major-culverts">Bridges and Major Culverts</a> © State of Victoria and <a href="https://data.melbourne.vic.gov.au/explore/dataset/2023-building-footprints/">2023 Building Footprints</a> © City of Melbourne · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+    </div>
+  </div>
+  <button class="primary" id="done">Done</button>
+</dialog>
+<script>/* game */</script>
+</body>
+</html>
