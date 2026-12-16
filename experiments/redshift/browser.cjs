@@ -65,10 +65,16 @@ async function check() {
     if (process.argv.includes('--motion')) {
       await page.close();
       const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      phone.setDefaultTimeout(4000);
+      phone.on('pageerror', (e) => errors.push(e.message));
       await phone.goto(url);
       await phone.tap('#menu .help');
       await checkMotion(phone);
-      console.log('Accelerometer input, live meter and auto gas');
+      await phone.tap('#centre');
+      await phone.tap('#done');
+      await phone.tap('#start');
+      await checkPedals(phone);
+      assert.deepEqual(errors, []);
       return;
     }
     if (process.argv.includes('--scoring')) {
@@ -440,7 +446,7 @@ async function exercise(page, url) {
   await tilt(0);
   await mobile.waitForFunction(() => input.read().tilt);
   await tilt(19);
-  assert.ok(await mobile.evaluate(() => input.read().steer > 0.55 && input.read().gas === 1));
+  assert.ok(await mobile.evaluate(() => input.read().steer > 0.55 && input.read().gas === 0));
   await mobile.waitForFunction(() => Number(document.querySelector('#tilt-meter').getAttribute('aria-valuenow')) > 55);
   await mobile.tap('#centre');
   assert.equal(await mobile.evaluate(() => input.read().steer), 0);
@@ -450,8 +456,7 @@ async function exercise(page, url) {
   await mobile.tap('#centre');
   await mobile.tap('#done');
   await mobile.tap('#continue');
-  await mobile.setViewportSize({ width: 844, height: 390 });
-  await mobile.waitForFunction(() => run.speed > 30);
+  await checkPedals(mobile);
   console.log('Touch screen, denied sensor access, simulated orientation and accelerometer, calibration, rotation');
   await checkPanels(mobile);
   await mobile.context().setOffline(true);
@@ -565,7 +570,64 @@ async function checkMotion(mobile) {
     { timeout: 1500 },
   );
   assert.equal(await mobile.textContent('#tilt-source'), 'Accelerometer');
-  assert.ok(await mobile.evaluate(() => input.read().steer < -0.55 && input.read().gas === 1));
+  assert.ok(await mobile.evaluate(() => input.read().steer < -0.55 && input.read().gas === 0));
+}
+
+async function checkPedals(phone) {
+  await phone.evaluate(() => {
+    countdown = 0;
+    run.time = 2;
+    run.speed = 0;
+  });
+  await phone.waitForFunction(() => document.querySelector('#notice').textContent === 'Hold Gas');
+  assert.ok(await phone.evaluate(() => input.read().tilt && run.speed === 0));
+  const cdp = await phone.context().newCDPSession(phone);
+  for (const [width, height] of [
+    [390, 844],
+    [320, 568],
+    [568, 270],
+    [844, 390],
+  ]) {
+    await phone.setViewportSize({ width, height });
+    await phone.waitForFunction(() => Math.abs((canvas.width * innerHeight) / canvas.height - innerWidth) < 2);
+    const [gas, brake] = await phone.evaluate(() => {
+      const boxes = ['#numbers', '#dial', '#utilities', '[data-drive=right]'].map((s) =>
+        document.querySelector(s).getBoundingClientRect(),
+      );
+      return ['gas', 'brake'].map((name) => {
+        const r = document.querySelector('[data-drive=' + name + ']').getBoundingClientRect();
+        const blocked = boxes.some((b) => r.left < b.right && r.right > b.left && r.bottom > b.top && r.top < b.bottom);
+        return {
+          x: r.left + r.width / 2,
+          y: r.top + r.height / 2,
+          height: r.height,
+          blocked,
+          guide: (guideBottom * innerHeight) / h,
+        };
+      });
+    });
+    assert.ok(!gas.blocked && !brake.blocked && gas.x === brake.x && gas.x > width * 0.7);
+    assert.ok(gas.height >= 44 && gas.y + gas.height / 2 < brake.y - brake.height / 2);
+    assert.ok(gas.guide < gas.y - gas.height / 2 && brake.y + brake.height / 2 <= height - 24);
+    if (width === 320 || width === 568) continue;
+    const touch = (type, point) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: point ? [{ x: point.x, y: point.y, id: 0 }] : [],
+      });
+    await touch('touchStart', gas);
+    await phone.waitForFunction(() => run.speed > 18 && input.read().gas === 1);
+    await touch('touchMove', brake);
+    await phone.waitForFunction(() => run.braking && input.read().gas === 0);
+    assert.equal(await phone.locator('[data-held]').getAttribute('data-drive'), 'brake');
+    await touch('touchMove', gas);
+    await phone.waitForFunction(() => !run.braking && input.read().gas === 1);
+    await touch('touchEnd');
+    assert.ok(await phone.evaluate(() => !input.read().gas && !input.read().brake));
+    assert.equal(await phone.locator('[data-held]').count(), 0);
+  }
+  await cdp.detach();
+  console.log('Manual tilt throttle, thumb slide, release and pedal clearance in portrait and landscape');
 }
 
 async function scoring(page) {

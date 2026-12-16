@@ -32,25 +32,36 @@ function createInput(action, win = window) {
 
   function release(id) {
     const button = touches.get(id);
-    if (!button) return;
     touches.delete(id);
-    if (![...touches.values()].includes(button)) button.removeAttribute('data-held');
+    if (button && ![...touches.values()].includes(button)) button.removeAttribute('data-held');
+  }
+  function hold(id, button) {
+    if (touches.get(id) === button) return;
+    release(id);
+    touches.set(id, button);
+    button?.setAttribute('data-held', '');
   }
   for (const button of document.querySelectorAll('[data-drive]')) {
     button.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
-      touches.set(event.pointerId, button);
-      button.setAttribute('data-held', '');
+      hold(event.pointerId, button);
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       button.addEventListener(type, (event) => release(event.pointerId));
     }
   }
+  // The original pedal keeps capture until lift. Slide through neutral
+  // between the pedals without disturbing a second finger on the arrows.
+  document.querySelector('#pedals').addEventListener('pointermove', ({ pointerId, clientX, clientY }) => {
+    if (!touches.has(pointerId)) return;
+    const target = document.elementFromPoint(clientX, clientY);
+    hold(pointerId, target?.closest('#pedals button') ?? null);
+  });
   function held(control) {
     for (const key of keys) if (bindings[key] === control) return 1;
-    for (const button of touches.values()) if (button.dataset.drive === control) return 1;
+    for (const button of touches.values()) if (button?.dataset.drive === control) return 1;
     return 0;
   }
 
@@ -259,7 +270,7 @@ function createInput(action, win = window) {
     const tiltSteer = enabled ? axis((roll - centre) / 0.28, 0.1) : 0;
     const steer = held('right') - held('left') || button(15) - button(14) || axis(pad?.axes[0] ?? 0, 0.14) || tiltSteer;
     const brake = Math.max(held('brake'), button(1), button(6), button(13));
-    const gas = brake ? 0 : Math.max(+enabled, held('gas'), button(0), button(7), button(12));
+    const gas = brake ? 0 : Math.max(held('gas'), button(0), button(7), button(12));
     return { steer, gas, brake, pad: !!pad, tilt: enabled, tiltSteer, tiltSource, tiltError };
   }
   return { read, tilt, disableTilt, reset, recenter };

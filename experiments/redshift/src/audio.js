@@ -1,7 +1,7 @@
 // One transport for the synth score, independent of the car's changing RPM.
 // Only the race bus pauses. The finish fanfare can ring over the results.
 function createAudio(host = window) {
-  let ctx, master, race, noise, motor, intake, wind, tyres;
+  let ctx, master, race, noise, motor, exhaust, intake, wind, tyres, squeal, brakes;
   let ready, loop, stopMusic;
   const targets = new Map();
   let playing = false,
@@ -15,6 +15,8 @@ function createAudio(host = window) {
   const introBars = 2;
   const intro = introBars * 4 * beat;
   const period = bars * 4 * beat;
+  const gears = [64, 105, 152, 206, 264, 330];
+  let gear = 0;
   const hz = (n) => 440 * 2 ** ((n - 69) / 12);
 
   function gain(out, volume) {
@@ -59,6 +61,30 @@ function createAudio(host = window) {
     s.stop(t + duration);
   }
 
+  // One second of an uneven V8 exhaust at 960 rpm. The two banks have
+  // different strengths at the tailpipe. Wrap each pulse's decay into
+  // the start of the loop so speeding up the buffer never adds a click.
+  function exhaustLoop() {
+    const rate = ctx.sampleRate;
+    const buffer = ctx.createBuffer(1, rate, rate);
+    const pcm = buffer.getChannelData(0);
+    const bank = [1, 0.42, 0.42, 1, 0.42, 1, 1, 0.42];
+    for (let i = 0; i < 64; i++) {
+      const start = Math.floor(((i + Math.random() * 0.08) * rate) / 64);
+      const level = bank[i % 8] * (0.82 + Math.random() * 0.18);
+      for (let j = 0; j < rate * 0.08; j++) {
+        const t = j / rate,
+          phase = 2 * Math.PI * t;
+        const body = Math.sin(phase * 39) * Math.exp(-72 * t);
+        const bark = Math.sin(phase * 128) + 0.5 * Math.sin(phase * 205) + 0.4 * (Math.random() - 0.5);
+        pcm[(start + j) % rate] += level * (body + 0.56 * bark * Math.exp(-145 * t));
+      }
+    }
+    const mean = pcm.reduce((sum, x) => sum + x, 0) / rate;
+    for (let i = 0; i < rate; i++) pcm[i] -= mean;
+    return buffer;
+  }
+
   function unlock() {
     if (!ctx) {
       const Audio = host.AudioContext || host.webkitAudioContext;
@@ -69,13 +95,21 @@ function createAudio(host = window) {
       noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const samples = noise.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-      intake = filter(gain(race, 0.09), 'lowpass', 220);
-      motor = source(intake, 'sawtooth', 38);
+      exhaust = gain(race, 0.1);
+      intake = filter(exhaust, 'lowpass', 320);
+      motor = ctx.createBufferSource();
+      motor.buffer = exhaustLoop();
+      motor.loop = true;
+      motor.connect(intake);
       motor.start();
       wind = gain(race, 0);
       tyres = gain(race, 0);
       const air = source(filter(wind, 'lowpass', 1250), 'noise');
       air.connect(filter(tyres, 'bandpass', 2100));
+      brakes = gain(race, 0);
+      squeal = filter(brakes, 'bandpass', 2250);
+      squeal.Q.value = 38;
+      air.connect(squeal);
       air.start();
       ready = prepareMusic();
     }
@@ -218,18 +252,34 @@ function createAudio(host = window) {
     param.setTargetAtTime(value, t, lag);
   }
 
-  function update(speed, steering, braking) {
-    if (!ctx || !playing || muted || ctx.state !== 'running') return;
+  function update(speed, steering, gas, brake) {
+    if (!ctx || !playing || ctx.state !== 'running') return;
     const t = ctx.currentTime;
     if (t - lastMotor < 1 / 30) return;
     lastMotor = t;
+    drive(t, speed, steering, gas, brake);
+  }
+
+  function drive(t, speed, steering, gas, brake) {
+    // Shift back down below the upshift point so a small speed change
+    // cannot hunt between gears. Let the engine rev on launch.
+    while (gear < gears.length - 1 && speed >= gears[gear]) gear++;
+    while (gear > 0 && speed < gears[gear - 1] * 0.85) gear--;
+    const launch = Math.max(0, 1 - speed / 24) * (1 + 1.25 * gas);
+    const revs = (7.5 * speed) / gears[gear] + launch;
     const load = Math.min(1, speed / 330);
-    const rpm = speed < 60 ? 38 + 1.55 * speed : 88 + (speed % 60) * 0.7 + load * 15;
-    smooth(motor.frequency, rpm, t, 0.055);
-    smooth(intake.frequency, 220 + rpm * (braking ? 1 : 5), t, 0.08);
+    smooth(motor.playbackRate, revs, t, 0.045);
+    smooth(intake.frequency, 260 + 60 * revs + gas * (460 + 90 * revs), t, 0.05);
+    // Let wind take over from the sustained engine note on a long straight.
+    smooth(exhaust.gain, 0.1 + (0.16 - 0.095 * load ** 4) * gas, t, 0.034);
     smooth(wind.gain, 0.16 * load ** 2, t, 0.15);
-    const skid = braking ? 1 : Math.max(0, Math.abs(steering) - 0.75) * 2;
-    smooth(tyres.gain, 0.21 * load * skid, t, 0.05);
+    // A short high bite settles into a falling squeal over the tyre
+    // scrub. Both disappear as the wheels stop, even with Brake held.
+    const pressure = brake * Math.min(1, speed / 38);
+    const skid = Math.max(0, Math.abs(steering) - 0.75) * 2;
+    smooth(tyres.gain, Math.max(0.21 * load * skid, 0.16 * pressure), t, 0.035);
+    smooth(squeal.frequency, pressure ? 720 + 3.4 * speed : 2250, t, 0.075);
+    smooth(brakes.gain, 0.98 * pressure, t, pressure ? 0.012 : 0.025);
   }
 
   function event(name) {
@@ -279,6 +329,7 @@ function createAudio(host = window) {
   function reset() {
     play(false);
     elapsed = 0;
+    if (ctx) drive(ctx.currentTime, 0, 0, 0, 0);
     lastMotor = -Infinity;
   }
 

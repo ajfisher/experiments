@@ -16,24 +16,31 @@ function studio(offline = true) {
       this.destination = { context: this };
       if (!channels) clock = this;
     }
-    createBuffer() {
-      return { getChannelData: () => [] };
+    createBuffer(channels, frames) {
+      const pcm = new Float32Array(frames);
+      return { getChannelData: () => pcm };
     }
     createGain() {
-      const param = {
+      const param = () => ({
         setValueAtTime() {},
         linearRampToValueAtTime() {},
         exponentialRampToValueAtTime() {},
-        setTargetAtTime: (value, t) => {
-          if (this === clock) targets.push([value, t]);
+        setTargetAtTime(value, t) {
+          this.value = value;
+          targets.push([value, t]);
         },
-      };
+      });
       return {
         context: this,
-        gain: param,
-        frequency: param,
-        delayTime: param,
-        connect() {},
+        gain: param(),
+        frequency: param(),
+        delayTime: param(),
+        playbackRate: param(),
+        Q: param(),
+        outputs: [],
+        connect(node) {
+          this.outputs.push(node);
+        },
         disconnect() {},
         start(t = 0, offset = 0) {
           this.at = t;
@@ -98,23 +105,65 @@ function studio(offline = true) {
   };
 }
 
+test('engine revs through gears, lifts off and brake squeal follows wheel speed', async () => {
+  const s = studio();
+  await s.complete();
+  s.sound.play(true);
+  const [motor, air] = s.live;
+  const intake = motor.outputs[0];
+  const exhaust = intake.outputs[0];
+  const squeal = air.outputs.find((node) => node.Q.value > 10);
+  const brakes = squeal.outputs[0];
+  const drive = (speed, gas, brake = 0) => {
+    s.clock.currentTime += 0.05;
+    s.sound.update(speed, 0, gas, brake);
+    return motor.playbackRate.value;
+  };
+  const idle = drive(0, 0);
+  const launch = drive(0, 1);
+  const first = drive(63, 1);
+  const second = drive(65, 1);
+  assert.ok(idle < launch && launch < first && second < first);
+  assert.ok(drive(63, 1) < second, 'no repeated shifts near the changeover');
+  const open = [exhaust.gain.value, intake.frequency.value];
+  drive(63, 0);
+  assert.ok(exhaust.gain.value < open[0] && intake.frequency.value < open[1]);
+  assert.equal(brakes.gain.value, 0);
+  drive(318, 1);
+  assert.ok(exhaust.gain.value < open[0], 'ease back the sustained note at top speed');
+  drive(200, 0, 1);
+  const hard = brakes.gain.value,
+    pitch = squeal.frequency.value;
+  drive(90, 0, 0.4);
+  assert.ok(brakes.gain.value > 0 && brakes.gain.value < hard);
+  assert.ok(squeal.frequency.value < pitch);
+  drive(90, 0);
+  assert.equal(brakes.gain.value, 0);
+  assert.equal(drive(0, 0, 1), idle);
+  assert.equal(brakes.gain.value, 0);
+  drive(220, 0, 1);
+  s.sound.reset();
+  assert.equal(brakes.gain.value, 0);
+  assert.equal(motor.playbackRate.value, idle);
+});
+
 test('six minutes of dropped frames do not schedule notes or repeat steady engine targets', async () => {
   const s = studio();
   await s.complete();
   s.sound.play(true);
-  s.sound.update(318, 0, false);
+  s.sound.update(318, 0, 1, 0);
   const before = s.targets.length;
   for (let f = 1; f < 6 * 60 * 60; f++) {
     s.clock.currentTime = f / 60;
     if (f % 900 === 0) f += 20; // 350 ms between updates
-    s.sound.update(318, 0, false);
+    s.sound.update(318, 0, 1, 0);
   }
   assert.equal(s.timers.size, 0);
   assert.equal(s.live.length, 3); // motor, wind, score
   assert.equal(s.targets.length, before);
   assert.equal(s.players()[0].loopEnd - s.players()[0].loopStart, 90);
   s.clock.currentTime = 360;
-  s.sound.update(120, 1, true);
+  s.sound.update(120, 1, 0, 1);
   assert.ok(s.targets.length > before);
   s.sound.event('near');
   assert.equal(s.live.length, 6);

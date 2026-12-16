@@ -65,8 +65,10 @@
   <div id="touch">
     <button data-drive="left" aria-label="Left">@arrow</button>
     <button data-drive="right" aria-label="Right">@arrow</button>
-    <button data-drive="brake">Brake</button>
-    <button data-drive="gas">Gas</button>
+    <div id="pedals">
+      <button data-drive="gas">Gas</button>
+      <button data-drive="brake">Brake</button>
+    </div>
   </div>
 </section>
 <section id="overlay" hidden>
@@ -93,7 +95,7 @@
       <button id="tilt">Enable tilt</button>
       <button id="centre" hidden>Re-centre</button>
     </div>
-    <p id="sensor" role="status">Hold your phone in driving position. Tilt enables automatic gas.</p>
+    <p id="sensor" role="status">Hold your phone in driving position. Tilt to steer, hold Gas to go.</p>
     <div id="tilt-preview" hidden>
       <div><span id="tilt-source"></span><span id="tilt-value" aria-hidden="true"></span></div>
       <div id="tilt-meter" role="meter" aria-label="Tilt steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
@@ -109,7 +111,7 @@
     </div>
     <div id="inputs" role="tabpanel" aria-labelledby="inputs-tab" tabindex="0">
       <dl>
-        <dt>Touch</dt><dd>Hold arrows and pedals together. Brake overrides auto gas.</dd>
+        <dt>Touch</dt><dd>Steer with arrows or tilt. Hold Gas, lift to coast or slide down to Brake.</dd>
         <dt>Keyboard</dt><dd>WASD or arrows to drive<br>P or Esc to pause · M for sound</dd>
         <dt>Gamepad</dt><dd>Stick or D-pad to steer<br>RT / A gas · LT / B brake<br>Start to pause</dd>
       </dl>

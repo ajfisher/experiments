@@ -792,6 +792,7 @@ dialog button.primary {
   font: var(--display);
   font-size: clamp(17px, 4vw, 25px);
   min-height: 0;
+  padding: 0;
   width: min(20vw, 92px);
   height: clamp(58px, 15vh, 86px);
   touch-action: none;
@@ -806,8 +807,17 @@ dialog button.primary {
 [data-drive='left'] svg {
   transform: rotate(180deg);
 }
-[data-drive='brake'] {
-  margin-left: auto;
+#pedals {
+  position: absolute;
+  right: 0;
+  bottom: clamp(18px, 8dvh, 54px);
+  display: grid;
+  gap: clamp(7px, 2.4dvh, 12px);
+}
+#pedals button {
+  width: clamp(76px, 24vw, 104px);
+  height: clamp(48px, 18dvh, 86px);
+  transform: none;
 }
 #touch [data-drive='gas'] {
   background: #ca1642bb;
@@ -882,12 +892,15 @@ dialog button.primary {
   }
   #numbers {
     top: auto;
-    bottom: calc(var(--bottom) + min(15vh, 86px) + 12px);
+    bottom: var(--bottom);
     left: auto;
     right: var(--edge);
     transform: none;
     text-align: right;
     gap: 0.3em;
+  }
+  #pedals {
+    bottom: max(56px, 4em);
   }
   #dial {
     left: var(--edge);
@@ -902,6 +915,23 @@ dialog button.primary {
   }
   #notice {
     font-size: 5.7vw;
+  }
+}
+@media (max-width: 355px) {
+  #location {
+    font-size: 0.9em;
+  }
+  [data-screen='driving'] #utilities {
+    gap: 5px;
+  }
+  [data-screen='driving'] #utilities button {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-height: 300px) and (orientation: landscape) and (any-pointer: coarse) {
+  #dial {
+    font-size: 0.68em;
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {

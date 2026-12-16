@@ -5,9 +5,30 @@ const { createInput } = require('./src/input.js');
 // A minimal event target and manual clock, with no browser or real timers.
 function phone(angle = 0) {
   const timers = new Map();
+  const pedals = new EventTarget();
+  const buttons = ['left', 'right', 'gas', 'brake'].map((drive) =>
+    Object.assign(new EventTarget(), {
+      dataset: { drive },
+      setPointerCapture() {},
+      setAttribute() {
+        this.held = true;
+      },
+      removeAttribute() {
+        this.held = false;
+      },
+      closest() {
+        return drive === 'gas' || drive === 'brake' ? this : null;
+      },
+    }),
+  );
+  const button = (name) => buttons.find((el) => el.dataset.drive === name);
   let now = 0;
   const win = Object.assign(new EventTarget(), {
-    document: Object.assign(new EventTarget(), { querySelectorAll: () => [], querySelector: () => null }),
+    document: Object.assign(new EventTarget(), {
+      querySelectorAll: () => buttons,
+      querySelector: (selector) => (selector === '#pedals' ? pedals : null),
+      elementFromPoint: (x, y) => button(y),
+    }),
     navigator: {},
     isSecureContext: true,
     DeviceOrientationEvent: {},
@@ -31,8 +52,46 @@ function phone(angle = 0) {
   const send = (type, data) => win.dispatchEvent(Object.assign(new Event(type), data));
   const orient = (beta, gamma) => send('deviceorientation', { beta, gamma });
   const move = (x, y, z) => send('devicemotion', { accelerationIncludingGravity: { x, y, z } });
-  return { win, input: createInput(() => {}, win), advance, send, orient, move };
+  function pointer(type, name, pointerId = 1) {
+    const target = type === 'pointermove' ? pedals : button(name);
+    target.dispatchEvent(Object.assign(new Event(type), { pointerId, button: 0, clientY: name }));
+  }
+  return { win, input: createInput(() => {}, win), advance, send, orient, move, pointer, button };
 }
+
+test('tilt only steers and a thumb can slide through neutral from Gas to Brake', async () => {
+  const { input, orient, pointer, button } = phone();
+  const ready = input.tilt();
+  orient(35, 0);
+  assert.equal(await ready, true);
+  orient(35, 18);
+  const check = (gas, brake) => {
+    const state = input.read();
+    assert.ok(state.tilt);
+    assert.equal(state.gas, gas);
+    assert.equal(state.brake, brake);
+  };
+  check(0, 0);
+  pointer('pointerdown', 'gas');
+  check(1, 0);
+  assert.ok(input.read().steer > 0.7);
+  pointer('pointermove', 'gap');
+  check(0, 0);
+  pointer('pointermove', 'brake');
+  check(0, 1);
+  assert.equal(button('gas').held, false);
+  assert.equal(button('brake').held, true);
+  pointer('pointerup', 'gas'); // The original pedal still owns capture.
+  check(0, 0);
+  pointer('pointerdown', 'gas');
+  pointer('pointerdown', 'brake', 2);
+  check(0, 1);
+  pointer('pointercancel', 'brake', 2);
+  check(1, 0);
+  input.reset();
+  pointer('pointermove', 'gas');
+  check(0, 0);
+});
 
 test('tilt follows the right edge in portrait and both landscape directions', async () => {
   const { input, win, orient, send } = phone();
@@ -55,6 +114,8 @@ test('tilt follows the right edge in portrait and both landscape directions', as
     orient(-18 * direction, -60 * direction);
     assert.equal(input.read().steer, -1);
   }
+  assert.equal(input.read().gas, 0);
+  send('keydown', { code: 'KeyW' });
   assert.equal(input.read().gas, 1);
   send('keydown', { code: 'ArrowDown' });
   assert.equal(input.read().gas, 0);
@@ -141,7 +202,8 @@ test('gravity takes over when orientation freezes after calibration without moti
     advance(1000);
     device.sensor.timestamp += 1000;
     device.sensor.onreading(); // Stationary, but a fresh sensor sample.
-    assert.equal(input.read().gas, 1);
+    assert.equal(input.read().tilt, true);
+    assert.equal(input.read().gas, 0);
   }
   device.sensor.onerror({ error: { name: 'NotReadableError' } });
   assert.equal(device.sensor, null);
@@ -160,7 +222,7 @@ test('a failed gravity sensor never cuts off a functioning orientation stream', 
   device.sensor.onerror({ error: { name: 'NotAllowedError' } });
   assert.equal(input.read().tiltSource, 'orientation');
   assert.ok(input.read().steer < 0);
-  assert.equal(input.read().gas, 1);
+  assert.equal(input.read().gas, 0);
 });
 
 test('stale steering expires even when a frozen reading is repeated', async () => {
@@ -171,7 +233,8 @@ test('stale steering expires even when a frozen reading is repeated', async () =
   for (let i = 0; i < 4; i++) {
     advance(1000);
     orient(40 + i, 0); // Changing pitch while holding a straight line.
-    assert.equal(input.read().gas, 1);
+    assert.equal(input.read().tilt, true);
+    assert.equal(input.read().gas, 0);
   }
   orient(43, 15);
   assert.ok(input.read().steer > 0);

@@ -12,12 +12,14 @@ For the hosted edition, use `make dev NAME=redshift` at the root and open [local
 | --- | --- | --- | --- | --- |
 | Keyboard | A / D or left / right | W or up | S or down | P or Esc |
 | Touch | Hold left / right | Hold Gas | Hold Brake | Pause button |
-| Tilt | Roll the phone | Automatic | Hold Brake | Pause button |
+| Tilt | Roll the phone | Hold Gas | Hold Brake | Pause button |
 | Standard gamepad | Left stick or D-pad | RT or A | LT or B | Start |
 
 **Tilt on a phone** works in portrait and either landscape orientation. Open the game directly in a browser over HTTPS, including on a private network. Hold the phone in your driving position, choose **Controls → Enable tilt** and allow motion access if prompted. Lower the right edge and check that the meter moves right. **Re-centre** sets a new neutral position. The meter shows whether orientation or accelerometer data is driving the steering.
 
-If readings are missing, check [Chrome's Android settings](https://support.google.com/chrome/answer/114662?co=GENIE.Platform%3DAndroid&hl=en) under **Settings → Site settings → Motion sensors**. The game tries motion and gravity readings if orientation stalls. After three seconds without a fresh signal, tilt and automatic gas switch off. Touch controls remain available. Re-enable tilt from the pause menu.
+**Pedals** sit on the right in both orientations. Hold **Gas** to accelerate, lift to coast or slide your thumb down to **Brake**. Brake takes priority if both pedals are pressed. Tilt controls steering only.
+
+If readings are missing, check [Chrome's Android settings](https://support.google.com/chrome/answer/114662?co=GENIE.Platform%3DAndroid&hl=en) under **Settings → Site settings → Motion sensors**. The game tries motion and gravity readings if orientation stalls. After three seconds without a fresh signal, tilt switches off. Touch controls remain available. Re-enable tilt from the pause menu.
 
 The **Controls** panel keeps tilt settings visible while you switch between **Inputs**, **Race tips** and **Credits**. On a keyboard, use the left and right arrows when a tab has focus. In landscape on a phone, the pause and finish screens show your time beside the other stats.
 
@@ -78,7 +80,9 @@ From the root run `make check NAME=redshift`, then `make browser NAME=redshift` 
 
 From this directory, `make dist` followed by `python3 ../../tools/guard.py focused node browser.cjs --frames` writes inspection scenes to the ignored build directory. The captures use staged traffic and positions. Use `--audio` instead of `--frames` to check more than six minutes of audio samples across four loop joins.
 
-### Music
+### Sound
+
+The engine uses a synthesised V8 exhaust loop. Six simulated gear ratios change its pitch with speed, and pressing Gas opens the intake and brings out the exhaust note. Brake pressure adds tyre scrub and a descending squeal that fades at a stop. The gears affect the sound only.
 
 The [synth score](src/audio.js) runs for 48 bars at 128 BPM. During the countdown, Web Audio renders one bar at a time and repeats the first two bars at the end so the final chord and echoes can ring out. A single player loops those 90 seconds on the audio clock, independently of the frame rate. Pause preserves the playhead and a new run starts on the first beat. If the recording is still being prepared or offline rendering is unavailable, the synth schedules half a second ahead. The engine, tyres and race cues always respond live.
 

@@ -18,7 +18,7 @@ let legIndex = 0,
   leg = legs[0],
   practice,
   run;
-let scene, drawRoad, portrait, w, h;
+let scene, drawRoad, portrait, w, h, guideBottom;
 let prev = null,
   pendingTime = 0,
   countdown = 0,
@@ -53,6 +53,10 @@ function record(time) {
   return result;
 }
 
+function positionGuide() {
+  const pedals = el('pedals').getBoundingClientRect();
+  guideBottom = pedals.width ? ((pedals.top - 12) / innerHeight) * h : 0.94 * h;
+}
 function layout() {
   portrait = innerWidth <= innerHeight;
   const ratio = Math.min(1, 960 / innerWidth, 540 / innerHeight);
@@ -61,6 +65,7 @@ function layout() {
   ctx.imageSmoothingEnabled = false;
   if (mode === 'title') scene = cover(w, h, lights[light], portrait);
   else {
+    positionGuide();
     drawRoad?.dispose?.();
     drawRoad = trackRenderer(w, h, lights[light], leg);
   }
@@ -75,6 +80,7 @@ function show(next) {
   el('hud').hidden = el('pause').hidden = !racing;
   el('overlay').hidden = title || racing;
   el('utilities').hidden = !title && !racing;
+  if (racing) positionGuide();
   document.activeElement?.blur();
   if (!racing) {
     input.reset();
@@ -240,8 +246,8 @@ function dashboard(controls = {}) {
           : '';
   setText('cue', cue);
   if (run.time >= messageEnd) {
-    const gas = controls.pad ? 'Hold RT / A' : touchScreen.matches ? 'Hold gas' : 'Hold W or ↑ to accelerate';
-    setText('notice', run.speed < 5 && !cue && !controls.tilt ? gas : '');
+    const gas = controls.pad && !controls.tilt ? 'Hold RT / A' : touchScreen.matches ? 'Hold Gas' : 'Hold W or ↑ to accelerate';
+    setText('notice', run.speed < 5 && !cue && !controls.gas && !controls.brake ? gas : '');
   }
 }
 
@@ -261,7 +267,7 @@ function cornerGuide(c) {
   const pt = path[i],
     size = Math.min(w * 0.115, h * 0.109);
   c.save();
-  c.translate(w - size - w * 0.036, h * (touchScreen.matches ? 0.745 : 0.94) - size);
+  c.translate(w - size - w * 0.036, guideBottom - size);
   c.scale(size / 55, size / 55);
   c.globalAlpha = opacity;
   c.beginPath();
@@ -343,7 +349,7 @@ function frame(now) {
         advance(run, controls, eventCue);
         pendingTime -= step;
       }
-      sound.update(run.speed, run.steer, run.braking);
+      sound.update(run.speed, run.steer, run.crash ? 0 : controls.gas, run.crash ? 0 : controls.brake);
     }
     dashboard(controls);
     draw(now);
@@ -439,12 +445,12 @@ function showTiltState(controls) {
   el('tilt').textContent = enabled ? 'Disable tilt' : 'Enable tilt';
   el('centre').hidden = el('tilt-preview').hidden = !enabled;
   if (enabled) updateTiltPreview(controls);
-  setText('sensor', enabled ? 'Auto gas on. Tilt left or right to steer.' : tiltErrors[controls.tiltError] || tiltHint);
+  setText('sensor', enabled ? 'Tilt to steer. Hold Gas to accelerate.' : tiltErrors[controls.tiltError] || tiltHint);
 }
 el('centre').onclick = () => {
   input.recenter();
   updateTiltPreview(input.read());
-  setText('sensor', 'Centred. Tilt left or right to steer.');
+  setText('sensor', 'Centred. Tilt to steer. Hold Gas to go.');
 };
 
 function icon(id, symbol, label, key) {
