@@ -18,6 +18,10 @@ for (const [id, family, file] of [
   if (!portable) fs.writeFileSync(path.join(out, file), data);
   css = css.replace(id, portable ? 'data:font/woff2;base64,' + data.toString('base64') : '/redshift/' + file);
 }
+if (!portable) {
+  const card = read('cover.svg').replace('<!-- logo -->', () => read('logo.svg'));
+  fs.writeFileSync(path.join(out, 'cover.svg'), card);
+}
 const script =
   "'use strict';\n" +
   [

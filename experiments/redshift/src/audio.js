@@ -1,23 +1,31 @@
 // One transport for the synth score, independent of the car's changing RPM.
 // Only the race bus pauses. The finish fanfare can ring over the results.
-function createAudio() {
-  let ctx, master, race, synth, lead, noise, motor, intake, wind, tyres;
+function createAudio(host = window) {
+  let ctx, master, race, noise, motor, intake, wind, tyres;
+  let ready, loop, stopMusic;
+  const targets = new Map();
   let playing = false,
     muted = false,
-    step = 0,
-    next = 0;
+    elapsed = 0,
+    started = 0,
+    lastMotor = -Infinity;
   const beat = 60 / 128;
+  const sixteenth = beat / 4;
+  const bars = 48;
+  const introBars = 2;
+  const intro = introBars * 4 * beat;
+  const period = bars * 4 * beat;
   const hz = (n) => 440 * 2 ** ((n - 69) / 12);
 
   function gain(out, volume) {
-    const g = ctx.createGain();
+    const g = out.context.createGain();
     g.gain.value = volume;
     g.connect(out);
     return g;
   }
 
   function filter(out, type, frequency) {
-    const f = ctx.createBiquadFilter();
+    const f = out.context.createBiquadFilter();
     f.type = type;
     f.frequency.value = frequency;
     f.connect(out);
@@ -25,7 +33,7 @@ function createAudio() {
   }
 
   function source(out, type, pitch) {
-    const s = type === 'noise' ? ctx.createBufferSource() : ctx.createOscillator();
+    const s = type === 'noise' ? out.context.createBufferSource() : out.context.createOscillator();
     if (type === 'noise') {
       s.buffer = noise;
       s.loop = true;
@@ -53,20 +61,11 @@ function createAudio() {
 
   function unlock() {
     if (!ctx) {
-      const Audio = window.AudioContext || window.webkitAudioContext;
+      const Audio = host.AudioContext || host.webkitAudioContext;
       if (!Audio) return;
       ctx = new Audio();
       master = gain(ctx.destination, muted ? 0 : 0.76);
       race = gain(master, playing ? 1 : 0);
-      synth = filter(race, 'lowpass', 2400);
-      lead = gain(synth, 1);
-      const echo = ctx.createDelay();
-      echo.delayTime.value = beat * 0.75;
-      lead.connect(echo);
-      const repeats = gain(synth, 0.32);
-      echo.connect(repeats);
-      repeats.connect(echo);
-
       noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const samples = noise.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
@@ -78,8 +77,10 @@ function createAudio() {
       const air = source(filter(wind, 'lowpass', 1250), 'noise');
       air.connect(filter(tyres, 'bandpass', 2100));
       air.start();
+      ready = prepareMusic();
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    return ready;
   }
 
   // Bass and four upper voices. In the breakdown the harmony turns back
@@ -97,8 +98,20 @@ function createAudio() {
     { 0: 71, 4: 74, 6: 76, 10: 74, 12: 71, 14: 67 },
   ];
 
-  function score(t, i) {
-    const bar = Math.floor(i / 16) % 48,
+  function instruments(out) {
+    const synth = filter(out, 'lowpass', 2400);
+    const lead = gain(synth, 1);
+    const echo = out.context.createDelay();
+    echo.delayTime.value = beat * 0.75;
+    lead.connect(echo);
+    const repeats = gain(synth, 0.32);
+    echo.connect(repeats);
+    repeats.connect(echo);
+    return { synth, lead, drums: out };
+  }
+
+  function score({ synth, lead, drums }, t, i) {
+    const bar = Math.floor(i / 16) % bars,
       s = i % 16;
     const bridge = bar >= 24 && bar < 32;
     const chord = chords[bridge ? [1, 3, 0, 0][bar % 4] : bar % 4];
@@ -106,13 +119,13 @@ function createAudio() {
       for (const n of chord.slice(1)) note(synth, 'triangle', t, hz(n), 5 * beat, 0.044, hz(n + 0.08), 0.13);
     }
     if (!bridge || bar >= 28) {
-      if (s % 4 === 0) note(race, 'sine', t, 154, 0.24, 0.4, 31);
+      if (s % 4 === 0) note(drums, 'sine', t, 154, 0.24, 0.4, 31);
       if (s % 8 === 4 || (bar % 8 === 7 && s >= 14)) {
-        note(race, 'triangle', t, 197, 0.12, 0.13, 95);
-        note(filter(race, 'highpass', 1450), 'noise', t, 0, 0.19, 0.15);
+        note(drums, 'triangle', t, 197, 0.12, 0.13, 95);
+        note(filter(drums, 'highpass', 1450), 'noise', t, 0, 0.19, 0.15);
       }
       if (s % 2 === 0 || bar % 4 === 3)
-        note(filter(race, 'highpass', 7600), 'noise', t, 0, s % 4 === 2 ? 0.12 : 0.045, 0.055);
+        note(filter(drums, 'highpass', 7600), 'noise', t, 0, s % 4 === 2 ? 0.12 : 0.045, 0.055);
       if (s % 2 === 0 || s === 15) note(synth, 'sawtooth', t, hz(chord[0] + (s % 8 === 6 ? 12 : 0)), 0.31, 0.13);
     }
     if (s % 2 || bridge) {
@@ -126,22 +139,97 @@ function createAudio() {
     }
   }
 
+  // Render the score once during the countdown. Loop back two bars in
+  // so the last chord's release and delay carry across the wrap. The
+  // first play still has the original clean attack from silence.
+  async function prepareMusic() {
+    try {
+      const Offline = host.OfflineAudioContext || host.webkitOfflineAudioContext;
+      if (!Offline) return;
+      const rate = Math.min(ctx.sampleRate, 48000);
+      const render = new Offline(1, Math.round(rate * (intro + period)), rate);
+      const voices = instruments(render.destination);
+      // Only attach one bar of voices at a time. Building the whole graph
+      // up front makes the renderer process thousands of silent sources.
+      let rendered;
+      for (let bar = 0; bar < bars + introBars; bar++) {
+        const end = (bar + 1) * 16;
+        for (let i = end - 16; i < end; i++) score(voices, i * sixteenth, i);
+        const pause = bar + 1 < bars + introBars && render.suspend((end - 0.5) * sixteenth);
+        if (bar === 0) rendered = render.startRendering();
+        else await render.resume();
+        if (pause) await Promise.race([pause, rendered]);
+      }
+      loop = await rendered;
+    } catch {
+      // Some devices support live synthesis but cannot render offline.
+      loop = null;
+    }
+    if (playing && loop) {
+      stopMusic?.(ctx.currentTime);
+      startMusic();
+    }
+  }
+
+  function startMusic() {
+    const now = ctx.currentTime,
+      offset = now - started;
+    const bus = gain(race, 0);
+    bus.gain.setTargetAtTime(1, now, 0.008);
+    if (loop) {
+      const player = ctx.createBufferSource();
+      player.buffer = loop;
+      player.loop = true;
+      player.loopStart = intro;
+      player.loopEnd = intro + period;
+      player.connect(bus);
+      player.start(now, offset < intro ? offset : intro + ((offset - intro) % period));
+      stopMusic = (t) => {
+        bus.gain.setTargetAtTime(0, t, 0.008);
+        player.stop(t + 0.06);
+      };
+    } else {
+      // Also cover a slow render that is still running at the green light.
+      const voices = instruments(bus);
+      let i = Math.ceil(offset / sixteenth);
+      // Keep an absolute grid even after a delayed timer. Missed beats
+      // stay in the past instead of bunching together or shifting tempo.
+      function queue() {
+        const t = ctx.currentTime;
+        i = Math.max(i, Math.ceil((t - started) / sixteenth));
+        while (started + i * sixteenth < t + 0.5) {
+          score(voices, started + i * sixteenth, i);
+          i++;
+        }
+      }
+      queue();
+      const timer = host.setInterval(queue, 80);
+      stopMusic = (t) => {
+        host.clearInterval(timer);
+        bus.gain.setTargetAtTime(0, t, 0.008);
+        host.setTimeout(() => bus.disconnect(), 60);
+      };
+    }
+  }
+
+  function smooth(param, value, t, lag) {
+    if (targets.get(param) === value) return;
+    targets.set(param, value);
+    param.setTargetAtTime(value, t, lag);
+  }
+
   function update(speed, steering, braking) {
     if (!ctx || !playing || muted || ctx.state !== 'running') return;
     const t = ctx.currentTime;
-    // Look a little ahead for uneven frame rates, skip any backlog after sleep.
-    if (next < t) next = t;
-    while (next < t + 0.12) {
-      score(next, step++);
-      next += beat / 4;
-    }
+    if (t - lastMotor < 1 / 30) return;
+    lastMotor = t;
     const load = Math.min(1, speed / 330);
     const rpm = speed < 60 ? 38 + 1.55 * speed : 88 + (speed % 60) * 0.7 + load * 15;
-    motor.frequency.setTargetAtTime(rpm, t, 0.055);
-    intake.frequency.setTargetAtTime(220 + rpm * (braking ? 1 : 5), t, 0.08);
-    wind.gain.setTargetAtTime(0.16 * load ** 2, t, 0.15);
+    smooth(motor.frequency, rpm, t, 0.055);
+    smooth(intake.frequency, 220 + rpm * (braking ? 1 : 5), t, 0.08);
+    smooth(wind.gain, 0.16 * load ** 2, t, 0.15);
     const skid = braking ? 1 : Math.max(0, Math.abs(steering) - 0.75) * 2;
-    tyres.gain.setTargetAtTime(0.21 * load * skid, t, 0.05);
+    smooth(tyres.gain, 0.21 * load * skid, t, 0.05);
   }
 
   function event(name) {
@@ -173,8 +261,25 @@ function createAudio() {
   }
 
   function play(value) {
+    if (playing === value) return;
     playing = value;
-    if (ctx) race.gain.setTargetAtTime(value ? 1 : 0, ctx.currentTime, 0.02);
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    race.gain.setTargetAtTime(value ? 1 : 0, now, 0.02);
+    if (value) {
+      started = now - elapsed;
+      startMusic();
+    } else {
+      elapsed = now - started;
+      stopMusic?.(now);
+      stopMusic = null;
+    }
+  }
+
+  function reset() {
+    play(false);
+    elapsed = 0;
+    lastMotor = -Infinity;
   }
 
   function mute(value) {
@@ -182,5 +287,7 @@ function createAudio() {
     if (ctx) master.gain.setTargetAtTime(value ? 0 : 0.76, ctx.currentTime, 0.012);
   }
 
-  return { unlock, mute, play, update, event };
+  return { unlock, mute, play, reset, update, event };
 }
+
+if (typeof module === 'object') module.exports = { createAudio };

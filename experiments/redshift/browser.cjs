@@ -19,10 +19,10 @@ async function check() {
     if (rewrite) await rewrite(event);
     else if (['/redshift', '/redshift/'].includes(req.url)) request.uri = '/redshift/index.html';
     if (headers) await headers(event);
-    const file = request.uri.match(/^\/redshift\/([\w-]+\.(html|woff2))$/);
+    const file = request.uri.match(/^\/redshift\/([\w-]+\.(html|woff2|svg))$/);
     if (!file) return res.writeHead(404).end();
     for (const [key, values] of Object.entries(response.headers)) res.setHeader(key, values[0].value);
-    res.setHeader('Content-Type', file[2] === 'html' ? 'text/html; charset=utf-8' : 'font/woff2');
+    res.setHeader('Content-Type', { html: 'text/html; charset=utf-8', woff2: 'font/woff2', svg: 'image/svg+xml' }[file[2]]);
     res.end(fs.readFileSync(path.join(root, file[1])));
   });
   const browser = await chromium.launch({
@@ -46,6 +46,11 @@ async function check() {
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
     assert.deepEqual(errors, []);
+    if (process.argv.includes('--audio')) {
+      await checkAudio(page);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.argv.includes('--panels')) {
       await page.close();
       const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
@@ -155,6 +160,7 @@ async function check() {
       assert.deepEqual(errors, []);
       return;
     }
+    await checkAudio(page);
     await exercise(page, url);
     assert.deepEqual(errors, []);
   } finally {
@@ -168,7 +174,68 @@ check().catch((err) => {
   process.exitCode = 1;
 });
 
+// Render more than a race of real Web Audio with no animation frames.
+// Tap the score on its own so the engine cannot mask a silent patch.
+async function checkAudio(page) {
+  const result = await page.evaluate(async () => {
+    const rate = 48000;
+    const output = new OfflineAudioContext(1, 365 * rate, rate);
+    let player;
+    class Bus {
+      state = 'running';
+      sampleRate = rate;
+      currentTime = 0;
+      destination = output.createGain();
+      createBuffer = output.createBuffer.bind(output);
+      createBufferSource() {
+        player = output.createBufferSource();
+        return player;
+      }
+    }
+    const audio = createAudio({ AudioContext: Bus, OfflineAudioContext });
+    await audio.unlock();
+    audio.play(true);
+    if (!player?.loopEnd) throw Error('Score did not start as an audio loop');
+    player.disconnect();
+    player.connect(output.destination);
+    const pcm = (await output.startRendering()).getChannelData(0);
+    const step = rate / 10;
+    let quietest = Infinity,
+      peak = 0;
+    for (let i = 0; i < pcm.length; i += step) {
+      let energy = 0;
+      for (let k = i; k < i + step; k++) {
+        energy += pcm[k] * pcm[k];
+        peak = Math.max(peak, Math.abs(pcm[k]));
+      }
+      quietest = Math.min(quietest, Math.sqrt(energy / step));
+    }
+    // The loop point must have the same waveform as the equivalent
+    // uninterrupted transition two bars into the original score.
+    const seamErrors = [];
+    const first = 3.75 * rate;
+    for (let seam = first + 90 * rate; seam < pcm.length; seam += 90 * rate) {
+      let error = 0;
+      for (let i = -512; i < 512; i++) error = Math.max(error, Math.abs(pcm[seam + i] - pcm[first + i]));
+      seamErrors.push(error);
+    }
+    return { quietest, peak, seamErrors };
+  });
+  console.log('365 s of continuous Web Audio', result);
+  assert.ok(result.peak > 0.2 && result.peak < 1);
+  assert.ok(result.quietest > 0.001);
+  assert.equal(result.seamErrors.length, 4);
+  assert.ok(result.seamErrors.every((e) => e < 0.001));
+}
+
 async function exercise(page, url) {
+  const card = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = '/redshift/cover.svg';
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  assert.deepEqual(card, [1200, 630]);
   const checkMode = (mode) => page.waitForFunction((m) => document.body.dataset.screen === m, mode);
   for (const suffix of ['', '/']) {
     await page.goto(url + suffix);

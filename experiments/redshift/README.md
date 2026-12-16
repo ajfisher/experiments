@@ -6,7 +6,7 @@ Race from Albert Road to Melbourne Airport. Climb out of Kings Way, thread the W
 
 Run `make portable NAME=redshift` at the repository root and open **exports/Redshift.html**. The file includes the game, lettering, typefaces, original artwork and synthesised soundtrack. It runs offline.
 
-For the hosted edition, use `make dev NAME=redshift` at the root and open [localhost:8000/redshift/](http://localhost:8000/redshift/). The draft stays out of the gallery and the ordinary production build. Both `/redshift` and `/redshift/` work with the site's directory rewrite.
+For the hosted edition, use `make dev NAME=redshift` at the root and open [localhost:8000/redshift/](http://localhost:8000/redshift/). Both `/redshift` and `/redshift/` work with the site's directory rewrite. The hosted build combines the [gallery illustration](src/cover.svg) and [lettering](src/logo.svg) into a single SVG for the gallery.
 
 | Input | Steer | Accelerate | Brake | Pause |
 | --- | --- | --- | --- | --- |
@@ -76,7 +76,11 @@ Append an entry in [src/legs.js](src/legs.js) with a unique id, city, endpoints 
 
 From the root run `make check NAME=redshift`, then `make browser NAME=redshift` with Playwright on the Node module path and Google Chrome installed. Set `AJF_HANDLERS` to the edge handlers directory to test with the real rewrite and response headers. The browser test drives the hosted and standalone editions, including simulated gamepad, orientation and accelerometer input. The physical feel of tilt still needs checking on a device.
 
-From this directory, `make dist` followed by `python3 ../../tools/guard.py focused node browser.cjs --frames` writes inspection scenes to the ignored build directory. The captures use staged traffic and positions.
+From this directory, `make dist` followed by `python3 ../../tools/guard.py focused node browser.cjs --frames` writes inspection scenes to the ignored build directory. The captures use staged traffic and positions. Use `--audio` instead of `--frames` to check more than six minutes of audio samples across four loop joins.
+
+### Music
+
+The [synth score](src/audio.js) runs for 48 bars at 128 BPM. During the countdown, Web Audio renders one bar at a time and repeats the first two bars at the end so the final chord and echoes can ring out. A single player loops those 90 seconds on the audio clock, independently of the frame rate. Pause preserves the playhead and a new run starts on the first beat. If the recording is still being prepared or offline rendering is unavailable, the synth schedules half a second ahead. The engine, tyres and race cues always respond live.
 
 ## Credits
 

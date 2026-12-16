@@ -5,7 +5,8 @@
   "date": "2026-12-16",
   "type": "game",
   "tags": ["games", "sound"],
-  "status": "draft",
+  "thumbnail": "cover.svg",
+  "status": "published",
   "featured": false,
   "timeline": false
 }

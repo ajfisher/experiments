@@ -102,6 +102,7 @@ function title() {
 
 function start() {
   sound.unlock();
+  sound.reset();
   run = newRace(leg);
   if (practice) {
     run.distance = practice[1];
