@@ -175,10 +175,18 @@ function laneCentre(s, index) {
 }
 
 function turnAdvice(leg, d, x) {
-  const { next: j } = section(leg, d);
-  if (!j || j.entry || j.d - d > 390) return null;
-  const boundary = j.side * ((j.after * lane) / 2) + j.shift;
-  return { ...j, boundary, safe: (x - boundary) * j.side <= -0.5, metres: Math.ceil((j.d - d) / 10) * 10 };
+  const { next: j, centre } = section(leg, d);
+  if (!j || j.entry || j.d - d > (j.lead ?? 390)) return null;
+  // Immediately after a merge the whole lane group can still be
+  // moving sideways. Keep the marker aligned with the paint.
+  const boundary = centre + j.side * ((j.after * lane) / 2) + j.shift;
+  return {
+    ...j,
+    boundary,
+    safe: (x - boundary) * j.side <= -0.5,
+    position: clamp(0.5 + (x - centre) / (j.before * lane), 0, 1),
+    metres: Math.ceil((j.d - d) / 10) * 10,
+  };
 }
 
 // Cars on the airport route yield one lane through every pack. Secondary
@@ -263,6 +271,7 @@ function newRace(leg) {
     yaw: 0,
     misses: 0,
     missed: null,
+    announced: null,
     braking: false,
     traffic: trafficFor(leg),
     flow: 0,
@@ -298,6 +307,12 @@ function advance(r, input, emit) {
   r.scrape = Math.max(0, r.scrape - step);
   r.braking = input.brake > 0.1;
   const road = section(r.leg, r.distance);
+  // Announce once, even if a practice start falls inside the approach.
+  const next = road.next;
+  if (!r.crash && next?.lead && next.d - r.distance <= next.lead && r.announced !== next.d) {
+    r.announced = next.d;
+    emit('turn');
+  }
   if (r.crash > 0) {
     r.crash = Math.max(0, r.crash - step);
     r.speed *= 1 - step * 0.4;

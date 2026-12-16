@@ -397,7 +397,8 @@ function trackRenderer(w, h, p, leg) {
     for (const x of [shift - skywidth, shift, shift + skywidth])
       c.drawImage(backdrop, x, Math.round(cy - backdrop.height) + 1);
     for (const flight of leg.flights) {
-      if (leg.id === 'mel' && flight === 19000) continue;
+      // The first approach is the 3D aircraft over the freeway at Essendon.
+      if (leg.id === 'mel' && flight === leg.flights[0]) continue;
       const t = (d - flight) / 1200 + 0.5;
       if (t >= 0 && t <= 1) jet(c, w * (t * 1.4 - 0.2), cy - h * (0.24 - 0.14 * t), h * (0.14 + 0.14 * t), p.side);
     }

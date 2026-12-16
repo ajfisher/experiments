@@ -54,7 +54,7 @@ test('leg sections, elevation and bends join continuously', () => {
       assert.ok(Math.abs(bend(l, z) - bend(l, z + 1)) < 0.02);
     }
   }
-  assert.equal(elevation(leg, 5495), 34.5);
+  assert.equal(elevation(leg, 5516), 34.5);
 });
 
 test('the Kings Way entry and Bolte loop follow the mapped alignment', () => {
@@ -71,7 +71,7 @@ test('the Kings Way entry and Bolte loop follow the mapped alignment', () => {
   assert.ok(Math.hypot(high.x - low.x, high.z - low.z) < 2);
   assert.ok(high.y - low.y > 9);
   assert.ok(point(5350).y - point(4950).y > 14);
-  assert.ok(point(5495).dx > 0 && point(5495).dz > 0.92);
+  assert.ok(point(5516).dx > 0 && point(5516).dz > 0.92);
 });
 
 // Use the same geometry builders as the browser, without allocating GPU buffers.
@@ -79,10 +79,61 @@ function highway() {
   const read = (name) => require('node:fs').readFileSync(require.resolve('./src/' + name + '.js'), 'utf8');
   return require('node:vm').runInNewContext(
     'const lights={};\n' +
-      ['race', 'melbourne', 'skyline', 'westgate', 'junctions', 'highway'].map(read).join('\n') +
-      '\n({cityscape,passingTraffic,southMelbourne})',
+      ['race', 'melbourne', 'skyline', 'westgate', 'architecture', 'essendon', 'junctions', 'highway'].map(read).join('\n') +
+      '\n({cityscape,passingTraffic,southMelbourne,signStations,architecture,essendon,junctions})',
   );
 }
+
+test('the opening forks give eight seconds of lane guidance and one chime per turn', () => {
+  const { signStations } = highway();
+  const r = newRace(leg);
+  r.traffic = [];
+  const calls = [];
+  const nodes = connections(leg);
+  const early = nodes.filter((j) => j.lead);
+  assert.deepEqual(
+    early.map((j) => j.d),
+    [992, 2864, 3864],
+  );
+  for (const j of early) {
+    const start = j.d - j.lead;
+    assert.ok((j.lead * 3.6) / topSpeed >= 7.8);
+    assert.equal(turnAdvice(leg, start - 1, 0), null);
+    assert.deepEqual(Array.from(signStations(j)), [j.d - 500, j.d - 200]);
+    for (const d of [start, start + 48, j.d - 1]) {
+      const s = section(leg, d);
+      for (let i = 0; i < s.lanes; i++) {
+        const info = turnAdvice(leg, d, laneCentre(s, i));
+        assert.equal(info.d, j.d);
+        assert.equal(info.safe, i < j.after);
+        assert.ok(Math.abs(info.position - (i + 0.5) / s.lanes) < 0.001);
+      }
+    }
+    r.distance = start;
+    r.x = section(leg, start).centre;
+    r.speed = topSpeed;
+    for (let i = 0; i < 20; i++) advance(r, pedal, (name) => calls.push(name));
+  }
+  assert.deepEqual(calls, ['turn', 'turn', 'turn']);
+  assert.equal(turnAdvice(leg, 6088 - 391, 0), null);
+  assert.equal(turnAdvice(leg, 6088 - 390, 0).metres, 390);
+});
+
+test('Montague joins on the left and the freeway passes above the Calder and below Bulla Road', () => {
+  const before = section(leg, 3167.99),
+    after = section(leg, 3168);
+  assert.equal(before.lanes, 1);
+  assert.equal(after.lanes, 3);
+  assert.equal(laneCentre(before, 0), laneCentre(after, 2));
+  assert.equal(turnAdvice(leg, 3174, laneCentre(before, 0)).safe, false);
+  assert.equal(leg.flyovers.find((b) => b.name === 'Bulla Rd').d, 17417);
+  assert.equal(leg.underpasses.find((b) => b.name === 'Calder Fwy').d, 18483);
+  assert.equal(leg.landmarks.find(([, kind]) => kind === 'bolte')[0], 5516);
+  assert.deepEqual(
+    leg.signals.map(([d]) => d),
+    [2, 328, 688, 880],
+  );
+});
 
 test('traffic on adjacent decks moves independently of the race', () => {
   const { cityscape, passingTraffic } = highway();
@@ -90,7 +141,7 @@ test('traffic on adjacent decks moves independently of the race', () => {
   cityscape({ box: noop, quad: noop }, leg, { asphalt: [] }, express);
   assert.deepEqual(
     express.filter((path) => path.node).map((path) => path.node.d),
-    [992, 2864, 3168, 3864, 4920, 6088, 7272, 7648],
+    [992, 2864, 3168, 3864, 4864, 6088, 7272, 7648],
   );
   for (const distance of [1900, 4420, 5320, 6700, 7600, 17600]) {
     const vehicles = (flow) => {
@@ -115,13 +166,13 @@ test('traffic on adjacent decks moves independently of the race', () => {
   }
 });
 
-test('the West Gate and CityLink side roads and piers clear the playable lanes', () => {
-  const { cityscape, southMelbourne } = highway();
+test('the West Gate, CityLink, Flemington and Essendon structures clear the playable lanes', () => {
+  const { cityscape, southMelbourne, architecture, essendon, junctions } = highway();
   const route = new Map();
   const cell = (x, z) => Math.floor(x / 32) * 65536 + Math.floor(z / 32);
   // Bin the centreline so the grade-separation check includes the entire
   // northern interchange as well as both passes through the loop.
-  for (let d = 0; d < 9100; d += 2) {
+  for (let d = 0; d < 21100; d += 2) {
     const pt = station(leg, d);
     // The touching end faces are shared pavement at a merge or split.
     if (connections(leg).some((j) => Math.abs(j.d - d) <= 3)) continue;
@@ -152,22 +203,29 @@ test('the West Gate and CityLink side roads and piers clear the playable lanes',
   };
 
   southMelbourne({ box: clear, tower: clear, quad: noop }, leg, {});
+  // Sample each road slab and both parapets along and across.
+  function checkQuad(a, b, c, d) {
+    for (let i = 0; i <= 5; i++) {
+      const v = a.map((e, n) => e + ((d[n] - e) * i) / 5);
+      const t = b.map((e, n) => e + ((c[n] - e) * i) / 5);
+      for (let j = 0; j <= 4; j++) clear(...v.map((e, n) => e + ((t[n] - e) * j) / 4));
+    }
+  }
+  const palette = { asphalt: [] };
   cityscape(
     {
       box: clear,
       quad(a, b, c, d, ink, type) {
-        if (type !== 4 && type !== 6) return;
-        // Sample each road slab and both parapets along and across.
-        for (let i = 0; i <= 5; i++) {
-          const v = a.map((e, n) => e + ((d[n] - e) * i) / 5);
-          const t = b.map((e, n) => e + ((c[n] - e) * i) / 5);
-          for (let j = 0; j <= 4; j++) clear(...v.map((e, n) => e + ((t[n] - e) * j) / 4));
-        }
+        if (type === 4 || type === 6) checkQuad(a, b, c, d);
       },
     },
     leg,
-    { asphalt: [] },
+    palette,
   );
+  const mesh = { box: clear, card: noop, tower: clear, quad: checkQuad };
+  architecture(mesh, leg, palette, 8950, 9910);
+  junctions(mesh, leg, palette, {}, 9250, 10200);
+  essendon(mesh, leg, palette, {}, 16100, 21100);
 });
 
 test('traffic never forms a three-wide row', () => {

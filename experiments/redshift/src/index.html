@@ -54,7 +54,9 @@
   </div>
 </main>
 <section id="hud" hidden>
-  <div id="location"><strong id="road"></strong><span id="remaining"></span></div>
+  <div id="location"><strong id="road"></strong><span id="remaining"></span>
+    <div id="lanes" aria-hidden="true" hidden></div>
+  </div>
   <div id="progress"><i></i></div>
   <div id="numbers"><span id="timer"></span><span id="points"></span></div>
   <div id="dial"><strong id="speed"></strong> km/h <i id="rpm"></i></div>
@@ -102,10 +104,10 @@
       <dt>Keyboard</dt><dd>W A S D or arrows to drive<br>P or Esc to pause · M for sound</dd>
       <dt>Gamepad</dt><dd>Stick or D-pad to steer<br>RT / A gas · LT / B brake<br>Start to pause</dd>
     </dl>
-    <p>Follow the green signs. Move into the indicated lanes before the divider. A missed turn costs speed and puts you back on course.</p>
+    <p>Follow the green signs. On the first three forks, move the yellow marker into a green lane before the divider. A missed turn costs speed and puts you back on course.</p>
     <p>Pass within a whisker at 150 km/h or faster for +500. Chain near misses within five seconds for up to 5×.</p>
     <p class="credit">Route by <a href="https://project-osrm.org/">OSRM</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
-    <p class="credit">Adapted from <a href="https://discover.data.vic.gov.au/dataset/vicmap-transport-rest-api">Vicmap Transport</a> © State of Victoria and <a href="https://data.melbourne.vic.gov.au/explore/dataset/2023-building-footprints/">2023 Building Footprints</a> © City of Melbourne · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+    <p class="credit">Adapted from <a href="https://discover.data.vic.gov.au/dataset/vicmap-transport-rest-api">Vicmap Transport</a> and <a href="https://discover.data.vic.gov.au/dataset/bridges-and-major-culverts">Bridges and Major Culverts</a> © State of Victoria and <a href="https://data.melbourne.vic.gov.au/explore/dataset/2023-building-footprints/">2023 Building Footprints</a> © City of Melbourne · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
   </div>
   <button class="primary" id="done">Done</button>
 </dialog>

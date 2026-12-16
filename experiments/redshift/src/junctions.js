@@ -1,18 +1,33 @@
-// A sign per decision point, with the airport route on the same side as
-// the lanes below it. Use a common scale so a single lane is still legible.
+// Locate both signs on the same road in the 3D and Canvas views.
+function signStations(j) {
+  const last = j.sign ?? j.d - 98;
+  return j.advanceSign ? [j.advanceSign, last] : [last];
+}
+function signWidth(j) {
+  return j.lead ? 18.4 : 15;
+}
 function junctionSign(j) {
   return bitmap(320, 64, (c) => {
     c.textAlign = 'center';
     c.font = 'bold 23px sans-serif';
+    // Project the gore and lane centres onto the gantry. At Todd Road
+    // the middle lane continues to the airport with the left lane.
+    const pixels = 320 / signWidth(j);
+    const split = j.lead ? Math.round(160 + (j.branchX - j.side * j.branchHalf) * pixels) : 160;
     for (const side of [-1, 1]) {
       const target = side !== j.side;
-      const x = side < 0 ? 0 : 162;
-      box(c, '#ffffff', x, 0, 158, 64);
-      box(c, target ? '#036953' : '#214878', x + 2, 2, 154, 60);
+      const x = side < 0 ? 0 : split + 2;
+      const width = side < 0 ? split - 2 : 320 - x;
+      box(c, '#ffffff', x, 0, width, 64);
+      box(c, target ? '#036953' : '#214878', x + 2, 2, width - 4, 60);
       c.fillStyle = target ? '#fff58a' : '#fff';
-      c.fillText(target ? j.target || 'M2  Airport' : j.road, x + 79, 27, 146);
-      const a = x + 79;
-      line(c, c.fillStyle, 4, a - side * 7, 53, a + side * 7, 37, a + side * 7, 50, a + side * 7, 37, a - side * 6, 37);
+      c.fillText(target ? j.target || 'M2  Airport' : j.road, x + width / 2, 27, width - 12);
+      const arrows = j.lead ? (target ? j.after : j.before - j.after) : 1;
+      for (let k = 0; k < arrows; k++) {
+        const i = side < 0 ? k : j.before - arrows + k;
+        const a = j.lead ? 160 + (i - (j.before - 1) / 2) * lane * pixels : x + width / 2;
+        line(c, c.fillStyle, 4, a - side * 7, 53, a + side * 7, 37, a + side * 7, 50, a + side * 7, 37, a - side * 6, 37);
+      }
     }
   });
 }
@@ -20,16 +35,19 @@ function junctionSign(j) {
 function junctions(mesh, leg, p, sprites, start, end) {
   const inside = (d) => d >= start && d < end;
   for (const j of connections(leg)) {
-    if (!j.entry && inside(j.sign ?? j.d - 98)) {
-      const pt = station(leg, j.sign ?? j.d - 98);
-      const s = section(leg, j.sign ?? j.d - 98);
-      mesh.card(pt, sprites['j' + j.d], 15, 0, 5.9);
-      for (const x of [Math.min(-7.5, s.left - 0.5), Math.max(7.5, s.right + 0.5)]) {
-        const [u, y, z] = relative(pt, x);
-        mesh.box(u, y, z, 0.32, 6, 0.32, p.rail);
-        mesh.quad(relative(pt, 0, 5.65), relative(pt, x, 5.65), relative(pt, x, 6), relative(pt, 0, 6), p.glass);
+    if (!j.entry)
+      for (const d of signStations(j)) {
+        if (!inside(d)) continue;
+        const pt = station(leg, d);
+        const s = section(leg, d);
+        const half = signWidth(j) / 2;
+        mesh.card(pt, sprites['j' + j.d], 2 * half, 0, 5.9);
+        for (const x of [Math.min(-half, s.left - 0.5), Math.max(half, s.right + 0.5)]) {
+          const [u, y, z] = relative(pt, x);
+          mesh.box(u, y, z, 0.32, 6, 0.32, p.rail);
+          mesh.quad(relative(pt, 0, 5.65), relative(pt, x, 5.65), relative(pt, x, 6), relative(pt, 0, 6), p.glass);
+        }
       }
-    }
     if (!inside(j.d)) continue;
     const pt = station(leg, j.d);
     const edge = j.branchX - j.side * j.branchHalf;
@@ -49,13 +67,38 @@ function junctions(mesh, leg, p, sprites, start, end) {
       const lanes = j.shift ? j.after : j.before;
       for (let i = 0; i < lanes; i++) {
         const x = j.shift + (i - (lanes - 1) / 2) * lane;
-        for (const m of [58, 116, 174]) {
+        for (let m = j.lead ? 32 : 58; m <= (j.lead ? 472 : 174); m += j.lead ? 40 : 58) {
           const pt = station(leg, j.d - m);
-          const q = (u, v) => relative(pt, x + u - 0.08 * v * j.side, 0.055, v);
+          // Match local pitch so pavement arrows survive a crest.
+          const grade = (elevation(leg, j.d - m + 4) - elevation(leg, j.d - m - 4)) / 8;
+          const q = (u, v) => relative(pt, x + u - (j.lead ? 0.16 : 0.08) * v * j.side, 0.06 + v * grade, v);
+          if (j.lead) {
+            const mark = (u, v) => relative(pt, x + u, 0.04 + v * grade, v);
+            mesh.quad(mark(-1.58, -5), mark(1.58, -5), mark(1.58, 5), mark(-1.58, 5), '#077a67');
+          }
           mesh.quad(q(-0.2, -4), q(0.2, -4), q(0.2, 1), q(-0.2, 1), p.mark);
           mesh.quad(q(-1, 0.5), q(1, 0.5), q(0.05, 4), q(-0.05, 4), p.mark);
         }
       }
+    }
+    if (j.link === 'flemington') {
+      const points = [
+        [9374, -29, 0.4],
+        [9440, -19, 2.8],
+        [9540, -14, 5.2],
+        [9663, -13, 6.1],
+        [9740, -12, 6.5],
+        [j.d, j.branchX, pt.y],
+      ];
+      sideRoad(
+        mesh,
+        p,
+        points.map(([d, x, y]) => {
+          const a = station(leg, d);
+          return relative(a, x, y - a.y);
+        }),
+        j.branchHalf,
+      );
     }
     if (j.link) continue;
     // The outer suburbs have shorter scenic branches which turn away

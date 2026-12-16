@@ -91,7 +91,7 @@ async function check() {
         });
         await phone.screenshot({ path: 'build/' + name + '-drive.png' });
         if (name !== 'tablet') {
-          for (const d of [825, 4240, 5140, 6720, 18920]) {
+          for (const d of [450, 825, 2360, 3190, 3380, 4240, 5140, 6720, 18920]) {
             await phone.evaluate((d) => {
               run.distance = d;
               run.x = section(leg, d).centre;
@@ -115,11 +115,11 @@ async function check() {
         assert.ok(await page.evaluate(() => drawRoad.webgl), 'Expected WebGL highway');
         for (const distance of time === 'sunset'
           ? [
-              0, 740, 820, 940, 1000, 1120, 1560, 2170, 2620, 2690, 2780, 3120, 3250, 3780, 4050, 4240, 4450, 4670, 4870,
-              5140, 5360, 5530, 5880, 6620, 6760, 7300, 9060, 9100, 9580, 9650, 16920, 18755, 18930, 19130, 19435, 19968,
-              19200, 27200,
+              0, 455, 740, 820, 940, 1000, 1120, 1560, 2170, 2330, 2440, 2620, 2690, 2780, 3120, 3250, 3380, 3620, 3780, 4050,
+              4240, 4450, 4670, 4870, 5140, 5360, 5530, 5880, 6620, 6760, 7300, 9060, 9100, 9280, 9380, 9580, 9650, 16920,
+              17360, 18440, 18755, 18930, 19130, 19435, 19485, 19968, 19200, 27200,
             ]
-          : [0, 4320, 5210, 11300]) {
+          : [0, 740, 4320, 5210, 11300, 19160]) {
           await page.evaluate((distance) => {
             countdown = 0;
             run.distance = distance;
@@ -172,6 +172,7 @@ async function exercise(page, url) {
   }
   console.log('Both hosted paths, fonts and help');
   for (const [slug, from] of [
+    ['montague', 'Montague St'],
     ['bolte', 'Bolte loop'],
     ['westgate', 'Docklands'],
     ['gateway', 'Flemington'],
@@ -195,7 +196,7 @@ async function exercise(page, url) {
   await page.click('#record a');
   await page.waitForFunction(() => document.getElementById('leg').textContent === 'Leg 01');
   assert.equal(await page.textContent('#record'), '');
-  console.log('Four practice links, Essendon start and separate full-run record');
+  console.log('Five practice links, Essendon start and separate full-run record');
   await page.evaluate(() => {
     const c = document.createElement('canvas').getContext('2d');
     const render = flatRenderer(300, 150, lights.day, leg);
@@ -304,6 +305,40 @@ async function exercise(page, url) {
   await mobile.evaluate(() => {
     countdown = 0;
   });
+  const guidance = await mobile.evaluate(() => {
+    const saved = { distance: run.distance, x: run.x };
+    const result = [];
+    for (const [distance, x] of [
+      [292, 4],
+      [292, -4],
+      [2164, 1.9],
+      [3174, 0],
+      [4000, 0],
+    ]) {
+      Object.assign(run, { distance, x });
+      dashboard();
+      const guide = document.querySelector('#lanes');
+      const panel = document.querySelector('#location');
+      result.push([
+        guide.offsetWidth > 0,
+        guide.childElementCount,
+        guide.querySelectorAll('.left').length,
+        panel.classList.contains('warning'),
+        panel.getBoundingClientRect().right <= innerWidth,
+      ]);
+    }
+    Object.assign(run, saved);
+    dashboard();
+    return result;
+  });
+  assert.deepEqual(guidance.slice(0, 4), [
+    [true, 4, 2, true, true],
+    [true, 4, 2, false, true],
+    [true, 2, 1, true, true],
+    [true, 3, 2, true, true],
+  ]);
+  assert.equal(guidance[4][0], false);
+  console.log('Early lane indicators and mobile turn guidance');
   const cdp = await mobile.context().newCDPSession(mobile);
   const touchPoints = [];
   for (const key of ['gas', 'left']) {

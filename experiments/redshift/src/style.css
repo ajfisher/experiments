@@ -726,3 +726,50 @@ dialog button.primary {
   color: inherit;
   padding: 0.65em 0;
 }
+
+#lanes {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  margin: 0.18em 0 0.36em;
+  height: 1.32em;
+}
+#lanes i {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  background: #211d34;
+  color: #938ca1;
+}
+#lanes .left,
+#lanes .right {
+  color: #fff;
+  background: #058667;
+}
+#lanes i::before {
+  content: '';
+  width: 0.85em;
+  height: 0.92em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 45%, 82% 61%, 63% 42%, 63% 100%, 37% 100%, 37% 42%, 18% 61%, 0 45%);
+}
+#lanes .left::before {
+  transform: rotate(-35deg);
+}
+#lanes .right::before {
+  transform: rotate(35deg);
+}
+#lanes::after {
+  content: '';
+  position: absolute;
+  left: var(--position);
+  bottom: -0.32em;
+  transform: translateX(-50%);
+  width: 0.84em;
+  height: 0.65em;
+  background: #ffdf59;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+#location:has(#lanes:not([hidden])) #remaining {
+  font-size: min(0.74em, 2.6vw);
+}

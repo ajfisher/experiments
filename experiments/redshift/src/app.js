@@ -192,8 +192,26 @@ function eventCue(name) {
 function setText(id, text) {
   if (el(id).textContent !== text) el(id).textContent = text;
 }
+function laneGuide(turn) {
+  const guide = el('lanes');
+  guide.hidden = !turn?.lead;
+  if (guide.hidden) return;
+  if (guide.dataset.fork !== String(turn.d)) {
+    guide.dataset.fork = turn.d;
+    guide.replaceChildren();
+    for (let i = 0; i < turn.before; i++) {
+      const arrow = document.createElement('i');
+      const take = turn.side > 0 ? i < turn.after : i >= turn.before - turn.after;
+      if (take) arrow.className = turn.side > 0 ? 'left' : 'right';
+      guide.append(arrow);
+    }
+  }
+  guide.style.setProperty('--position', turn.position * 100 + '%');
+}
+
 function dashboard(controls = {}) {
   const turn = turnAdvice(leg, run.distance, run.x);
+  laneGuide(turn);
   const direction = turn?.side === 1 ? 'left' : 'right';
   el('location').classList.toggle('turn', !!turn);
   el('location').classList.toggle('warning', !!turn && !turn.safe);
@@ -203,7 +221,8 @@ function dashboard(controls = {}) {
       ? (turn.safe ? 'Keep ' : 'Move ') + direction + ' · ' + turn.metres + ' m'
       : leg.sections[at(leg.sections, run.distance)][1],
   );
-  setText('remaining', turn ? turn.target || 'M2  Airport' : remaining() + ' to go');
+  const lanes = turn?.lead ? ' · ' + turn.after + (turn.after === 1 ? ' lane' : ' lanes') : '';
+  setText('remaining', turn ? (turn.target || 'M2  Airport') + lanes : remaining() + ' to go');
   setText('timer', clock(run.time));
   setText('points', points() + ' pts');
   setText('speed', String(Math.round(run.speed)));
@@ -234,7 +253,10 @@ function cornerGuide(c) {
   let peak = 0;
   for (let j = i - 12; j <= i + 96; j += 4) peak = Math.max(peak, Math.abs(path[j].curve));
   const fork = turnAdvice(leg, run.distance, run.x);
-  const opacity = Math.max(fork ? clamp((390 - fork.metres) / 90, 0, 1) : 0, ease(clamp((peak - 0.58) / 0.38, 0, 1)));
+  const opacity = Math.max(
+    fork?.lead ? 1 : fork ? clamp((390 - fork.metres) / 90, 0, 1) : 0,
+    ease(clamp((peak - 0.58) / 0.38, 0, 1)),
+  );
   if (!opacity) return;
   const pt = path[i],
     size = Math.min(w * 0.115, h * 0.109);
@@ -248,6 +270,8 @@ function cornerGuide(c) {
   c.fill();
   c.clip();
   c.lineJoin = 'round';
+  // Show the fork inside the map as soon as the early warning appears.
+  const scale = fork?.lead ? Math.min(0.172, 48 / (fork.d - run.distance + 210)) : 0.172;
   if (fork) {
     // Grey indicates the road that continues away from the race.
     const exit = station(leg, fork.d);
@@ -261,7 +285,7 @@ function cornerGuide(c) {
       const [u, , v] = relative(exit, away * fork.side, 0, ahead);
       const x = u - pt.x,
         z = v - pt.z;
-      c.lineTo((x * pt.dz - z * pt.dx) * 0.172, -(x * pt.dx + z * pt.dz) * 0.172);
+      c.lineTo((x * pt.dz - z * pt.dx) * scale, -(x * pt.dx + z * pt.dz) * scale);
     }
     c.strokeStyle = '#aaa1bd';
     c.lineWidth = 4;
@@ -275,7 +299,7 @@ function cornerGuide(c) {
       if (j < 12 || j > leg.length / grid + 12) break;
       const x = path[j].x - pt.x,
         z = path[j].z - pt.z;
-      c.lineTo((x * pt.dz - z * pt.dx) * 0.172, -(x * pt.dx + z * pt.dz) * 0.172);
+      c.lineTo((x * pt.dz - z * pt.dx) * scale, -(x * pt.dx + z * pt.dz) * scale);
     }
     c.strokeStyle = '#19132f';
     c.lineWidth = 10;

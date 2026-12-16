@@ -149,6 +149,10 @@ function createAudio() {
     const t = ctx.currentTime;
     if (name === 'tick' || name === 'go')
       note(master, 'square', t, name === 'go' ? 880 : 440, name === 'go' ? 0.52 : 0.16, 0.11);
+    if (name === 'turn') {
+      note(master, 'triangle', t, hz(83), 0.24, 0.21);
+      note(master, 'triangle', t + 0.135, hz(78), 0.38, 0.22);
+    }
     if (name === 'pass' || name === 'near') {
       const rush = filter(master, 'bandpass', 1800);
       rush.frequency.setValueAtTime(1800, t);

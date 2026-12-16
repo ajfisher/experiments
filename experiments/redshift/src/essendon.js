@@ -35,17 +35,39 @@ function essendonSprites(sprites, p) {
   });
 }
 
+// The extended centreline of runway 08 crosses the road at 18.834 km.
+// Local +x follows the 088° true bearing, independent of the freeway bend.
+function runway08(leg) {
+  return { ...station(leg, leg.flights[0]), dx: -0.0347, dz: 0.9994 };
+}
+
+// Track centre between the two lines on Matthews Avenue. Take the tracks
+// under the high ends of the Airport West, English St and Melrose Dr ramps.
+function matthews(leg, d) {
+  function centre(at) {
+    const bend = (a, b) => ease(clamp((at - a) / (b - a), 0, 1));
+    const offset =
+      -20 - 70 * (1 - bend(18704, 19064)) - 56 * (bend(19480, 19736) - bend(19736, 20000)) - 59 * bend(20304, 20608);
+    return relative(station(leg, at), offset);
+  }
+  const [x, y, z] = centre(d),
+    a = centre(d - 8),
+    b = centre(d + 8);
+  const span = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  return { x, y, z, dx: (b[0] - a[0]) / span, dz: (b[2] - a[2]) / span, slope: (b[1] - a[1]) / span };
+}
+
 function essendonTraffic(mesh, leg, p, r) {
-  if (leg.id !== 'mel' || r.distance < 17800 || r.distance > 20480) return;
+  if (leg.id !== 'mel' || r.distance < 17800 || r.distance > 20864) return;
   const night = p === lights.night;
 
   // A light twin on short final for runway 08. Tie the crossing to the
   // approach along the freeway so even a very fast run catches it overhead.
   if (r.distance > 18100 && r.distance < 18920) {
-    const threshold = station(leg, 18844);
-    const x = (r.distance - 18748) * 0.59;
-    const pt = { x: threshold.x + x, y: threshold.y + 14 - x * 0.062, z: threshold.z + x * 0.035, dx: 0, dz: 1 };
-    const { point, block } = fieldModel(mesh, pt, 0);
+    const runway = runway08(leg);
+    const travel = (r.distance - leg.flights[0] + 96) * 0.59;
+    const [x, y, z] = relative(runway, travel, 14 - travel * 0.062);
+    const { point, block } = fieldModel(mesh, { ...runway, x, y, z }, 0);
     const white = night ? '#b2c9ef' : '#fff7df',
       teal = '#0095a8';
     const ring = (x, radius, y) => (i) =>
@@ -86,9 +108,8 @@ function essendonTraffic(mesh, leg, p, r) {
   // following the overhead wire. Southbound trams use the nearer track.
   function tram(d, direction) {
     if (d < r.distance - 18 || d > r.distance + 480) return;
-    const pt = station(leg, d);
-    const grade = (station(leg, d + 10).y - station(leg, d - 10).y) / 20;
-    const { point, block } = fieldModel(mesh, pt, direction < 0 ? -14.2 : -17.8, grade);
+    const pt = matthews(leg, d);
+    const { point, block } = fieldModel(mesh, pt, direction < 0 ? 1.8 : -1.8, pt.slope);
     const cream = night ? '#8eaed1' : '#f5f1dd',
       green = night ? '#11635d' : '#06846a';
     block(0, 0.35, 0, 2.42, 2.9, 1.2, p.side);
@@ -128,7 +149,7 @@ function essendonTraffic(mesh, leg, p, r) {
   }
   for (const dir of [-1, 1]) {
     const phase = (dir < 0 ? 19025 : 19490) + dir * 9 * r.time;
-    for (let d = phase + Math.ceil((18720 - phase) / 1040) * 1040; d < 20460; d += 1040) tram(d, dir);
+    for (let d = phase + Math.ceil((18720 - phase) / 1040) * 1040; d < 20848; d += 1040) tram(d, dir);
   }
 }
 
@@ -154,7 +175,7 @@ function fieldModel(mesh, pt, offset, slope = 0) {
 }
 
 function essendon(mesh, leg, p, sprites, start, end) {
-  if (leg.id !== 'mel' || start >= 20500 || end <= 16700) return;
+  if (leg.id !== 'mel' || start >= 20864 || end <= 16700) return;
   const inside = (d) => d >= start && d < end;
   const day = p === lights.day,
     night = p === lights.night;
@@ -168,8 +189,8 @@ function essendon(mesh, leg, p, sprites, start, end) {
     for (const side of [-1, 1]) mesh.box(...relative(pt, 35 + side * 5, -1), 1, 13, 1, p.side);
     mesh.card(pt, sprites.dfo, 19, 35, 10);
   }
-  if (inside(17100)) {
-    const pt = station(leg, 17100);
+  if (inside(17075)) {
+    const pt = station(leg, 17075);
     const { block, point } = fieldModel(mesh, pt, 77);
     block(0, -3, 0, 40, 14, 260, enamel, p.rail, p.glass);
     block(0, 8, 0, 41, 3.5, 261, blue);
@@ -186,7 +207,7 @@ function essendon(mesh, leg, p, sprites, start, end) {
   }
 
   // Low arched hangars facing the apron, with inset sliding doors.
-  for (const d of [17740, 18120, 18525, 18975, 19085, 19147, 19420, 19775, 19836, 20055, 20118]) {
+  for (const d of [17740, 18120, 18525, 18975, 19085, 19147, 19775, 19836, 20055, 20118]) {
     if (!inside(d)) continue;
     const { point, block } = fieldModel(mesh, station(leg, d), d < 18800 ? 82 : 66);
     block(0, -2, 0, 39, 11, 47, p.rail, p.face);
@@ -202,8 +223,8 @@ function essendon(mesh, leg, p, sprites, start, end) {
   }
 
   // The western threshold of runway 08, facing the Matthews Avenue tramway.
-  if (inside(18844)) {
-    const { point, block } = fieldModel(mesh, station(leg, 18844), 0);
+  if (inside(leg.flights[0])) {
+    const { point, block } = fieldModel(mesh, runway08(leg), 0);
     block(96, -1, 0, 136, 1.5, 34, p.rail, p.rail, p.asphalt[0]);
     for (let z = -15; z <= 15; z += 3) {
       block(37, 0.53, z, 13, 0.06, 1.4, p.mark);
@@ -219,9 +240,10 @@ function essendon(mesh, leg, p, sprites, start, end) {
 
   // Essendon's 1956 tower has a square three-storey base, red framing
   // and a broad octagonal cabin with outward-canted glass.
-  if (inside(19230)) {
-    const pt = station(leg, 19230);
-    const { point, block } = fieldModel(mesh, pt, 48);
+  const tower = leg.landmarks.find(([, kind]) => kind === 'essendonTower')?.[0];
+  if (inside(tower)) {
+    const pt = station(leg, tower);
+    const { point, block } = fieldModel(mesh, pt, 86);
     block(0, -2, 0, 13, 17, 13, enamel, p.rail);
     for (const y of [2, 6.5, 11]) {
       block(0, y, 0, 13.2, 2.7, 13.2, red);
@@ -241,18 +263,19 @@ function essendon(mesh, leg, p, sprites, start, end) {
     }
     block(0, 24, 0, 0.4, 5.8, 0.4, enamel);
     block(0, 29.8, 0, 1.1, 1, 1.1, '#ff344c');
-    block(0, 4, -7, 1.5, 8, 1.5, p.side);
-    mesh.card(station(leg, 19221), sprites.essendon, 27, 48, 5);
   }
 
-  // English Street. A low terminal beyond the original tower and the
-  // stepped glass hotel on the northern side of the crossing.
-  if (inside(19362)) {
-    const { block } = fieldModel(mesh, station(leg, 19362), 61);
+  // The low passenger terminal sits south of English Street. The original
+  // tower and stepped glass hotel are on the northern side of the crossing.
+  if (inside(19398)) {
+    const pt = station(leg, 19398);
+    const { block } = fieldModel(mesh, pt, 61);
     block(0, -1.5, 0, 32, 10, 64, enamel, p.rail);
     block(0, 8.5, 0, 35, 0.7, 66, p.mark);
     for (let z = -28; z <= 28; z += 5) block(-16.3, 1.4, z, 0.8, 5.7, 4.5, p.side, p.glass);
     block(-18, 4.4, 0, 9, 0.5, 21, p.lit);
+    const [x, y, z] = relative(pt, 61, 3, -33.2);
+    mesh.card({ ...pt, x, y, z }, sprites.essendon, 27);
   }
   if (inside(19632)) {
     const pt = station(leg, 19632);
@@ -269,55 +292,63 @@ function essendon(mesh, leg, p, sprites, start, end) {
     mesh.card({ ...pt, x, y, z }, sprites.hotel, 23);
   }
 
-  // Matthews Avenue runs parallel to the western edge of the M2.
+  function strip(a, b, l, r, y, colour) {
+    mesh.quad(relative(a, l, y), relative(a, r, y), relative(b, r, y), relative(b, l, y), colour);
+  }
+  // Car parks and apron on the airport side.
   for (let d = Math.max(start, 16704); d < Math.min(20480, end); d += 16) {
     const a = station(leg, d),
       b = station(leg, d + 16);
-    function strip(l, r, y, colour) {
-      mesh.quad(relative(a, l, y), relative(a, r, y), relative(b, r, y), relative(b, l, y), colour);
-    }
     if (d < 17536 || d >= 18912) {
-      strip(23, 106, -0.16, p.asphalt[1]);
+      strip(a, b, 23, 106, -0.16, p.asphalt[1]);
       if (d < 17536 || d >= 19584) {
         const rand = seeded(d);
-        for (const x of [33, 41, 49]) {
-          strip(x - 2.6, x + 2.6, -0.09, p.rail);
+        for (const x of d < 17536 ? [33, 41, 49] : [33, 41]) {
+          strip(a, b, x - 2.6, x + 2.6, -0.09, p.rail);
           if (rand() < 0.7) mesh.card(a, sprites['car' + Math.floor(rand() * 5) + Math.floor(rand() * 7)], 2.3, x);
         }
       }
     }
     if (d >= 17536 && d < 19584) {
       mesh.box(...relative(a, 23.4, -0.5), 0.16, 2.8, 0.16, p.rail);
-      strip(23.32, 23.48, 2.2, p.glass);
+      strip(a, b, 23.32, 23.48, 2.2, p.glass);
       if (d % 64 === 0) mesh.box(...relative(a, 23.4, 2.1), 0.58, 0.42, 0.58, p.lamp);
     }
-    if (d < 18704) continue;
-    strip(-32, -20, -0.17, p.asphalt[0]);
-    strip(-20, -11.8, -0.11, p.rail);
-    for (const line of [-17.8, -14.2]) {
-      for (const x of [line - 0.75, line + 0.75]) strip(x - 0.09, x + 0.09, 0.01, p.mark);
-      strip(line - 0.045, line + 0.045, 5.2, p.side);
+  }
+
+  // Tracks, road and shops follow the same alignment as the trams.
+  for (let d = Math.max(start, 18704); d < Math.min(20864, end); d += 16) {
+    const a = matthews(leg, d),
+      b = matthews(leg, d + 16);
+    strip(a, b, -80, -16, -0.4, p.land);
+    strip(a, b, -16, -4, -0.17, p.asphalt[0]);
+    strip(a, b, -4, 4.2, -0.11, p.rail);
+    for (const line of [-1.8, 1.8]) {
+      for (const x of [line - 0.75, line + 0.75]) strip(a, b, x - 0.09, x + 0.09, 0.01, p.mark);
+      strip(a, b, line - 0.045, line + 0.045, 5.2, p.side);
     }
-    if (d % 32 === 0) {
-      mesh.box(...relative(a, -16, -0.3), 0.19, 6.8, 0.19, p.side);
-      mesh.quad(relative(a, -18, 5.2), relative(a, -14, 5.2), relative(a, -14, 5.37), relative(a, -18, 5.37), p.rail);
-      mesh.card(a, sprites['tree' + ((d / 32) % 5)], 8, -34);
+    const crossing = Math.abs(d - 18800) < 48 || leg.flyovers.some(({ d: bridge }) => Math.abs(d - bridge) < 48);
+    if (!crossing && d % 32 === 0) {
+      mesh.box(...relative(a, 0, -0.3), 0.19, 6.8, 0.19, p.side);
+      mesh.quad(relative(a, -2, 5.2), relative(a, 2, 5.2), relative(a, 2, 5.37), relative(a, -2, 5.37), p.rail);
+      mesh.card(a, sprites['tree' + ((d / 32) % 5)], 8, -18);
     }
-    if (d % 80 === 0) {
-      const [x, y, z] = relative(a, -65);
+    if (!crossing && d % 80 === 0) {
+      const [x, y, z] = relative(a, -49);
       mesh.tower(x, y - 2, z, 38, 9 + (d % 7), 44, p.face);
       mesh.box(x, y + 7 + (d % 7), z, 39, 0.5, 45, p.rail);
     }
   }
-  for (const d of [18850, 19070, 19275, 19700, 20075, 20430]) {
+  // Route 59 stops 54–59, Fullarton Road to Airport West.
+  for (const d of [18767, 18993, 19294, 19785, 20290, 20833]) {
     if (!inside(d)) continue;
-    const pt = station(leg, d);
-    const { block } = fieldModel(mesh, pt, -20.8);
+    const pt = matthews(leg, d);
+    const { block } = fieldModel(mesh, pt, -4.8, pt.slope);
     block(0, -0.4, 0, 2.7, 0.8, 22, p.rail);
     block(-1, 0.4, 0, 0.2, 3.3, 9, p.side, p.glass);
     block(0, 3.7, 0, 2.8, 0.5, 10, '#42cc84');
     block(0, 3.45, 0, 2.6, 0.24, 10, p.lamp);
     block(0, 4.2, -5, 0.16, 1.4, 0.16, p.rail);
-    mesh.card(pt, sprites.matthews, 3, -20.8, 5);
+    mesh.card(pt, sprites.matthews, 3, -4.8, 5);
   }
 }

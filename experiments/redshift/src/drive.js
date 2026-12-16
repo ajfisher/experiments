@@ -3,11 +3,15 @@
 function flatRenderer(w, h, p, leg) {
   const sprite = scenery(p);
   const objects = [];
-  for (const j of connections(leg)) if (!j.entry) objects.push([j.sign ?? j.d - 98, junctionSign(j), 'junction']);
+  for (const j of connections(leg))
+    if (!j.entry) {
+      const sign = junctionSign(j);
+      for (const d of signStations(j)) objects.push([d, sign, 'junction', signWidth(j)]);
+    }
   for (const [z, route, label] of leg.signs) objects.push([z, gantry(p, route, label)]);
   for (const [z, label] of leg.signals) objects.push([z, gantry(p, '', label, true), 'signal']);
   for (const [z, label] of leg.boards) objects.push([z, placeName(p, label), 'board']);
-  for (const z of leg.flyovers) objects.push([z, null, 'flyover']);
+  for (const { d } of leg.flyovers) objects.push([d, null, 'flyover']);
   for (const [z, type] of leg.landmarks) objects.push([z, null, type]);
   objects.push([leg.length, sprite.finish]);
   objects.sort((a, b) => a[0] - b[0]);
@@ -112,7 +116,7 @@ function flatRenderer(w, h, p, leg) {
       }
       const road = section(leg, a.pos);
       band(p.asphalt[Math.floor(n / 2) & 1], road.left, road.right);
-      if (leg.flyovers.some((bridge) => a.pos >= bridge - 3 && a.pos < bridge + 12)) band('#160f3659', road.left, road.right);
+      if (leg.flyovers.some(({ d }) => a.pos >= d - 3 && a.pos < d + 12)) band('#160f3659', road.left, road.right);
       if (night && n % 10 === 0 && a.d < 110) band('#819ade0a', road.left, road.right);
       if (n % 3 === 0)
         for (let i = 1; i < road.lanes; i++) {
@@ -254,7 +258,7 @@ function flatRenderer(w, h, p, leg) {
         c.globalAlpha = 1;
       } else if (Array.isArray(item)) {
         const [, image, type] = item;
-        if (type === 'junction') drawSprite(image, x, 15, y - 5.9 * s);
+        if (type === 'junction') drawSprite(image, x, item[3], y - 5.9 * s);
         else if (type === 'board') drawSprite(image, x - 10 * s, 5.5);
         else if (type === 'tram') drawSprite(sprite.tram, x + 10.3 * s, 2.75);
         else if (image) {
@@ -270,7 +274,7 @@ function flatRenderer(w, h, p, leg) {
           line(c, '#ef9911', s * 0.6, x + 24 * s, y, x - 14 * s, y - 32 * s);
         } else if (type === 'bolte') {
           for (const dir of [-1, 1]) drawSprite(sprite.bolte, x + dir * 10 * s, 3);
-        } else if (type === 'tower') drawSprite(sprite.tower, x + 19 * s, 10);
+        } else if (type === 'tower' || type === 'essendonTower') drawSprite(sprite.tower, x + 19 * s, 10);
       } else {
         const tx = x + item.x * s;
         if (r.grace && d < 5) c.globalAlpha = clamp(d / 5, 0, 1);
