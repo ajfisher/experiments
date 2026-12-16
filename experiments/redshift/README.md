@@ -19,7 +19,9 @@ For the hosted edition, use `make dev NAME=redshift` at the root and open [local
 
 If readings are missing, check [Chrome's Android settings](https://support.google.com/chrome/answer/114662?co=GENIE.Platform%3DAndroid&hl=en) under **Settings → Site settings → Motion sensors**. The game tries motion and gravity readings if orientation stalls. After three seconds without a fresh signal, tilt and automatic gas switch off. Touch controls remain available. Re-enable tilt from the pause menu.
 
-**M** toggles sound, **F** toggles fullscreen where available and **Enter** starts a run. The display includes fast movement and bright effects. Reduced motion disables the rolling crash, camera vibration and speed lines.
+The **Controls** panel keeps tilt settings visible while you switch between **Inputs**, **Race tips** and **Credits**. On a keyboard, use the left and right arrows when a tab has focus. In landscape on a phone, the pause and finish screens show your time beside the other stats.
+
+**M** toggles sound, **F** toggles fullscreen where available and **Enter** starts a run. The display includes fast movement and bright effects. Reduced motion disables the rolling crash, camera vibration, speed lines and the change of lens on the climb to the Bolte towers.
 
 Pass a car for 100 points. Get close at 150 km/h or more for 500 instead. Chain those within five seconds to build a multiplier up to 5×. Extra points accrue with distance and speed. An impact costs momentum and breaks the chain. Recovery gives you a brief window to steer clear. There are no pickups.
 

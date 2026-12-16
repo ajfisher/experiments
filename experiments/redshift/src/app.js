@@ -128,7 +128,6 @@ function pause() {
   el('continue').textContent = 'Resume';
   el('restart').hidden = false;
   stats([
-    ['Time', clock(run.time)],
     ['Remaining', remaining()],
     ['Score', points()],
   ]);
@@ -141,6 +140,7 @@ function resume() {
 }
 
 function stats(lines) {
+  document.querySelector('#elapsed strong').textContent = clock(run.time);
   el('stats').replaceChildren();
   for (const [label, value] of lines) {
     const name = document.createElement('span'),
@@ -165,7 +165,6 @@ function finish() {
   el('continue').textContent = 'Run again';
   el('restart').hidden = true;
   stats([
-    ['Time', clock(run.time)],
     ['Score', points()],
     ['Top speed', Math.round(run.peak) + ' km/h'],
     ['Overtakes', run.passes],
@@ -371,7 +370,33 @@ for (const b of document.querySelectorAll('[data-time]'))
     for (const other of document.querySelectorAll('[data-time]')) other.setAttribute('aria-pressed', String(b === other));
     layout();
   };
-for (const b of document.querySelectorAll('.help')) b.onclick = () => el('controls').showModal();
+const helpTabs = Array.from(document.querySelectorAll('#drive-help [role=tab]'));
+function showHelpTab(tab) {
+  for (const button of helpTabs) {
+    const active = tab === button;
+    button.tabIndex = active ? 0 : -1;
+    button.setAttribute('aria-selected', String(active));
+    const panel = el(button.getAttribute('aria-controls'));
+    panel.inert = !active;
+    if (active) panel.scrollTop = 0;
+  }
+}
+helpTabs.forEach((button, i) => {
+  button.onclick = () => showHelpTab(button);
+  button.onkeydown = (event) => {
+    const count = helpTabs.length;
+    const next = { ArrowLeft: (i + count - 1) % count, ArrowRight: (i + 1) % count, Home: 0, End: count - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    showHelpTab(helpTabs[next]);
+    helpTabs[next].focus();
+  };
+});
+for (const b of document.querySelectorAll('.help'))
+  b.onclick = () => {
+    showHelpTab(helpTabs[0]);
+    el('controls').showModal();
+  };
 el('dismiss').onclick = el('done').onclick = () => el('controls').close();
 const tiltHint = el('sensor').textContent;
 const motionSettings = 'In Chrome, check Settings → Site settings → Motion sensors.';
@@ -413,15 +438,12 @@ function showTiltState(controls) {
   el('tilt').textContent = enabled ? 'Disable tilt' : 'Enable tilt';
   el('centre').hidden = el('tilt-preview').hidden = !enabled;
   if (enabled) updateTiltPreview(controls);
-  setText(
-    'sensor',
-    enabled ? 'Automatic gas on. Lower either edge to test steering.' : tiltErrors[controls.tiltError] || tiltHint,
-  );
+  setText('sensor', enabled ? 'Auto gas on. Tilt left or right to steer.' : tiltErrors[controls.tiltError] || tiltHint);
 }
 el('centre').onclick = () => {
   input.recenter();
   updateTiltPreview(input.read());
-  setText('sensor', 'Centred. Lower either edge to test steering.');
+  setText('sensor', 'Centred. Tilt left or right to steer.');
 };
 
 function icon(id, symbol, label, key) {

@@ -126,7 +126,8 @@ header {
 #brand b {
   color: #ff5674;
 }
-.flag {
+.flag,
+[data-screen='results'] #marker::before {
   transform: skewX(-16deg);
   width: 1.25em;
   height: 0.75em;
@@ -303,7 +304,8 @@ dialog {
   border-top: 4px solid var(--hot);
   border-radius: 5px;
   font-size: clamp(13px, 2vh, 18px);
-  max-height: 92dvh;
+  --available: calc(100dvh - 2 * max(8px, env(safe-area-inset-top), env(safe-area-inset-bottom)));
+  max-height: min(94dvh, var(--available));
   overflow: auto;
   touch-action: pan-y;
 }
@@ -325,6 +327,73 @@ dialog::backdrop,
 #controls {
   font-size: clamp(13px, min(3.8vw, 2vh), 18px);
   padding: 1.5em;
+  text-align: left;
+}
+#controls[open] {
+  display: grid;
+  grid-template-areas: 'title' 'tilt' 'guide' 'done';
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1em;
+}
+#how {
+  grid-area: title;
+  margin: 0;
+}
+#tilt-controls {
+  grid-area: tilt;
+}
+#drive-help {
+  grid-area: guide;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1em;
+}
+#done {
+  grid-area: done;
+}
+#drive-help [role='tablist'] {
+  display: flex;
+  border-bottom: 1px solid #d6ccff49;
+}
+#drive-help [role='tab'] {
+  flex: auto;
+  min-height: 42px;
+  padding: 0 0.35em;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #d7cde9;
+}
+#drive-help [aria-selected='true'] {
+  color: var(--gold);
+  box-shadow: inset 0 -3px var(--gold);
+  background: linear-gradient(transparent, #ffcf6014);
+}
+/* Overlap the pages so changing tabs never moves the buttons. */
+#drive-help [role='tabpanel'] {
+  grid-area: 2 / 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-color: #826a9e transparent;
+  scrollbar-width: thin;
+}
+#drive-help [inert] {
+  visibility: hidden;
+}
+#drive-help dl,
+#drive-help p {
+  margin: 0;
+}
+#drive-help p + p {
+  margin-top: 1em;
+}
+#tips b {
+  color: var(--gold);
+  text-transform: uppercase;
+  margin-right: 0.5em;
 }
 #tilt-controls .actions {
   margin-top: 0;
@@ -340,9 +409,10 @@ dialog::backdrop,
   opacity: 0.6;
 }
 #sensor {
-  margin: 0.8em 0;
+  margin: 0.8em 0 0;
 }
 #tilt-preview {
+  margin-top: 0.65em;
   padding: 0.75em 1em;
   background: #100e25;
   font-size: 0.9em;
@@ -377,32 +447,6 @@ dialog::backdrop,
   transform: translate(-50%, -50%) rotate(45deg);
   background: var(--gold);
   box-shadow: 0 0 9px #ff8227;
-}
-@media (min-width: 640px) and (max-height: 540px) {
-  #controls[open] {
-    display: grid;
-    grid-template-columns: 1fr 1.1fr;
-    grid-template-rows: auto 1fr auto;
-    column-gap: 2em;
-    width: min(93vw, 60em);
-  }
-  #how {
-    grid-column: 1 / -1;
-  }
-  #drive-help {
-    grid-column: 2;
-    grid-row: 2 / 4;
-  }
-  #drive-help dl {
-    margin: 0;
-    gap: 0.55em 1em;
-  }
-  #drive-help p {
-    margin-bottom: 0;
-  }
-  #done {
-    margin-top: 0.7em;
-  }
 }
 h2 {
   margin: 0 0 0.4em;
@@ -442,11 +486,199 @@ dialog button.primary {
   min-height: 3.6em;
 }
 #marker {
+  display: flex;
+  align-items: center;
+  letter-spacing: 0.08em;
   margin-bottom: 0.36em;
+}
+[data-screen='results'] #marker::before {
+  content: '';
+  margin-right: 0.7em;
+  font-size: 1.18em;
+}
+#state {
+  margin: 0;
+}
+#elapsed {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75em;
+  margin-top: 0.55em;
+  color: var(--gold);
+}
+#elapsed strong {
+  font: var(--display);
+  font-size: 2.65em;
+  letter-spacing: 0.03em;
 }
 #stats {
   gap: 0.65em;
   grid-template-columns: 1fr auto;
+  border-top: 1px solid #d6ccff49;
+  margin-top: 1em;
+  padding-top: 1em;
+}
+#stats b {
+  text-align: right;
+}
+
+/* Give the controls, pause menu and final standings two columns on
+   short screens. Keep the tilt meter and main actions in view. */
+@media (orientation: landscape) and (min-width: 500px) and (max-height: 640px) {
+  #controls[open],
+  .sheet {
+    font-size: clamp(13px, min(1.75vw, 3.85dvh), 17px);
+    padding: clamp(10px, 3.8dvh, 1.5em);
+    max-width: calc(100vw - 2 * max(10px, env(safe-area-inset-left), env(safe-area-inset-right)));
+    gap: clamp(8px, 2.8dvh, 1.25em) clamp(14px, 2.8vw, 2em);
+  }
+  #controls[open] {
+    width: min(94vw, 59em);
+    height: min(22em, var(--available));
+    grid-template-areas: 'title guide' 'tilt guide' 'done guide';
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  #dismiss {
+    right: clamp(10px, 3.8dvh, 1.5em);
+    top: clamp(10px, 3.8dvh, 1.5em);
+  }
+  #how {
+    align-self: center;
+    font-size: 2.6em;
+    line-height: 42px;
+  }
+  #tilt-controls {
+    overflow: auto;
+    touch-action: pan-y;
+    scrollbar-width: thin;
+  }
+  #sensor {
+    margin-top: 0.55em;
+    line-height: 1.3;
+  }
+  #tilt-preview {
+    padding: 0.55em 0.8em;
+  }
+  #tilt-controls button {
+    flex: auto;
+    padding: 0 0.35em;
+  }
+  #drive-help {
+    border-left: 1px solid #d6ccff49;
+    padding-left: clamp(10px, 2.4vw, 1.5em);
+  }
+  #drive-help [role='tablist'] {
+    margin-right: 52px;
+  }
+  #drive-help dl {
+    gap: 0.85em 1em;
+  }
+  .sheet {
+    display: grid;
+    width: min(93vw, 50em);
+    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+    align-items: center;
+    row-gap: 1.4em;
+    padding: clamp(14px, 5dvh, 2em);
+  }
+  #state {
+    font-size: clamp(2.2em, 5.1vw, 3em);
+  }
+  #elapsed {
+    flex-direction: column;
+    gap: 0;
+    margin-top: 1em;
+  }
+  #elapsed strong {
+    font-size: 3.4em;
+  }
+  #stats {
+    border-top: 0;
+    border-left: 1px solid #d6ccff49;
+    padding: 0 0 0 1.4em;
+    margin: 0;
+    gap: 0.6em;
+  }
+  .sheet .actions {
+    margin: 0;
+    gap: 0.6em;
+  }
+  .sheet .actions button,
+  .sheet button.primary {
+    min-height: clamp(44px, 14dvh, 58px);
+  }
+  .sheet button.primary {
+    align-self: stretch;
+  }
+}
+@media (orientation: landscape) and (max-height: 330px), (orientation: landscape) and (max-width: 660px) {
+  #controls[open],
+  .sheet {
+    gap: 7px 14px;
+  }
+  #controls[open] {
+    font-size: 13px;
+    padding: 10px 12px 14px;
+  }
+  #how {
+    font-size: 2.2em;
+    line-height: 1.04;
+  }
+  #dismiss {
+    top: 10px;
+    right: 12px;
+  }
+  #tilt-preview {
+    padding: 0.35em 0.6em;
+    line-height: 1.15;
+    margin-top: 0.35em;
+  }
+  #tilt-meter,
+  #sensor {
+    margin-top: 0.35em;
+  }
+  #tilt-controls .actions {
+    gap: 0.45em;
+  }
+  #drive-help {
+    gap: 0.6em;
+    padding-left: 10px;
+  }
+  #drive-help [role='tablist'] {
+    margin-right: 48px;
+  }
+  #drive-help [role='tab'] {
+    font-size: 0.9em;
+    padding: 0 0.2em;
+  }
+  #drive-help dl {
+    gap: 0.55em;
+  }
+  #drive-help p,
+  #drive-help dd {
+    line-height: 1.3;
+  }
+  #drive-help p + p {
+    margin-top: 0.6em;
+  }
+  .sheet button.primary,
+  .sheet .actions button {
+    min-height: 44px;
+  }
+  .sheet .actions button {
+    padding: 0 0.2em;
+  }
+  #elapsed {
+    margin-top: 0.55em;
+  }
+  #elapsed strong {
+    font-size: 2.8em;
+  }
+  #stats {
+    gap: 0.4em;
+    padding-left: 0.8em;
+  }
 }
 #hud {
   position: fixed;
@@ -705,7 +937,7 @@ dialog button.primary {
   }
 }
 .credit {
-  font-size: 0.8em;
+  font-size: 0.88em;
 }
 .credit a {
   color: inherit;

@@ -46,6 +46,17 @@ async function check() {
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
     assert.deepEqual(errors, []);
+    if (process.argv.includes('--panels')) {
+      await page.close();
+      const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+      phone.setDefaultTimeout(4000);
+      phone.on('pageerror', (err) => errors.push(err.message));
+      await phone.goto(url);
+      await phone.tap('#start');
+      await checkPanels(phone);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.argv.includes('--motion')) {
       await page.close();
       const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -375,6 +386,7 @@ async function exercise(page, url) {
   await mobile.setViewportSize({ width: 844, height: 390 });
   await mobile.waitForFunction(() => run.speed > 30);
   console.log('Touch screen, denied sensor access, simulated orientation and accelerometer, calibration, rotation');
+  await checkPanels(mobile);
   await mobile.context().setOffline(true);
   await mobile.goto(portable);
   await mobile.tap('#start');
@@ -386,24 +398,103 @@ async function exercise(page, url) {
   console.log('Standalone offline start and restart');
 }
 
+// Playwright scrolls buttons into view before a tap, so a successful tap
+// alone would miss a clipped footer or a meter pushing Done off screen.
+async function checkPanels(phone) {
+  async function fits(selector) {
+    const overflow = await phone.locator(selector).evaluate((panel) => {
+      const targets = [panel, ...panel.querySelectorAll('button, #stats, #tilt-controls, [role=tabpanel]')];
+      return targets
+        .filter((node) => {
+          const rect = node.getBoundingClientRect();
+          if (!rect.width) return false;
+          return (
+            rect.top < 0 ||
+            rect.left < 0 ||
+            rect.bottom > innerHeight ||
+            rect.right > innerWidth ||
+            node.scrollHeight > node.clientHeight + 1 ||
+            node.scrollWidth > node.clientWidth + 1
+          );
+        })
+        .map((node) => node.id || node.className);
+    });
+    assert.deepEqual(overflow, [], selector + ' at ' + JSON.stringify(phone.viewportSize()));
+  }
+  await phone.tap('#pause');
+  await fits('.sheet');
+  await phone.tap('#overlay .help');
+  if (!(await phone.evaluate(() => input.read().tilt))) await checkMotion(phone);
+  assert.ok(await phone.isVisible('#tilt-meter'));
+  await fits('#controls');
+  await phone.tap('#tips-tab');
+  assert.ok(await phone.isVisible('#tips'));
+  await phone.locator('#tips-tab').press('ArrowRight');
+  assert.ok(await phone.isVisible('#credits'));
+  assert.equal(await phone.getAttribute('#credits-tab', 'aria-selected'), 'true');
+  await phone.setViewportSize({ width: 568, height: 270 });
+  await fits('#controls');
+  await phone.tap('#done');
+  await fits('.sheet');
+  await phone.tap('#continue');
+  await phone.evaluate(() => {
+    countdown = 0;
+    run.time = 321;
+    run.speed = 280;
+    run.traffic = [];
+    run.distance = leg.length - 0.1;
+  });
+  await phone.waitForFunction(() => mode === 'results');
+  await fits('.sheet');
+  assert.match(await phone.textContent('#elapsed strong'), /^05:21\./);
+  assert.equal(await phone.locator('#stats b').count(), 6);
+  await phone.setViewportSize({ width: 844, height: 390 });
+  await fits('.sheet');
+  await phone.tap('#overlay .help');
+  assert.ok(await phone.isVisible('#inputs'));
+  await phone.tap('#done');
+  await phone.tap('#home');
+  assert.equal(await phone.evaluate(() => mode), 'title');
+  console.log('Landscape controls, tilt meter, help tabs, pause and finish at 844×390 and 568×270');
+}
+
 async function checkMotion(mobile) {
+  // The phone reports gravity on its physical axes. Rotate the simulated
+  // centre and left-tilt samples when testing with the phone on its side.
+  const [centre, left] = await mobile.evaluate(() => {
+    const angle = screen.orientation.angle;
+    if (angle === 90)
+      return [
+        { x: 7, y: 0, z: 6 },
+        { x: 7, y: -3, z: 6 },
+      ];
+    if (angle === 270)
+      return [
+        { x: -7, y: 0, z: 6 },
+        { x: -7, y: 3, z: 6 },
+      ];
+    return [
+      { x: 0, y: 7, z: 6 },
+      { x: 3, y: 7, z: 6 },
+    ];
+  });
   await mobile.tap('#tilt');
   // The native permission promise can settle several frames after a tap.
   // Keep sending centre samples until the game has calibrated.
   await mobile.waitForFunction(
-    () => {
-      window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 0, y: 7, z: 6 } }));
+    (accelerationIncludingGravity) => {
+      window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity }));
       return input.read().tilt;
     },
-    null,
+    centre,
     { timeout: 3500 },
   );
   await mobile.waitForFunction(
-    () => {
-      window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x: 3, y: 7, z: 6 } }));
+    (accelerationIncludingGravity) => {
+      window.dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity }));
       return Number(document.querySelector('#tilt-meter').getAttribute('aria-valuenow')) < -55;
     },
-    null,
+    left,
     { timeout: 1500 },
   );
   assert.equal(await mobile.textContent('#tilt-source'), 'Accelerometer');

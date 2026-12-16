@@ -319,6 +319,7 @@ function trackRenderer(w, h, p, leg) {
   const lens = Math.min(h * 1.025, w * 0.89);
 
   const horizon = h * (portrait ? 0.36 : 0.417);
+  const crest = leg.landmarks.find(([, kind]) => kind === 'bolte')?.[0];
 
   const skywidth = Math.round(lens * 2 * Math.PI);
   const backdrop = bitmap(skywidth, horizon + 72, (c) => sky(c, skywidth, horizon + 72, p, skywidth * 0.5));
@@ -333,9 +334,12 @@ function trackRenderer(w, h, p, leg) {
     // viaduct takes off, then ease back down through the braid.
     const viaduct = ease(clamp((pt.y - 4) / 11, 0, 1)) * ease(clamp((9000 - d) / 900, 0, 1));
     const speed = reduced ? 0 : r.speed / topSpeed;
-    const f = lens * (1 - 0.065 * speed - 0.085 * viaduct);
+    // Tighten the view on the uphill straight, then open it out again
+    // for the city reveal at the towers. Keep the car at the same baseline.
+    const climb = reduced || !crest ? 0 : ease(clamp((d - crest + 850) / 270, 0, 1)) * ease(clamp((crest - d) / 245, 0, 1));
+    const f = lens * (1 - 0.065 * speed - 0.085 * viaduct + 0.08 * climb);
     const back = (portrait ? 5.7 : 6.4) + viaduct * 1.18;
-    const skyline = horizon - h * viaduct * (portrait ? 0.027 : 0.044);
+    const skyline = horizon - h * (viaduct * (portrait ? 0.027 : 0.044) + 0.035 * climb);
     const eyeHeight = (((portrait ? 0.72 : 0.835) * h - skyline) * back) / f;
     const heading = Math.atan2(ahead.x - behind.x, ahead.z - behind.z) + r.yaw * 0.36;
     const dx = Math.sin(heading),
