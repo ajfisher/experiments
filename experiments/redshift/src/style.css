@@ -710,3 +710,19 @@ dialog button.primary {
 .credit a {
   color: inherit;
 }
+
+#location.turn {
+  padding: 0.35em 0.7em;
+  background: #064939f2;
+  border-left: 0.24em solid #73ffcf;
+}
+#location.warning {
+  background: #66253ef2;
+  border-color: #ffcb47;
+  color: #fff391;
+}
+
+#record a {
+  color: inherit;
+  padding: 0.65em 0;
+}

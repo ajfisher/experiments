@@ -1,21 +1,10 @@
 // Every carriageway has its own slab, parapets and height. The two
 // traversals of the Bolte interchange are part of the same continuous mesh.
-function deck(mesh, p, a, b, d, end, width, main, edge) {
+function deck(mesh, p, a, b, d, end, width, edge) {
   const near = (x, y = 0) => relative(a, x, y),
     far = (x, y = 0) => relative(b, x, y);
-  const slab = main ? 1.5 : 1.15;
-  mesh.quad(
-    near(-width),
-    near(width),
-    far(width),
-    far(-width),
-    main ? p.asphalt[0] : p.asphalt[1],
-    main ? 3 : 4,
-    -width,
-    d,
-    width,
-    end,
-  );
+  const slab = 1.15;
+  mesh.quad(near(-width), near(width), far(width), far(-width), p.asphalt[1], 4, -width, d, width, end);
   mesh.quad(near(-width, -slab), near(width, -slab), far(width, -slab), far(-width, -slab), p.side);
   for (const side of [-1, 1]) {
     const x = side * width;
@@ -47,7 +36,7 @@ function sideRoad(mesh, p, points, width, piers = false, path) {
         pt.dx = (x - prev.x) / span;
         pt.dz = (z - prev.z) / span;
         if (prev.dx === undefined) Object.assign(prev, { dx: pt.dx, dz: pt.dz });
-        deck(mesh, p, prev, pt, length, length + span, width, false, p.glass);
+        deck(mesh, p, prev, pt, length, length + span, width, p.glass);
         length += span;
         if (piers && length >= nextPier) {
           mesh.box(x, 0, z, 2.6, y - 0.6, 2.6, p.rail);
@@ -68,17 +57,59 @@ function cityscape(mesh, leg, p, express = []) {
   mesh.quad([-4160, 0, 1460], [-2250, 0, 1460], [-2250, 0, 2080], [-4160, 0, 2080], p.glass, 5);
   mesh.quad([-6200, 0, 1480], [-4160, 0, 1570], [-4160, 0, 1860], [-6200, 0, 1790], p.glass, 5);
   mesh.quad([-2250, 0, 1460], [-1200, 0, 1250], [-1200, 0, 1360], [-2250, 0, 1610], p.glass, 5);
-  // Kings Way and the tram reservation carry straight on under the ramp.
-  road(
-    [
-      [-671, 2.5, 709],
-      [-823, 2, 892],
-      [-1020, 2, 1120],
-      [-1350, 4, 1480],
-    ],
-    8,
-    false,
-  );
+  // Street grid below the viaduct. These are flat streets with no parapets.
+  for (const line of melbourne.streets) {
+    const path = [];
+    let length = 0;
+    for (let i = 1; i < line.length; i++) {
+      const [x, z] = line[i - 1],
+        [u, v] = line[i];
+      const span = Math.hypot(u - x, v - z);
+      if (!span) continue;
+      const a = { x, y: 0.22, z, dx: (u - x) / span, dz: (v - z) / span };
+      const b = { ...a, x: u, z: v };
+      mesh.quad(relative(a, -4), relative(a, 4), relative(b, 4), relative(b, -4), p.asphalt[1], 4, -6, 0, 2, span);
+      if (!path.length) path.push([0, a]);
+      length += span;
+      path.push([length, b]);
+    }
+    if (length > 190) {
+      for (let i = 1; i < path.length; i++) {
+        const [a, pt] = path[i - 1],
+          [b, end] = path[i];
+        for (const side of [-1, 1]) {
+          const x = side * 4;
+          mesh.quad(relative(pt, x), relative(pt, x + side * 1.2), relative(end, x + side * 1.2), relative(end, x), p.rail);
+        }
+        if (Math.floor(a / 36) !== Math.floor(b / 36)) {
+          const [x, y, z] = relative(pt, 5);
+          mesh.box(x, y, z, 0.2, 5, 0.2, p.rail);
+          mesh.box(x, y + 5, z, 1, 0.45, 1, p.lamp);
+        }
+      }
+    }
+    if (length > 320) express.push({ path, direction: 1, lanes: 1 });
+  }
+  const branch = (link, points) => {
+    const node = connections(leg).find((j) => j.link === link);
+    const path = [];
+    sideRoad(mesh, p, points, node.branchHalf, false, path);
+    express.push({ path, node });
+  };
+  const joint = (link, away = 0, out = 0) => {
+    const j = connections(leg).find((j) => j.link === link);
+    return relative(station(leg, j.d + (j.entry ? -away : away)), j.branchX + j.side * out);
+  };
+  branch('city', [
+    joint('city'),
+    joint('city', 6, 0.9),
+    joint('city', 16, 2.3),
+    [-703, 2.7, 736],
+    [-719, 2.6, 765],
+    [-823, 2, 892],
+    [-1020, 2, 1120],
+    [-1350, 4, 1480],
+  ]);
   // M1 decks emerge parallel on the right. Through lanes stay west when
   // Ramp N peels off to the left. Both pass beneath the returning loop.
   for (const [shift, height] of [
@@ -110,26 +141,6 @@ function cityscape(mesh, leg, p, express = []) {
       7,
       true,
       path,
-    );
-  }
-  // Moray, Clarendon, City Rd, Whiteman, Normanby and Montague cross below.
-  for (const [d, skew] of [
-    [1320, 0.1],
-    [1600, 0.32],
-    [1790, -0.38],
-    [1980, 0.57],
-    [2180, -0.29],
-    [2370, 0.18],
-  ]) {
-    const at = station(leg, d);
-    road(
-      [-150, 150].map((side) => {
-        const v = relative(at, side, 0, side * skew);
-        v[1] = 0.5;
-        return v;
-      }),
-      5,
-      false,
     );
   }
   // Montague ramp pair, and the braid between the local and express decks.
@@ -165,17 +176,26 @@ function cityscape(mesh, leg, p, express = []) {
     ],
     4,
   );
-  road(
-    [
-      [-2050, 9, 964],
-      [-2310, 11, 1010],
-      [-2530, 10, 1030],
-      [-2740, 5, 1039],
-      [-2950, 3, 1035],
-      [-3230, 2, 1000],
-    ],
-    4.5,
-  );
+  branch('west', [
+    joint('west'),
+    joint('west', 6, 0.9),
+    joint('west', 16, 2),
+    [-2560, 5, 1027],
+    [-2680, 6, 1036],
+    [-2810, 6, 1044],
+    [-2980, 5, 1040],
+  ]);
+  branch('collector', [
+    [-1760, 9, 892],
+    [-2050, 9, 964],
+    [-2310, 11, 1010],
+    [-2530, 11, 1040],
+    [-2690, 12, 1048],
+    joint('collector', 42, 6),
+    joint('collector', 14, 2),
+    joint('collector', 6, 0.9),
+    joint('collector'),
+  ]);
   // The two lit West Gate portals straddle the parallel decks.
   for (const d of [2250, 2410]) {
     const pt = station(leg, d);
@@ -189,46 +209,42 @@ function cityscape(mesh, leg, p, express = []) {
       mesh.quad(arch(a, -1.5), arch(a, -1), arch(b, -1), arch(b, -1.5), '#499eff');
     }
   }
-  // Southbound CityLink descends past the M1, and the west feeder joins
-  // the northbound deck at the end of the loop.
+  // Keep the mapped bends of the West Gate interchange. Fan out the
+  // parallel roads for the wider arcade lanes and match each deck height.
+  const ramps = melbourne.ramps;
+  branch('todd', [
+    joint('todd'),
+    joint('todd', 6, 0.9),
+    joint('todd', 16, 2),
+    ...ramps.todd.map(([x, z]) => [x, 2.1, z + 4]),
+  ]);
+  branch('feeder', [
+    ...ramps.feeder.slice(0, -1).map(([x, z]) => [x - 6, clamp(10 + (z - 850) * 0.02, 10, 14), z]),
+    joint('feeder', 15, 2),
+    joint('feeder', 6, 0.9),
+    joint('feeder'),
+  ]);
   road(
-    [
-      [-4050, 3, 1110],
-      [-3810, 5, 1120],
-      [-3660, 8, 1020],
-      [-3595, 11, 952],
-      [-3564, 14, 1080],
-      [-3557, 16, 1160],
-    ],
-    5,
+    [[-3524, 16, 1157], [-3513, 14, 1010], ...ramps.out.map(([x, z], i) => [x + 10, Math.max(2, 12 - i * 0.9), z])],
+    4.1,
+    false,
   );
   road(
-    [
-      [-3527, 16, 1160],
-      [-3507, 12, 935],
-      [-3486, 12, 800],
-      [-3420, 10, 710],
-      [-3230, 5, 737],
-      [-2950, 2, 805],
-    ],
-    6.8,
+    ramps.in.map(([x, z], i) => [x + 11, Math.max(3, 16 - i * 1.2), z + 12]),
+    3.9,
+    false,
   );
-  // Rail sidings and freight containers below the Western Link viaduct.
-  for (let i = 0; i < 24; i++) {
-    const n = 2700 + i * 14;
-    for (const j of [0, 2])
-      mesh.quad([-3880, 1, n + j], [-2360, 1, n + 260 + j], [-2360, 1, n + 261 + j], [-3880, 1, n + 1 + j], p.rail);
-    for (let k = 0; k < 8; k++) {
-      const x = -3700 + ((i * 69 + k * 16) % 1080);
-      mesh.box(x, 0, n + (x + 3880) * 0.17, 13, 4, 4, [p.mid, p.face, p.neon, p.glass][(k + i) % 4]);
-    }
-  }
+  westgate(mesh, leg, p, express);
 }
 
 function buildSector(mesh, leg, p, sprites, start, end) {
+  architecture(mesh, leg, p, start, end);
+  essendon(mesh, leg, p, sprites, start, end);
+  junctions(mesh, leg, p, sprites, start, end);
   const random = seeded(start + 13);
   const inside = (d) => d >= start && d < end;
-  for (const [d] of [...leg.signs, ...leg.signals]) if (inside(d)) mesh.card(station(leg, d), sprites[d], 16);
+  for (const [d] of [...leg.signs, ...leg.signals])
+    if (inside(d)) mesh.card(station(leg, d), sprites[d], Math.max(16, section(leg, d).half * 2.28), section(leg, d).centre);
   for (const [d] of leg.boards) if (inside(d)) mesh.card(station(leg, d), sprites[d], 5.6, -10);
   if (inside(leg.length)) mesh.card(station(leg, leg.length), sprites.finish, 16);
   for (const d of leg.flyovers)
@@ -248,35 +264,22 @@ function buildSector(mesh, leg, p, sprites, start, end) {
   for (const [d, type] of leg.landmarks)
     if (inside(d)) {
       const pt = station(leg, d);
-      if (type === 'tram') mesh.card(pt, sprites.tram, 2.8, 9);
-      if (type === 'tower') mesh.card(pt, sprites.tower, 13, 33);
-      if (type === 'beam') {
-        const beam = (x, y, depth) => relative(pt, x, y, depth);
-        mesh.quad(beam(-18, 0, 0), beam(-14, 0, 0), beam(33, 52, 0), beam(29, 52, 0), '#ffdb31');
-        mesh.quad(beam(-14, 0, 0), beam(-14, 0, 3), beam(33, 52, 3), beam(33, 52, 0), '#e89812');
-      }
-      if (type === 'bolte') {
-        for (const side of [-12, 26]) {
-          const [x, , z] = relative(pt, side);
-          mesh.box(x, 0, z, 4.8, 120, 4.2, '#a4b9dc');
-          mesh.box(x + 1.3, 0, z, 1.9, 120, 4.3, '#e0faff');
-          mesh.box(x, 120, z, 0.85, 1, 0.85, '#ff2247');
-        }
-      }
+      if (type === 'tram') mesh.card(pt, sprites.tram, 2.8, 10.3);
+      if (type === 'tower' && d !== 19250) mesh.card(pt, sprites.tower, 13, 33);
     }
-
   for (let d = start ? start : -24; d < end; d += 8) {
     const a = station(leg, d),
       b = station(leg, d + 8);
     const zone = leg.sections[at(leg.sections, d)][2];
     const bridge = zone === 'bridge',
       elevated = ['bridge', 'viaduct', 'approach', 'rail', 'docks', 'loop'].includes(zone);
-    deck(mesh, p, a, b, d, d + 8, 6.55, true, bridge ? '#a1f8ff' : p.mark);
+    const s = section(leg, d);
+    carriageway(mesh, leg, p, d, a, b, bridge ? '#a1f8ff' : p.mark);
     // Inbound deck to the right, separated by the tram tracks on Kings Way.
     const gap = oppositeDeck(leg, d);
     if (gap) {
       const shift = (pt) => ({ ...pt, x: pt.x + pt.dz * gap, z: pt.z - pt.dx * gap });
-      deck(mesh, p, shift(a), shift(b), d, d + 8, 6.7, false, bridge ? '#a1f8ff' : p.glass);
+      deck(mesh, p, shift(a), shift(b), d, d + 8, gap === 18.5 ? 8.4 : 6.7, bridge ? '#a1f8ff' : p.glass);
     }
     if (!elevated) {
       const ground = zone === 'city' ? p.rail : p.land;
@@ -288,11 +291,16 @@ function buildSector(mesh, leg, p, sprites, start, end) {
         relative(b, -width, -0.32),
         ground,
       );
-    } else if (d % 48 === 0 && !(d >= 4590 && d <= 4810) && !bridge) {
+    } else if (
+      d % 48 === 0 &&
+      !(d >= 4590 && d <= 4810) &&
+      !bridge &&
+      ![6656, 6768, 7222, 7830, 8315, 8962].some((z) => Math.abs(z - d) < 26)
+    ) {
       mesh.box(a.x, -1, a.z, 2.7, a.y, 2.7, p.rail);
     }
     if (d >= 344 && d < 1000)
-      for (const across of [8.3, 9.7]) {
+      for (const across of [9.6, 11]) {
         mesh.quad(
           relative(a, across, 0),
           relative(a, across + 0.12, 0),
@@ -308,37 +316,31 @@ function buildSector(mesh, leg, p, sprites, start, end) {
           p.side,
         );
       }
-    if (zone === 'tube') {
-      // Curved steel ribs and glass panels over the carriageway.
-      const arch = (pt, t, offset = 0) => {
-        const radius = offset ? 7.92 : 8.1;
-        return relative(pt, radius * Math.cos(t), 0.5 + radius * Math.sin(t), offset);
-      };
-      for (let i = 0; i < 14; i++) {
-        const u = (i * Math.PI) / 14,
-          v = ((i + 1) * Math.PI) / 14;
-        mesh.quad(arch(a, u), arch(a, v), arch(b, v), arch(b, u), i % 3 ? p.face : p.side);
-        mesh.quad(arch(a, u, 0.1), arch(a, v, 0.1), arch(a, v, 0.85), arch(a, u, 0.85), i === 7 ? p.lamp : '#73deff');
-      }
-    }
-    if (zone === 'gateway') {
-      mesh.quad(relative(a, -9), relative(a, -8, 8), relative(b, -8, 8), relative(b, -9), '#e97428');
-      if (d % 16 === 0) {
-        const [x, y, z] = relative(a, 23);
-        mesh.box(x, y, z, 2, 18, 2.1, '#f1263e');
-      }
-    }
     if (d >= 15760 && d < 17536)
       for (const side of [-1, 1]) {
-        const l = side === 1 ? 22 : -8;
+        if (side === 1 && d >= 16700) continue;
+        if (side < 0 && s.prev && !s.prev.entry && d - s.prev.d < 176) continue;
+        const l = side === 1 ? 28 : s.left - 0.45;
         mesh.quad(relative(a, l), relative(a, l, 4), relative(b, l, 4), relative(b, l), d % 32 ? p.rail : p.glass);
       }
     for (const side of [-1, 1]) {
-      if (d % 40 === 0 && zone !== 'tube' && !leg.flyovers.some((z) => Math.abs(z - d) < 11) && !(d >= 2750 && d <= 2810))
-        mesh.card(a, sprites['lamp' + side], 6.6, side * 6.85);
-      if (d % 16 === 0 && bend(leg, d + 12) * side < -0.75) mesh.card(a, sprites['bend' + side], 1.35, side * 6.5, 1);
+      const kerb = side < 0 ? s.left : s.right;
+      if (
+        d % 40 === 0 &&
+        !(d >= 5250 && d <= 5740) &&
+        !(d >= 6745 && d <= 6820) &&
+        zone !== 'tube' &&
+        !leg.flyovers.some((z) => Math.abs(z - d) < 11) &&
+        !(d >= 2750 && d <= 2810)
+      )
+        mesh.card(a, sprites['lamp' + side], 6.6, kerb + side * 0.35);
+      if (d % 16 === 0 && bend(leg, d + 12) * side < -0.75) mesh.card(a, sprites['bend' + side], 1.35, kerb, 1);
+      if (d < 20500 && d >= (side > 0 ? 16700 : 18700)) continue;
+      // Leave the immediate verge clear at outer on- and off-ramps.
+      const link = s.prev && !s.prev.entry && d - s.prev.d < 205 ? s.prev : s.next?.entry ? s.next : null;
+      if (link && !link.link && link.side === side && Math.abs(link.d - d) < 205) continue;
       const variant = Math.floor(random() * 5);
-      const outer = side === 1 ? 26 : -11;
+      const outer = side === 1 ? 29 : Math.min(-11, s.left - 2);
       if (zone === 'city' && d % 32 === 0 && (d > 400 || side > 0)) {
         const [x, y, z] = relative(a, outer + side * 10);
         mesh.tower(x, y - 2, z, 14, 14 + random() * 25, 15, p.face);
@@ -393,18 +395,39 @@ function passingTraffic(mesh, leg, express, r, eye, p) {
     const gap = oppositeDeck(leg, d);
     if (gap) car(station(leg, d), gap + laneOf(i), -1, i);
   }
-  if (r.distance > 5500) return;
-  for (const { path, direction } of express) {
+  if (r.distance > 9000) return;
+  function onPath(path, d) {
+    const j = at(path, d);
+    const [a, start] = path[j],
+      [b, end] = path[j + 1];
+    if (Math.hypot(start.x - eye.x, start.z - eye.z) > 590) return null;
+    const t = (d - a) / (b - a);
+    return { x: mix(start.x, end.x, t), y: mix(start.y, end.y, t), z: mix(start.z, end.z, t), dx: end.dx, dz: end.dz };
+  }
+  for (const { path, direction, lanes, node } of express) {
+    if (node) {
+      // A car that no longer occupies the raceway carries on along
+      // the adjoining road, with the same clock and launch position.
+      const k = connections(leg).indexOf(node);
+      const length = path.at(-1)[0];
+      for (let i = r.first; i < r.traffic.length; i++) {
+        const v = r.traffic[i],
+          along = v.d + r.flow - node.d;
+        const d = node.entry ? length + along : along;
+        if (d >= length) break;
+        if (d < 0 || v.wrecked || !v.route) continue;
+        if (v.route[k + (node.entry ? 1 : 0)] === null || v.route[k + (node.entry ? 0 : 1)] !== null) continue;
+        const pt = onPath(path, d);
+        if (pt) car(pt, 0, 1, i);
+      }
+      continue;
+    }
     const phase = r.flow * direction;
     for (let i = Math.ceil(-phase / 110); i * 110 + phase < path.at(-1)[0]; i++) {
       const d = i * 110 + phase;
-      const j = at(path, d);
-      const [a, start] = path[j],
-        [b, end] = path[j + 1];
-      if (Math.hypot(start.x - eye.x, start.z - eye.z) > 590) continue;
-      const t = (d - a) / (b - a);
-      const pt = { x: mix(start.x, end.x, t), y: mix(start.y, end.y, t), z: mix(start.z, end.z, t), dx: end.dx, dz: end.dz };
-      car(pt, laneOf(Math.abs(i)), direction, Math.abs(i));
+      const pt = onPath(path, d);
+      if (!pt) continue;
+      car(pt, lanes === 1 ? 0 : laneOf(Math.abs(i)), direction, Math.abs(i));
     }
   }
 }

@@ -16,6 +16,7 @@ let mode = 'title',
   muted = false;
 let legIndex = 0,
   leg = legs[0],
+  practice,
   run;
 let scene, drawRoad, portrait, w, h;
 let prev = null,
@@ -30,7 +31,14 @@ function clock(seconds) {
 }
 
 function record(time) {
-  const key = 'redshift-time-' + leg.id + '-' + leg.length;
+  if (practice) {
+    const full = document.createElement('a');
+    full.href = '#full';
+    full.textContent = 'Run from Kings Way';
+    el('record').replaceChildren(full);
+    return false;
+  }
+  const key = 'redshift-junctions-time-' + leg.id + '-' + leg.length;
   let best = Infinity;
   try {
     const saved = Number(localStorage.getItem(key));
@@ -80,11 +88,13 @@ function title() {
   drawRoad?.dispose?.();
   run = drawRoad = null;
   leg = legs[legIndex];
-  canvas.setAttribute('aria-label', 'Arcade road race from ' + leg.from + ' to ' + leg.to);
-  el('leg').textContent = 'Leg ' + pad2(legIndex + 1);
+  practice = leg.practice?.find(([slug]) => location.hash === '#' + slug);
+  const from = practice?.[2] || leg.from;
+  canvas.setAttribute('aria-label', 'Arcade road race from ' + from + ' to ' + leg.to);
+  el('leg').textContent = practice ? 'Practice' : 'Leg ' + pad2(legIndex + 1);
   el('city').textContent = leg.city;
-  el('length').textContent = (leg.length / 1000).toFixed(2) + ' km';
-  el('from').textContent = leg.from;
+  el('length').textContent = ((leg.length - (practice?.[1] || 0)) / 1000).toFixed(2) + ' km';
+  el('from').textContent = from;
   el('to').textContent = leg.to;
   record();
   layout();
@@ -93,6 +103,11 @@ function title() {
 function start() {
   sound.unlock();
   run = newRace(leg);
+  if (practice) {
+    run.distance = practice[1];
+    run.x = section(leg, run.distance).centre;
+    run.traffic = run.traffic.filter((v) => v.d >= run.distance + 60);
+  }
   countdown = 3;
   lastTick = 4;
   messageEnd = 0;
@@ -145,7 +160,7 @@ function points() {
 function finish() {
   show('results');
   el('marker').textContent = record(run.time) ? 'New best time' : leg.to;
-  el('state').textContent = 'Leg complete';
+  el('state').textContent = practice ? 'Practice complete' : 'Leg complete';
   el('state').focus();
   el('continue').textContent = 'Run again';
   el('restart').hidden = true;
@@ -156,6 +171,7 @@ function finish() {
     ['Overtakes', run.passes],
     ['Near misses', run.near],
     ['Crashes', run.hits],
+    ['Missed exits', run.misses],
   ]);
 }
 
@@ -177,14 +193,32 @@ function setText(id, text) {
   if (el(id).textContent !== text) el(id).textContent = text;
 }
 function dashboard(controls = {}) {
-  setText('road', leg.sections[at(leg.sections, run.distance)][1]);
-  setText('remaining', remaining() + ' to go');
+  const turn = turnAdvice(leg, run.distance, run.x);
+  const direction = turn?.side === 1 ? 'left' : 'right';
+  el('location').classList.toggle('turn', !!turn);
+  el('location').classList.toggle('warning', !!turn && !turn.safe);
+  setText(
+    'road',
+    turn
+      ? (turn.safe ? 'Keep ' : 'Move ') + direction + ' · ' + turn.metres + ' m'
+      : leg.sections[at(leg.sections, run.distance)][1],
+  );
+  setText('remaining', turn ? turn.target || 'M2  Airport' : remaining() + ' to go');
   setText('timer', clock(run.time));
   setText('points', points() + ' pts');
   setText('speed', String(Math.round(run.speed)));
   el('rpm').style.setProperty('--off', 100 - (100 * run.speed) / topSpeed + '%');
   el('progress').firstElementChild.style.width = (100 * run.distance) / leg.length + '%';
-  const cue = countdown > 0 ? String(Math.ceil(countdown)) : run.time < 0.8 ? 'Go!' : run.crash ? 'Wipeout!' : '';
+  const cue =
+    countdown > 0
+      ? String(Math.ceil(countdown))
+      : run.time < 0.8
+        ? 'Go!'
+        : run.crash
+          ? run.missed
+            ? 'Missed turn!'
+            : 'Wipeout!'
+          : '';
   setText('cue', cue);
   if (run.time >= messageEnd) {
     const gas = controls.pad ? 'Hold RT / A' : touchScreen.matches ? 'Hold gas' : 'Hold W or ↑ to accelerate';
@@ -199,7 +233,8 @@ function cornerGuide(c) {
     i = Math.round(run.distance / grid) + 12;
   let peak = 0;
   for (let j = i - 12; j <= i + 96; j += 4) peak = Math.max(peak, Math.abs(path[j].curve));
-  const opacity = ease(clamp((peak - 0.58) / 0.38, 0, 1));
+  const fork = turnAdvice(leg, run.distance, run.x);
+  const opacity = Math.max(fork ? clamp((390 - fork.metres) / 90, 0, 1) : 0, ease(clamp((peak - 0.58) / 0.38, 0, 1)));
   if (!opacity) return;
   const pt = path[i],
     size = Math.min(w * 0.115, h * 0.109);
@@ -213,6 +248,25 @@ function cornerGuide(c) {
   c.fill();
   c.clip();
   c.lineJoin = 'round';
+  if (fork) {
+    // Grey indicates the road that continues away from the race.
+    const exit = station(leg, fork.d);
+    c.beginPath();
+    for (const [ahead, away] of [
+      [0, 0],
+      [50, 8],
+      [130, 58],
+      [350, 210],
+    ]) {
+      const [u, , v] = relative(exit, away * fork.side, 0, ahead);
+      const x = u - pt.x,
+        z = v - pt.z;
+      c.lineTo((x * pt.dz - z * pt.dx) * 0.172, -(x * pt.dx + z * pt.dz) * 0.172);
+    }
+    c.strokeStyle = '#aaa1bd';
+    c.lineWidth = 4;
+    c.stroke();
+  }
   for (const side of [-1, 1]) {
     c.beginPath();
     c.moveTo(0, 0);
@@ -385,6 +439,9 @@ window.addEventListener('keydown', (e) => {
     if (mode === 'paused') resume();
     else if (mode !== 'driving') start();
   }
+});
+window.addEventListener('hashchange', () => {
+  if (mode === 'title') title();
 });
 window.addEventListener('resize', layout);
 window.addEventListener('blur', pause);

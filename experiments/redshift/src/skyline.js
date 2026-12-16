@@ -79,21 +79,7 @@ function buildMelbourne(mesh, p) {
       if (k % 2 === 0) mesh.box(x - w / 2, 1, z - d / 2, 3, h, 3, p.glass);
     }
   }
-  // CBD blocks follow the tilt of the Hoddle Grid. Let the western cluster
-  // and Aurora break the roofline, with the stepped Collins St mast beyond.
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 12; col++) {
-      const x = -1640 + 146 * col - 36 * row;
-      const z = 1660 + 43 * col + 132 * row;
-      if (Math.hypot(x + 1595, z - 2300) < 90 || Math.hypot(x + 734, z - 2800) < 86 || Math.hypot(x + 96, z - 2310) < 96)
-        continue;
-      const n = (col * 53 + row * 97 + row * col * 19) % 139;
-      block(x, z, 44 + n, 47 + (n % 29), 49 + (n % 23));
-    }
-  }
-  block(-1595, 2300, 269, 57, 56);
-  block(-1535, 2365, 210, 46, 48);
-  block(-734, 2800, 270, 55, 55);
+  for (const plot of melbourne.blocks) block(...plot);
   mesh.tower(-96, 0, 2310, 68, 178, 64, p.rail);
   for (let i = 0; i < 4; i++) mesh.tower(-96, 178 + 9 * i, 2310, 58 - 11 * i, 9, 58 - 11 * i, p.glass);
   mesh.box(-96, 214, 2310, 5, 53, 5, p.lit);
@@ -108,30 +94,6 @@ function buildMelbourne(mesh, p) {
     [-276, 370, 34],
     [-333, 528, 55],
     [-480, 655, 63],
-    [-510, 911, 95],
-    [-655, 1000, 129],
-    [-730, 1140, 154],
-    [-813, 1248, 181],
-    [-240, 1000, 66],
-    [-122, 1146, 76],
-    [-389, 1278, 117],
-    [-272, 1400, 81],
-    [-903, 936, 63],
-    [-1019, 904, 92],
-    [-950, 1190, 108],
-    [-1075, 1255, 148],
-    [-1218, 1120, 83],
-    [-1320, 1040, 52],
-    [-1338, 1216, 87],
-    [-1470, 1113, 63],
-    [-1264, 520, 42],
-    [-1500, 593, 65],
-    [-1610, 632, 23],
-    [-1770, 680, 47],
-    [-2050, 770, 48],
-    [-2190, 791, 38],
-    [-2270, 1150, 68],
-    [-2555, 1210, 83],
   ])
     block(...plot);
 
@@ -142,11 +104,6 @@ function buildMelbourne(mesh, p) {
     mesh.quad([x, 26, 1098], [x + 35, 35, 1098], [x + 35, 35, 1246], [x, 26, 1246], p.glass);
     mesh.quad([x, 26, 1098], [x + 35, 35, 1098], [x + 35, 26, 1098], [x, 24, 1098], p.lit);
   }
-  for (let i = 0; i < 8; i++) {
-    block(-3100 + i * 109, 1385, [56, 81, 63, 98, 77, 55, 71, 46][i], 74, 60);
-    block(-2740 + i * 75, 2228 + i * 22, [84, 109, 67, 54, 74, 82, 108, 73][i], 49, 54);
-  }
-
   // Oval Docklands Stadium with two raised tracks for the sliding roof.
   const oval = (x, z, y) => (i) => [-2047 + x * Math.cos((i * tau) / 24), y, 2060 + z * Math.sin((i * tau) / 24)];
   band(24, oval(112, 136, 0), oval(126, 154, 26), [p.face, p.rail, p.rail]);
@@ -230,4 +187,118 @@ function buildMelbourne(mesh, p) {
     mesh.box(x, 0, z, 24, h, 14, cargo[(i * 5) % 6]);
     mesh.box(x, h, z, 24, 3, 14, cargo[(i * 7 + 1) % 6]);
   }
+}
+
+// South Melbourne lies outside most of the CBD footprint extract. Fill
+// the blocks on the lower side of the viaduct, leaving mapped streets open.
+function southMelbourne(mesh, leg, p) {
+  const random = seeded(3205);
+  const streets = [];
+  for (const line of melbourne.streets)
+    for (let i = 1; i < line.length; i++) {
+      const [x, z] = line[i - 1],
+        dx = line[i][0] - x,
+        dz = line[i][1] - z;
+      if (dx || dz) streets.push([x, z, dx, dz, dx * dx + dz * dz]);
+    }
+  function onStreet(x, z, r) {
+    return streets.some(([a, b, u, v, span]) => {
+      const t = clamp(((x - a) * u + (z - b) * v) / span, 0, 1);
+      return (x - a - u * t) ** 2 + (z - b - v * t) ** 2 < r * r;
+    });
+  }
+  const colours = [p.face, p.glass, p.mid, p.rail];
+  for (let row = 0; row < 5; row++) {
+    for (let d = 1160 + row * 9; d < 2550; d += 36 + row * 4) {
+      const [x, , z] = relative(station(leg, d), -38 - row * 45);
+      const w = 19 + 9 * random(),
+        l = 19 + 8 * random();
+      if (onStreet(x, z, 20)) continue;
+      const h = 5 + Math.floor(random() * (row ? 16 : 7));
+      const facade = colours[Math.floor(random() * 4)];
+      mesh.tower(x, -1, z, w, h + 1, l, facade);
+      mesh.box(x, h, z, w + 1, 0.6, l + 1, p.rail);
+      if (d < 2110) {
+        mesh.box(x + 4, h + 0.6, z - 3, 5, 1.5, 7, p.side);
+        mesh.box(x - 6, h + 0.6, z + 2, 3, 1, 4, p.glass);
+        if (row && h >= 17) mesh.tower(x, -1, z, w * 0.81, h + 6, l * 0.67, p.face);
+      } else {
+        for (let j = -10; j < 10; j += 6) {
+          mesh.quad(
+            [x + j, h + 0.6, z - 10],
+            [x + j + 5, h + 3, z - 10],
+            [x + j + 5, h + 3, z + 10],
+            [x + j, h + 0.6, z + 10],
+            p.glass,
+          );
+        }
+      }
+    }
+  }
+  // Service lots on the south side of the freeway and the central island
+  // of the loop. Low floodlights keep the crossing ramps visible at night.
+  for (const [x, z] of [
+    [-2780, 820],
+    [-3080, 840],
+    [-3230, 735],
+    [-2860, 620],
+    [-3980, 595],
+  ]) {
+    mesh.box(x, 0, z, 110, 9, 62, p.rail);
+    mesh.box(x, 9, z, 112, 0.8, 64, p.glass);
+    for (let k = -4; k <= 4; k++) {
+      mesh.box(x + k * 11, 0, z + 31, 8, 6, 1, p.side);
+      mesh.box(x + k * 11, 7, z + 31, 7, 0.45, 1, p.lit);
+      if (k % 3) mesh.box(x + k * 11, 0, z + 39, 4, 4, 14, colours[Math.abs(k) % 4]);
+    }
+  }
+  for (const [x, z] of [
+    [-3645, 790],
+    [-3330, 875],
+    [-2820, 895],
+    [-3180, 2640],
+  ]) {
+    mesh.box(x, 0, z, 0.55, 29, 0.55, p.rail);
+    mesh.box(x, 29, z, 5, 1, 3, p.lamp);
+  }
+  // Swanson Dock cargo and a low tug on the Yarra. These belong to the
+  // near-field mesh so the waterline stays fixed under the hulls.
+  function vessel(x, z, k) {
+    const hull = (u, y, v) => [x + k * u, y * k, z + k * v];
+    for (const side of [-1, 1]) {
+      const bottom = [
+        [-96, 0],
+        [-75, 13],
+        [72, 13],
+        [97, 5],
+      ];
+      const top = [
+        [-109, 0],
+        [-75, 16],
+        [72, 16],
+        [99, 9],
+      ];
+      for (let i = 1; i < 4; i++) {
+        const v = (line, i, h) => hull(line[i][0], h, line[i][1] * side);
+        mesh.quad(v(bottom, i - 1, 0), v(bottom, i, 0), v(top, i, 9), v(top, i - 1, 9), '#ab3749');
+        mesh.quad(v(top, i - 1, 9), v(top, i, 9), v(top, i, 12), v(top, i - 1, 12), p.side);
+      }
+    }
+    const box = (u, y, v, w, h, l, c) => mesh.box(...hull(u, y, v), k * w, k * h, k * l, c);
+    box(0, 10, 0, 156, 2, 31, p.rail);
+    box(59, 12, 0, 18, 18, 24, '#fff1d3');
+    box(57, 26, 0, 21, 3, 31, p.side);
+    box(57, 29, 0, 22, 1, 32, p.lamp);
+    box(55, 30, 0, 1, 9, 1, '#fff1d3');
+    box(68, 30, 0, 6, 6, 6, '#e75943');
+    if (k < 0.5) return;
+    const cargo = ['#d36442', '#3b91a1', '#d54969', p.glass, p.rail, '#e7a252'];
+    for (let i = 0; i < 9; i++)
+      for (let j = -2; j <= 2; j++) {
+        const h = 2 + Math.floor(random() * 3);
+        for (let n = 0; n < h; n++) box(-67 + i * 13, 12 + 3 * n, j * 5, 12.6, 2.9, 4.5, cargo[Math.floor(random() * 6)]);
+      }
+  }
+  vessel(-3900, 1497, 1);
+  vessel(-3490, 1960, 0.19);
 }

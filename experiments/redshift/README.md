@@ -25,18 +25,26 @@ Pass a car for 100 points. Get close at 150 km/h or more for 500 instead. Chain 
 
 ## The Melbourne leg
 
-The 27.45 km drive follows 611 mapped points. At 318 km/h a scripted clean run through traffic takes about 5 minutes 15 seconds, so this leg needs no distance compression. The corner guide shows the road ahead in white and the section just driven in red.
+The 27.45 km drive follows 611 mapped points. With a top speed of 318 km/h a scripted clean run through traffic takes about 5 minutes 16 seconds, so this leg needs no distance compression.
+
+Follow the green signs. The first three choices are all to the left. Take the two West Gate lanes on Kings Way, the single airport lane at the West Gate Bridge split, then the two CityLink lanes at Todd Road. The dashboard calls each turn up to 390 m ahead and turns green when the car is on the correct side. The corner guide shows the route ahead in white, the other road in grey and the section just driven in red. Miss a fork and you crash, lose speed and recover on the airport route.
+
+To practise a section, append `#bolte`, `#westgate`, `#gateway` or `#essendon` to the game URL before starting. Each link starts you on the approach with a normal countdown. Choose **Run from Kings Way** on the menu to return to the full race. Only the full leg sets a best time.
 
 - Kings Way at Albert Road → West Gate Freeway → CityLink's looping Bolte ramp
 - Bolte Bridge → Docklands → Flemington Sound Tube → Melbourne Gateway
 - Royal Park → Moonee Ponds Creek → Tullamarine Freeway → Essendon Fields
 - M80 flyovers → Naarm Way → Melbourne Airport T123 drop-off
 
-The main road uses a smoothed horizontal alignment. Heights are estimates, with separate decks where Ramp N crosses the route at 3.91 km and 4.67 km. The West Gate viaduct, feeder roads, bridge profile, building positions and side traffic are scenic interpretations. The race keeps three playable lanes, including on the ramps. Lights stay green.
+The main road uses a smoothed horizontal alignment. One to four lanes open, merge or peel away at 26 junctions. Traffic follows the lane layout, with separate streams on neighbouring decks. Signals stay green. The steering retains some turn assistance and the camera pitches more slowly than the road. The side roads continue into the scenery. The airport route is the only playable destination.
+
+Heights are estimated, with separate decks where Ramp N crosses the route at 3.91 km and 4.67 km. The [West Gate Tunnel connections](src/westgate.js) include the high crossing with orange light poles over CityLink and the northbound merge. The [bridge, elliptical Sound Tube and Gateway](src/architecture.js) are built around the two carriageways. At [Essendon Fields](src/essendon.js), look for the outlet centre, hangars, tower, a light twin on final and Route 59 on the Airport West side. The game brings some objects closer to the player, widens the lanes and simplifies side roads, particularly beyond Flemington. Suburban buildings, low-rise infill, lighting and traffic patterns are artistic interpretations.
 
 [WebGL 2](src/webgl.js) renders the decks, pylons, Sound Tube and [Melbourne skyline](src/skyline.js) in 3D. A panoramic projection for distant buildings brings the CBD into view on the bridge. Low resolution, ordered dithering and 5-bit colour channels give the world the same texture as the pixel cars. The sky, player car and effects are drawn in Canvas 2D. A simpler [Canvas renderer](src/drive.js) handles browsers without WebGL 2.
 
 Design references include [Linkt's CityLink map](https://www.linkt.com.au/using-toll-roads/about-toll-roads/citylink), the [CityLink design specification](https://www.vicroads.vic.gov.au/~/media/files/documents/traffic-and-road-use/citylinkm1redevelopmentdeedasamendedby3rdamendingdeed.pdf?la=en#page=71), the [West Gate portals](https://electrolight.com/project/westgate-freeway-portals/), [Bolte Bridge](https://dentoncorkermarshall.com/projects/bolte-bridge/), [Melbourne Gateway and Sound Tube](https://dentoncorkermarshall.com/projects/melbourne-gateway-sound-tube/) and [Melbourne Airport's approach guide](https://www.melbourneairport.com.au/t123-transport-hub-guide).
+
+The [West Gate Tunnel bridge plans](https://austroads.com.au/__data/assets/pdf_file/0020/581123/ABC2022-025-22_Bridges_of_the_West_Gate_Tunnel_Project.pdf#page=18) and [lighting project](https://bigbuild.vic.gov.au/projects/west-gate-tunnel-project/landing-pages/day-1-site/use-west-gate-tunnel/wgt-opening-news/wgt/a-glow-up-for-melbournes-west) informed the Footscray Road interchange. The [CityLink project book](https://businessoutlook.com.au/exfiles/docs/Melbourne_CityLink_Book.pdf#page=51) and [road design drawings](https://www.vicroads.vic.gov.au/-/media/files/documents/traffic-and-road-use/tollroads/citylinkexhibiti.ashx#page=40) informed the structures. The airport approach draws on [CityLink Tulla widening](https://bigbuild.vic.gov.au/projects/roads/citylink-tulla-widening/stage-2), [DFO Essendon](https://www.vicinity.com.au/portfolio/our-properties/dfo-essendon), [Essendon Airport](https://ef.com.au/airport/parking-and-transport/) and [Airservices' tower history](https://www.airservicesaustralia.com/wp-content/uploads/ASA_Heritage_EssendonTower.pdf).
 
 ### Route data
 
@@ -44,12 +52,19 @@ The [centreline data](src/centreline.js) is © [OpenStreetMap contributors](http
 
 The game includes the route and makes no map requests while playing. To review a newer alignment, save the [full GeoJSON route response](https://routing.openstreetmap.de/routed-car/route/v1/driving/144.970791,-37.835025;144.931949,-37.819994;144.85153,-37.67060?geometries=geojson&overview=full&steps=true) as `build/mel.json`. From this directory run `python3 import-route.py build/mel.json > build/centreline.js`. Compare against the checked-in file before replacing it. The middle waypoint keeps the route on the Bolte. Map updates may move the junctions and require adjusting the distances in the leg.
 
+### Scenery data
+
+The [scenery data](src/melbourne.js) and hand-simplified northern ramps adapt [Vicmap Transport](https://discover.data.vic.gov.au/dataset/vicmap-transport-rest-api) © State of Victoria and [2023 Building Footprints](https://data.melbourne.vic.gov.au/explore/dataset/2023-building-footprints/) © City of Melbourne, both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [importer](import-city.py) converts longitude and latitude to local metres, joins and thins road lines, and reduces roof polygons to 447 building silhouettes. The game supplies its own colours, facades, hero buildings and road heights.
+
+To refresh the inputs, save the [road extract](https://services-ap1.arcgis.com/P744lA0wf4LlBZ84/ArcGIS/rest/services/Vicmap_Transport/FeatureServer/1/query?where=class_code%3C%3D4&geometry=144.922%2C-37.8354%2C144.974%2C-37.82&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=ezi_road_name,class_code,structure_name,direction_code,div_rd,pfi&outSR=4326&geometryPrecision=6&f=geojson) as `build/network.geojson` and [building extract](https://data.melbourne.vic.gov.au/api/explore/v2.1/catalog/datasets/2023-building-footprints/exports/json?select=structure_id,geo_shape,footprint_max_elevation,footprint_min_elevation,structure_extrusion&where=structure_extrusion%20%3E%3D%2025%20and%20within_distance(geo_point_2d%2Cgeom%27POINT(144.956%20-37.819)%27%2C2400m)) as `build/southbank.json`. Run `python3 ../../tools/guard.py focused python3 import-city.py` here. Inspect the changed ramp points and recheck deck clearances before committing the data. Keep the raw responses in the ignored build directory.
+
 ## Add a leg
 
 Append an entry in [src/legs.js](src/legs.js) with a unique id, city, endpoints and length in metres. The selector appears with two or more entries. Each leg has its own record.
 
 - Put the first section and elevation at zero. Section rows give the metre mark, dashboard name and scenery type. Elevation rows set heights in metres and interpolate smoothly between crests.
 - Supply `points` in increasing distance order as `[metres along route, metres east, metres north]` relative to the start. A separate data file needs a unique variable and an entry before `legs` in [build.cjs](build.cjs). The camera, corner guide and lateral drift all follow this alignment.
+- Set the initial `lanes` and optional `junctions` in ascending order. Each junction has a distance `d` on an 8 m mesh boundary, a `side` (−1 left, 1 right) and a connecting `road`. Set `entry` for a merge, `lanes` to change the count or omit it for a taper, and `target` for an exit sign. Reserve `link` for a custom mesh. The same section profile drives paint, traffic, steering limits and recovery. Optional `practice` entries use `[slug, distance, start name]`.
 - Place signals, signs, boards, flyovers, landmarks and flights by distance. Use empty arrays for missing features. Optional `opposing` spans specify start, end and lateral offset in metres. Add scenery to [src/scenery.js](src/scenery.js) and meshes to [src/highway.js](src/highway.js). The bespoke interchange, city and cover art are Melbourne-specific.
 - Use [src/race.js](src/race.js) for physics, scoring and traffic. It runs at 120 fixed steps per simulated second. Car packs keep a shared pace and leave at least one lane clear.
 

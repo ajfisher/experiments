@@ -1,7 +1,20 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const legs = require('./src/legs.js');
-const { newRace, advance, elevation, bend, station, topSpeed, step } = require('./src/race.js');
+const {
+  newRace,
+  advance,
+  elevation,
+  bend,
+  station,
+  topSpeed,
+  step,
+  connections,
+  section,
+  laneCentre,
+  trafficX,
+  turnAdvice,
+} = require('./src/race.js');
 const leg = legs[0];
 const pedal = { gas: 1, brake: 0, steer: 0 };
 const noop = () => {};
@@ -14,7 +27,10 @@ test('a clean flat-out leg takes five to seven minutes', () => {
     if (name === 'finish') finishes++;
   };
   while (!r.finished && r.time < 421) {
-    const steer = (bend(leg, r.distance) * 2.75) / 8.9 - r.x * 0.2;
+    const road = section(leg, r.distance);
+    const j = turnAdvice(leg, r.distance, r.x);
+    const target = j?.shift && j.metres < 160 ? j.shift : road.centre;
+    const steer = bend(leg, r.distance) * 0.366 + (target - r.x) * 0.18 - r.yaw * 0.9;
     advance(r, { ...pedal, steer }, onEvent);
   }
   assert.equal(r.distance, leg.length);
@@ -38,7 +54,7 @@ test('leg sections, elevation and bends join continuously', () => {
       assert.ok(Math.abs(bend(l, z) - bend(l, z + 1)) < 0.02);
     }
   }
-  assert.equal(elevation(leg, 5495), 35);
+  assert.equal(elevation(leg, 5495), 34.5);
 });
 
 test('the Kings Way entry and Bolte loop follow the mapped alignment', () => {
@@ -61,15 +77,22 @@ test('the Kings Way entry and Bolte loop follow the mapped alignment', () => {
 // Use the same geometry builders as the browser, without allocating GPU buffers.
 function highway() {
   const read = (name) => require('node:fs').readFileSync(require.resolve('./src/' + name + '.js'), 'utf8');
-  return require('node:vm').runInNewContext(read('race') + '\n' + read('highway') + '\n({cityscape,passingTraffic})');
+  return require('node:vm').runInNewContext(
+    'const lights={};\n' +
+      ['race', 'melbourne', 'skyline', 'westgate', 'junctions', 'highway'].map(read).join('\n') +
+      '\n({cityscape,passingTraffic,southMelbourne})',
+  );
 }
 
 test('traffic on adjacent decks moves independently of the race', () => {
   const { cityscape, passingTraffic } = highway();
   const express = [];
   cityscape({ box: noop, quad: noop }, leg, { asphalt: [] }, express);
-  assert.equal(express.length, 2);
-  for (const distance of [1900, 4420, 5320, 17600]) {
+  assert.deepEqual(
+    express.filter((path) => path.node).map((path) => path.node.d),
+    [992, 2864, 3168, 3864, 4920, 6088, 7272, 7648],
+  );
+  for (const distance of [1900, 4420, 5320, 6700, 7600, 17600]) {
     const vehicles = (flow) => {
       const vertices = [];
       const mesh = {
@@ -77,7 +100,14 @@ test('traffic on adjacent decks moves independently of the race', () => {
           vertices.push(...a, ...b, ...c, ...d);
         },
       };
-      passingTraffic(mesh, leg, express, Object.freeze({ distance, flow }), station(leg, distance), {});
+      passingTraffic(
+        mesh,
+        leg,
+        express,
+        Object.freeze({ distance, flow, first: 0, traffic: [] }),
+        station(leg, distance),
+        {},
+      );
       assert.ok(vertices.length > 0 && vertices.every(Number.isFinite));
       return vertices;
     };
@@ -86,18 +116,42 @@ test('traffic on adjacent decks moves independently of the race', () => {
 });
 
 test('the West Gate and CityLink side roads and piers clear the playable lanes', () => {
-  const { cityscape } = highway();
-  const route = Array.from({ length: 2900 }, (_, i) => station(leg, 2 * i));
+  const { cityscape, southMelbourne } = highway();
+  const route = new Map();
+  const cell = (x, z) => Math.floor(x / 32) * 65536 + Math.floor(z / 32);
+  // Bin the centreline so the grade-separation check includes the entire
+  // northern interchange as well as both passes through the loop.
+  for (let d = 0; d < 9100; d += 2) {
+    const pt = station(leg, d);
+    // The touching end faces are shared pavement at a merge or split.
+    if (connections(leg).some((j) => Math.abs(j.d - d) <= 3)) continue;
+    const s = section(leg, d);
+    const x = pt.x + s.centre * pt.dz,
+      z = pt.z - s.centre * pt.dx;
+    const key = cell(x, z);
+    if (!route.has(key)) route.set(key, []);
+    route.get(key).push({ x, z, y: pt.y, d, r: s.half - 0.8, dx: pt.dx, dz: pt.dz });
+  }
   const clear = (x, y, z, w = 0, h = 0, l = 0) => {
-    for (let i = 0; i < route.length; i++) {
-      const pt = route[i];
-      if (y + h < pt.y - 0.05 || y > pt.y + 4.25) continue;
-      const dx = Math.abs(pt.x - x) - w / 2,
-        dz = Math.abs(pt.z - z) - l / 2;
-      if (dx > 6.2 || dz > 6.2) continue;
-      assert.ok(Math.hypot(Math.max(0, dx), Math.max(0, dz)) > 6.2, 'Obstruction at ' + i * 2 + ' m');
-    }
+    const a = 10 + w / 2,
+      b = 10 + l / 2;
+    for (let u = x - a; u <= x + a + 32; u += 32)
+      for (let v = z - b; v <= z + b + 32; v += 32) {
+        const candidates = route.get(cell(u, v));
+        if (!candidates) continue;
+        for (const pt of candidates) {
+          if (y + h < pt.y - 0.05 || y > pt.y + 4.25) continue;
+          const dx = x - pt.x,
+            dz = z - pt.z;
+          const along = Math.abs(dx * pt.dx + dz * pt.dz);
+          if (along > 1.05 + (w * Math.abs(pt.dx) + l * Math.abs(pt.dz)) / 2) continue;
+          const across = Math.abs(dx * pt.dz - dz * pt.dx) - (w * Math.abs(pt.dz) + l * Math.abs(pt.dx)) / 2;
+          assert.ok(across >= pt.r, 'Obstruction at ' + pt.d + ' m, ' + [x, y, z, w, h, l].join(','));
+        }
+      }
   };
+
+  southMelbourne({ box: clear, tower: clear, quad: noop }, leg, {});
   cityscape(
     {
       box: clear,
@@ -159,7 +213,7 @@ test('braking wins and the car stays on the road', () => {
   const r = newRace(leg);
   r.traffic = [];
   for (let i = 0; i < 300; i++) advance(r, { ...pedal, steer: 1 }, noop);
-  assert.ok(r.x <= 5.12 && r.scrape > 0);
+  assert.ok(r.x <= section(leg, r.distance).right - 1.2 && r.scrape > 0);
   for (let i = 0; i < 300; i++) advance(r, { gas: 0, steer: 0, brake: 1 }, noop);
   assert.equal(r.speed, 0);
 });
@@ -177,17 +231,70 @@ test('steering through live traffic fits the target leg time', () => {
   const r = newRace(leg);
   let target = 0;
   while (!r.finished && r.time < 420) {
+    const rd = section(leg, r.distance);
+    const turn = turnAdvice(leg, r.distance, r.x);
     const position = r.distance - r.flow;
     const pack = r.traffic.filter((car) => !car.wrecked && car.d >= position - 4 && car.d <= position + 90);
-    if (pack.length) {
-      const open = [-3.85, 0, 3.85].filter((x) => pack.every((car) => Math.abs(car.x - x) > 2));
-      target = open.sort((a, b) => Math.abs(a - r.x) - Math.abs(b - r.x))[0];
-    }
-    const delta = target - (r.x + r.steer * 0.76);
-    const steer = Math.abs(delta) < 0.47 ? 0 : Math.sign(delta);
+    const occupied = pack.map((car) => trafficX(leg, car, car.d + r.flow)).filter((x) => x !== null);
+    const lanes = Array.from({ length: rd.lanes }, (_, i) => laneCentre(rd, i));
+    const allowed = lanes.filter((x) => !turn || turn.metres > 150 || (x - turn.boundary) * turn.side < -0.7);
+    const choices = allowed.filter((x) => occupied.every((y) => Math.abs(x - y) > 2));
+    const options = choices.length ? choices : allowed;
+    target = options.sort((a, b) => Math.abs(a - r.x) - Math.abs(b - r.x))[0] ?? rd.centre;
+    const delta = target - (r.x + r.steer * 0.95 + (r.yaw * r.speed) / 27);
+    const steer = Math.abs(delta) < 0.6 ? 0 : Math.sign(delta);
+
     for (let i = 0; i < 12; i++) advance(r, { ...pedal, steer }, noop);
   }
   console.log('Traffic:', r.time.toFixed(2), 'seconds,', r.passes, 'passes,', r.hits, 'crashes');
   assert.ok(r.finished && r.time >= 300 && r.time <= 420);
   assert.ok(r.passes >= 90);
+});
+
+test('every exit has a usable lane and a wrong side that costs one crash', () => {
+  for (const j of connections(leg)) {
+    assert.equal(j.d % 8, 0);
+    const before = section(leg, j.d - 0.001),
+      after = section(leg, j.d);
+    if (j.entry) {
+      assert.ok(after.left <= before.left + 0.01 && after.right >= before.right - 0.01);
+      continue;
+    }
+    assert.ok(before.left <= after.left + 0.01 && before.right >= after.right - 0.01);
+    for (const wrong of [true, false]) {
+      const r = newRace(leg);
+      r.distance = j.d - 0.1;
+      r.speed = topSpeed;
+      r.traffic = [];
+      r.x = wrong ? j.branchX : after.centre;
+      const turn = turnAdvice(leg, r.distance, r.x);
+      assert.equal(turn.safe, !wrong, j.road);
+      advance(r, pedal, noop);
+      assert.equal(r.misses, +wrong, j.road);
+      assert.equal(r.missed, wrong ? j.road : null);
+      if (!wrong) continue;
+      for (let i = 0; i < 2 / step; i++) advance(r, pedal, noop);
+      assert.equal(r.hits, 1);
+      assert.equal(r.missed, null);
+      const road = section(leg, r.distance);
+      assert.ok(r.x > road.left && r.x < road.right);
+    }
+  }
+});
+
+test('traffic stays in bounds and meets the same lanes on both sides of a join', () => {
+  const r = newRace(leg);
+  for (const car of r.traffic.slice(0, 20)) {
+    for (const j of connections(leg)) {
+      for (const m of [-144, -48, 0, 48, 144]) {
+        const d = j.d + m,
+          s = section(leg, d),
+          x = trafficX(leg, car, d);
+        if (x !== null) assert.ok(x >= s.left + 1 && x <= s.right - 1, j.road + ' ' + d + ' ' + x);
+      }
+      const a = trafficX(leg, car, j.d - 0.01),
+        b = trafficX(leg, car, j.d);
+      if (a !== null && b !== null) assert.ok(Math.abs(a - b) < 0.02);
+    }
+  }
 });

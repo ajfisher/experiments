@@ -109,17 +109,136 @@ function bend(leg, d) {
   return mix(path[i].curve, path[i + 1].curve, u - i);
 }
 
+// All geometry, guidance, traffic and collision checks share one cross-section.
+// x stays in metres relative to the mapped line as the road divides. The
+// branch on the far side of a divider never snaps back under the player.
+const profiles = new WeakMap();
+function connections(leg) {
+  if (!profiles.has(leg)) {
+    let before = leg.lanes || 3;
+    profiles.set(
+      leg,
+      (leg.junctions || []).map((j) => {
+        const after = j.lanes || before,
+          delta = after - before;
+        const shift = (j.side * delta * lane) / 2;
+        const branchHalf = delta ? Math.abs(shift) : 2.7;
+        const branchX =
+          j.side * ((before * lane) / 2 + (j.entry ? branchHalf : delta ? -branchHalf : branchHalf) + (delta ? 0 : 0.7));
+        const node = { ...j, before, after, shift, branchHalf, branchX };
+        before = after;
+        return node;
+      }),
+    );
+  }
+  return profiles.get(leg);
+}
+
+function section(leg, d) {
+  const nodes = connections(leg);
+  let lo = 0,
+    hi = nodes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (nodes[mid].d <= d) lo = mid + 1;
+    else hi = mid;
+  }
+  const prev = nodes[lo - 1],
+    next = nodes[lo];
+  const lanes = prev?.after || leg.lanes || 3;
+  const half = (lanes * lane) / 2 + 0.7;
+  // At a split the continuing lanes occupy exactly the same pavement on
+  // either side of the seam. Ease the mapping offset out downstream.
+  const centre = prev ? prev.shift * (1 - ease(clamp((d - prev.d) / 144, 0, 1))) : 0;
+  const slip =
+    prev?.entry && !prev.shift && d - prev.d < 144
+      ? prev
+      : next && !next.entry && !next.shift && next.d - d < 144
+        ? next
+        : null;
+  const extra = slip ? 5.4 * slip.side * ease(clamp((144 - Math.abs(d - slip.d)) / 104, 0, 1)) : 0;
+  return {
+    index: lo,
+    prev,
+    next,
+    lanes,
+    half,
+    centre,
+    slip,
+    extra,
+    left: centre - half + Math.min(extra, 0),
+    right: centre + half + Math.max(extra, 0),
+  };
+}
+function laneCentre(s, index) {
+  return s.centre + (index - (s.lanes - 1) / 2) * lane;
+}
+
+function turnAdvice(leg, d, x) {
+  const { next: j } = section(leg, d);
+  if (!j || j.entry || j.d - d > 390) return null;
+  const boundary = j.side * ((j.after * lane) / 2) + j.shift;
+  return { ...j, boundary, safe: (x - boundary) * j.side <= -0.5, metres: Math.ceil((j.d - d) / 10) * 10 };
+}
+
+// Cars on the airport route yield one lane through every pack. Secondary
+// traffic keeps travelling along the connecting road after leaving a pack.
+
+function itinerary(leg, car) {
+  const laneFor = (n) =>
+    n === 1 || (n === 2 && car.mate) ? null : n === 2 ? car.order % 2 : car.track + (n === 4 ? car.order % 2 : 0);
+  const route = [laneFor(leg.lanes || 3)];
+  for (const j of connections(leg)) {
+    const old = route.at(-1);
+    let next = laneFor(j.after);
+    if (!j.entry && old === null) next = null;
+    if (!j.shift) {
+      next = old;
+      // Some left-lane traffic leaves for the docks. Other cars then
+      // approach the race via the separate M4 and Dynon entrances.
+      if (j.divert && old !== null && old <= 1) next = null;
+      if (j.entry && old === null && (j.admit === 'all' || (j.admit === 'even' && car.order % 2 === 0)))
+        next = laneFor(j.after);
+    }
+    route.push(next);
+  }
+  return route;
+}
+function trafficX(leg, car, d) {
+  if (!car.route) return car.x;
+  const s = section(leg, d);
+  const ix = car.route[s.index];
+  if (ix === null) return null;
+  const out = s.next,
+    into = s.prev;
+  const base = laneCentre(s, ix);
+  if (out && !out.entry && out.d - d < 145) {
+    const after = car.route[s.index + 1];
+    const goal = after === null ? out.branchX : out.shift + (after - (out.after - 1) / 2) * lane;
+    return mix(base, goal, ease(clamp(1 - (out.d - d) / (out.shift ? 145 : 112), 0, 1)));
+  }
+  if (into?.entry && d - into.d < 145) {
+    const prior = car.route[s.index - 1];
+    const start = prior === null ? into.branchX : (prior - (into.before - 1) / 2) * lane;
+    return mix(start, base, ease(clamp((d - into.d) / (into.shift ? 145 : 112), 0, 1)));
+  }
+  return base;
+}
+
 // Packs all keep the same pace, so even after a wreck they'll never bunch up
 // into an impassable wall. Stagger pairs and always leave a full lane open.
-function trafficFor(length) {
+function trafficFor(leg) {
   const rand = seeded(2013);
   const traffic = [];
-  for (let z = 68; z < length; z += 130 + 88 * rand()) {
+  for (let z = 68; z < leg.length; z += 130 + 88 * rand()) {
     const line = Math.floor(rand() * 3) - 1;
     const pair = z > 720 && rand() < 0.29;
     const add = (d, l) =>
       traffic.push({
         d,
+        order: traffic.length - (d !== z ? 1 : 0),
+        mate: d !== z,
+        track: l + 1,
         x: l * lane,
         model: Math.floor(rand() * 5),
         paint: Math.floor(rand() * 7),
@@ -128,6 +247,7 @@ function trafficFor(length) {
     add(z, line);
     if (pair) add(z + 5 + rand() * 8, line === 0 ? (rand() < 0.5 ? 1 : -1) : 0);
   }
+  for (const car of traffic) car.route = itinerary(leg, car);
   return traffic;
 }
 
@@ -140,8 +260,11 @@ function newRace(leg) {
     peak: 0,
     x: 0,
     steer: 0,
+    yaw: 0,
+    misses: 0,
+    missed: null,
     braking: false,
-    traffic: trafficFor(leg.length),
+    traffic: trafficFor(leg),
     flow: 0,
     first: 0,
     crash: 0,
@@ -159,6 +282,7 @@ function newRace(leg) {
 
 function impact(r, emit) {
   r.crash = 1.65;
+  r.yaw = 0;
   r.hits++;
   r.chain = 0;
   r.speed *= 0.49;
@@ -173,18 +297,28 @@ function advance(r, input, emit) {
   r.grace = Math.max(0, r.grace - step);
   r.scrape = Math.max(0, r.scrape - step);
   r.braking = input.brake > 0.1;
+  const road = section(r.leg, r.distance);
   if (r.crash > 0) {
     r.crash = Math.max(0, r.crash - step);
     r.speed *= 1 - step * 0.4;
-    r.x *= 1 - step * 2;
+    r.x = mix(r.x, road.centre, step * 3);
+    if (!r.crash) r.missed = null;
     r.steer = 0;
   } else {
     const v = r.speed / topSpeed;
     r.speed = clamp(r.speed + step * (input.gas * (44 - 27 * v) - input.brake * 94 - (1 - input.gas) * 17), 0, topSpeed);
     r.steer = mix(r.steer, input.steer, step * 10);
-    r.x += (r.steer * 8.9 * Math.min(1, r.speed / 62) - bend(r.leg, r.distance) * 2.75 * v * v) * step;
-    if (Math.abs(r.x) > 5.12) {
-      r.x = Math.sign(r.x) * 5.12;
+    // Heading relative to the local tangent. The car continues to yaw
+    // after a steering input, with partial curve following for tilt play.
+    const speed = r.speed / 3.6;
+    const curve = bend(r.leg, r.distance);
+    const steerAngle = r.steer * mix(0.38, 0.142, v);
+    const response = 7.5;
+    r.yaw += step * ((steerAngle - r.yaw) * response - curve * 0.39 * v);
+    r.x += speed * Math.sin(r.yaw) * step;
+    if (r.x < road.left + 1.2 || r.x > road.right - 1.2) {
+      r.x = clamp(r.x, road.left + 1.2, road.right - 1.2);
+      r.yaw *= 0.5;
       if (Math.abs(r.steer) > 0.82 && r.speed > 207 && !r.grace) impact(r, emit);
       else {
         if (!r.scrape && r.speed > 65) emit('scrape');
@@ -195,8 +329,22 @@ function advance(r, input, emit) {
     }
   }
   r.peak = Math.max(r.peak, r.speed);
-  const delta = (r.speed / 3.6) * step;
+  const delta = (r.speed / 3.6) * Math.cos(r.yaw) * step;
   r.distance = Math.min(r.leg.length, r.distance + delta);
+  const j = road.next;
+  if (j && !j.entry && r.distance >= j.d) {
+    const following = section(r.leg, r.distance);
+    // The crash cushion at the gore projects a little into the shoulder.
+    // A previous wreck gets a free recovery instead of a second penalty.
+    const edge = j.side > 0 ? following.right : following.left;
+    if ((r.x - edge) * j.side > -1.2) {
+      if (!r.grace) {
+        r.misses++;
+        r.missed = j.road;
+        impact(r, emit);
+      } else r.x = following.centre;
+    }
+  }
   r.score += delta * (r.speed / topSpeed) ** 2;
   r.flow += step * 26;
   const position = r.distance - r.flow;
@@ -210,7 +358,9 @@ function advance(r, input, emit) {
     if (other.wrecked) continue;
     if (other.passed && gap > 3) other.passed = false;
     if (other.passed || gap < -3 || r.speed <= 93.6) continue;
-    const dx = Math.abs(other.x - r.x);
+    const lateral = trafficX(r.leg, other, other.d + r.flow);
+    if (lateral === null) continue;
+    const dx = Math.abs(lateral - r.x);
     if (r.grace) {
       if (gap <= 0) other.passed = true;
     } else if (dx < 1.78) {
@@ -239,4 +389,20 @@ function advance(r, input, emit) {
   }
 }
 
-if (typeof module === 'object') module.exports = { newRace, advance, elevation, bend, station, relative, at, topSpeed, step };
+if (typeof module === 'object')
+  module.exports = {
+    newRace,
+    advance,
+    elevation,
+    bend,
+    station,
+    relative,
+    at,
+    topSpeed,
+    step,
+    section,
+    turnAdvice,
+    connections,
+    laneCentre,
+    trafficX,
+  };

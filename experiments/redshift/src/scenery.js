@@ -137,12 +137,12 @@ function scenery(p) {
       ['#60edff', 3],
     ]) {
       c.beginPath();
-      c.arc(126, 136, 106, Math.PI * 0.95, Math.PI * 2.05);
+      c.ellipse(126, 136, 115, 76, 0, Math.PI * 0.95, Math.PI * 2.05);
       c.strokeStyle = ink;
       c.lineWidth = w;
       c.stroke();
     }
-    box(c, p.lamp, 105, 35, 42, 4);
+    box(c, p.lamp, 105, 61, 42, 4);
   });
   sprites.runway = bitmap(136, 52, (c) => {
     jet(c, 65, 26, 109, p.side);

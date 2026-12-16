@@ -3,6 +3,7 @@
 function flatRenderer(w, h, p, leg) {
   const sprite = scenery(p);
   const objects = [];
+  for (const j of connections(leg)) if (!j.entry) objects.push([j.sign ?? j.d - 98, junctionSign(j), 'junction']);
   for (const [z, route, label] of leg.signs) objects.push([z, gantry(p, route, label)]);
   for (const [z, label] of leg.signals) objects.push([z, gantry(p, '', label, true), 'signal']);
   for (const [z, label] of leg.boards) objects.push([z, placeName(p, label), 'board']);
@@ -109,16 +110,22 @@ function flatRenderer(w, h, p, leg) {
       if (!raised) {
         box(c, a.zone === 'city' ? p.rail : p.land, 0, b.y, w, Math.ceil(a.y - b.y) + 1);
       }
-      band(p.asphalt[Math.floor(n / 2) & 1], -6.55, 6.55);
-      if (leg.flyovers.some((bridge) => a.pos >= bridge - 3 && a.pos < bridge + 12)) band('#160f3659', -6.5, 6.5);
-      if (night && n % 10 === 0 && a.d < 110) band('#819ade0a', -6.5, 6.5);
+      const road = section(leg, a.pos);
+      band(p.asphalt[Math.floor(n / 2) & 1], road.left, road.right);
+      if (leg.flyovers.some((bridge) => a.pos >= bridge - 3 && a.pos < bridge + 12)) band('#160f3659', road.left, road.right);
+      if (night && n % 10 === 0 && a.d < 110) band('#819ade0a', road.left, road.right);
+      if (n % 3 === 0)
+        for (let i = 1; i < road.lanes; i++) {
+          const x = laneCentre(road, i) - lane / 2;
+          band(p.mark, x - 0.075, x + 0.075);
+        }
       for (const d of [-1, 1]) {
-        band(n % 2 ? p.strip : p.mark, d * 6.02, d * 6.39);
-        band(p.mark, d * 5.7, d * 5.82);
-        if (n % 3 === 0) band(p.mark, d * (lane / 2 - 0.075), d * (lane / 2 + 0.075));
-        if (n % 6 === 0) band(p.lamp, d * 5.43, d * 5.54);
+        const kerb = d < 0 ? road.left : road.right;
+        band(n % 2 ? p.strip : p.mark, kerb - d * 0.53, kerb - d * 0.16);
+        band(p.mark, kerb - d * 0.85, kerb - d * 0.73);
+        if (n % 6 === 0) band(p.lamp, kerb - d * 1.12, kerb - d * 1.01);
         // Concrete barriers with a reflective upper edge.
-        function wall(l, u, col, k = 6.48) {
+        function wall(l, u, col, k = d * kerb - 0.07) {
           poly(
             c,
             col,
@@ -137,13 +144,13 @@ function flatRenderer(w, h, p, leg) {
         wall(0.63, 0.74, a.zone === 'bridge' ? '#9feaff' : p.glass);
         if (n % 4 === 0) wall(0.41, 0.55, p.lamp);
         if (a.zone === 'tube') {
-          wall(0.65, 5.3, p.face, 7.5);
-          wall(2.1, 2.3, '#45deff', 7.5);
-          wall(4.7, 5.1, p.neon, 7.5);
+          wall(0.65, 5.3, p.face, 10);
+          wall(2.1, 2.3, '#45deff', 10);
+          wall(4.7, 5.1, p.neon, 10);
         }
-        if (a.zone === 'gateway' && d === -1) {
-          wall(0.68, 5.7, '#ee6328', 7.2);
-          wall(5.6, 5.8, '#ffac56', 7.2);
+        if (a.zone === 'gateway' && d === 1) {
+          wall(0.68, 5.7, '#ee6328', 12.2);
+          wall(5.6, 5.8, '#ffac56', 12.2);
         }
       }
     }
@@ -180,7 +187,10 @@ function flatRenderer(w, h, p, leg) {
       const v = r.traffic[i];
       const distance = v.d + r.flow;
       if (distance > z + 600) break;
-      if (!v.wrecked) place(distance, v);
+      if (!v.wrecked) {
+        const x = trafficX(leg, v, distance);
+        if (x !== null) place(distance, { ...v, x });
+      }
     }
     for (const row of rows) if (row.d > -5 && row.d <= 252) items.push({ row });
     items.sort((a, b) => b.row.d - a.row.d);
@@ -204,7 +214,8 @@ function flatRenderer(w, h, p, leg) {
         const ahead = bend(leg, a.pos + 20);
         if (d > 140) c.globalAlpha = (252 - d) / 112;
         for (const side of [-1, 1]) {
-          const edge = x + side * s * 7.45,
+          const road = section(leg, a.pos);
+          const edge = x + s * ((side < 0 ? road.left : road.right) + side * 0.6),
             far = x + side * s * 15.5;
           const variant = Math.abs(n + side) % 5;
           if (a.zone === 'city' && n % 6 === 0) drawSprite(sprite['block' + variant], far, 12.5);
@@ -213,7 +224,7 @@ function flatRenderer(w, h, p, leg) {
             box(c, p.side, edge + (side < 0 ? -11 : 0) * s, y - 2 * s, 11 * s, s * 2);
             box(c, p.glass, edge + (side < 0 ? -11 : 0) * s, y - 1.7 * s, 11 * s, 0.6 * s);
           }
-          if (a.zone === 'gateway' && side > 0 && n % 4 === 0) {
+          if (a.zone === 'gateway' && side === (a.pos < 9680 ? 1 : -1) && n % 4 === 0) {
             box(c, '#cf1435', edge, y - 13 * s, s * 1.4, 13 * s);
             box(c, '#ff483d', edge, y - 13 * s, s * 0.65, 13 * s);
           }
@@ -223,7 +234,7 @@ function flatRenderer(w, h, p, leg) {
           if (a.zone === 'suburb' && n % 5 === 0) drawSprite(sprite.house, far, 10);
           if (['park', 'suburb', 'city'].includes(a.zone) && n % 3 === 0)
             drawSprite(sprite['tree' + variant], edge + side * s * 1.8, 4 + variant * 0.6);
-          if (a.zone !== 'tube' && n % 10 === 0) drawSprite(sprite['lamp' + side], x + side * s * 6.86, 6);
+          if (a.zone !== 'tube' && n % 10 === 0) drawSprite(sprite['lamp' + side], edge, 6);
           if (Math.abs(ahead) > 0.61 && side * ahead < 0 && n % 4 === 0) {
             box(c, '#ffce48', edge - s * 0.61, y - 2.36 * s, s * 1.22, 1.37 * s);
             line(
@@ -239,14 +250,15 @@ function flatRenderer(w, h, p, leg) {
             );
           }
         }
-        if (a.zone === 'tube' && n % 2 === 0) drawSprite(sprite.tube, x, 18.8);
+        if (a.zone === 'tube' && n % 2 === 0) drawSprite(sprite.tube, x, 25);
         c.globalAlpha = 1;
       } else if (Array.isArray(item)) {
         const [, image, type] = item;
-        if (type === 'board') drawSprite(image, x - 10 * s, 5.5);
-        else if (type === 'tram') drawSprite(sprite.tram, x + 8.6 * s, 2.75);
+        if (type === 'junction') drawSprite(image, x, 15, y - 5.9 * s);
+        else if (type === 'board') drawSprite(image, x - 10 * s, 5.5);
+        else if (type === 'tram') drawSprite(sprite.tram, x + 10.3 * s, 2.75);
         else if (image) {
-          drawSprite(image, x, 15.8);
+          drawSprite(image, x, Math.max(15.8, section(leg, a.pos).half * 2.28));
           if (type === 'signal') box(c, p.mark, x - 6 * s, y - 1, 12 * s, 0.1 * s + 1);
         } else if (type === 'flyover') {
           for (const dir of [-1, 1]) box(c, p.face, x + dir * 9 * s - 0.8 * s, y - 7 * s, 1.6 * s, 7 * s);
@@ -254,8 +266,8 @@ function flatRenderer(w, h, p, leg) {
           box(c, p.rail, x - 65 * s, y - 8.2 * s, 130 * s, 0.67 * s);
           box(c, p.neon, x - 65 * s, y - 7.65 * s, 130 * s, 0.08 * s + 1);
         } else if (type === 'beam') {
-          poly(c, '#ffe447', x - 12 * s, y, x - 9 * s, y, x + 14 * s, y - 32 * s, x + 11 * s, y - 32 * s);
-          line(c, '#ef9911', s * 0.6, x - 9 * s, y, x + 14 * s, y - 32 * s);
+          poly(c, '#ffe447', x + 27 * s, y, x + 24 * s, y, x - 14 * s, y - 32 * s, x - 11 * s, y - 32 * s);
+          line(c, '#ef9911', s * 0.6, x + 24 * s, y, x - 14 * s, y - 32 * s);
         } else if (type === 'bolte') {
           for (const dir of [-1, 1]) drawSprite(sprite.bolte, x + dir * 10 * s, 3);
         } else if (type === 'tower') drawSprite(sprite.tower, x + 19 * s, 10);

@@ -70,21 +70,22 @@ void main(){
     vec2 edge=fract(pane);
     if(edge.x<.18 || edge.y<.34) rgb*=.74;
     else rgb=mix(rgb,n>.87?lamps:glass,n>.87?.84:.13+.38*n);
-  } else if(material==3 || material==4){
+  } else if(material>=11 || material==4){
     float side=abs(tex.x), along=tex.y;
     float coarse=noise(floor(tex*vec2(9.,1.6)));
     float stripeBand=step(7.,mod(along,14.));
     rgb+=.014*stripeBand+.027*(coarse-.5);
-    if(material==3){
-      // Two dashed lines and solid shoulders. Paint is evaluated on the
+    if(material>=11){
+      // Paint follows the active lane count. Evaluate it on the
       // continuous surface so the dashes stay put around a changing radius.
-      float lineDist=abs(side-1.925);
+      float edge=float(material-10)*1.925;
+      float lineDist=abs(mod(tex.x+edge+1.925,3.85)-1.925);
       float aa=min(.2,fwidth(side)*.6);
       float stripe=1.-smoothstep(.064,.086+aa,lineDist);
-      if(mod(along,12.)<4.) rgb=mix(rgb,paint,stripe);
-      if(abs(side-5.85)<.09+aa*.45) rgb=paint;
-      if(side>6.14) rgb=mod(along,8.)<4.?vec3(.94,.22,.37):paint*.88;
-      if(abs(side-5.57)<.065 && mod(along,12.)<.32) rgb=lamps;
+      if(side<edge-.3 && mod(along,12.)<4.) rgb=mix(rgb,paint,stripe);
+      if(abs(side-edge-.06)<.09+aa*.45) rgb=paint;
+      if(side>edge+.38) rgb=mod(along,8.)<4.?vec3(.94,.22,.37):paint*.88;
+      if(abs(side-edge+.22)<.065 && mod(along,12.)<.32) rgb=lamps;
       vec2 ahead=vec2(tex.x-driver.x,along-driver.y);
       if(ahead.y>0. && dark>0.){
         float spread=1.+ahead.y*.118;
@@ -291,6 +292,8 @@ function trackRenderer(w, h, p, leg) {
       box(c, '#ffce48', 0, 0, 48, 48);
       line(c, p.side, 9, 24 + side * 10, 6, 24 - side * 10, 24, 24 + side * 10, 42);
     });
+  if (leg.id === 'mel') essendonSprites(sprites, p);
+  for (const j of connections(leg)) if (!j.entry) sprites['j' + j.d] = junctionSign(j);
   const atlas = spriteSheet(gl, sprites);
   const make = () => makeMesh(gl, atlas.coords);
   const towers = make(),
@@ -299,6 +302,7 @@ function trackRenderer(w, h, p, leg) {
   towers.upload();
   const express = [];
   cityscape(city, leg, p, express);
+  if (leg.id === 'mel') southMelbourne(city, leg, p);
   city.upload();
   // Chunk by route distance, retaining the complete interchange in view as
   // the road doubles back on itself. Only traffic changes each frame.
@@ -312,11 +316,11 @@ function trackRenderer(w, h, p, leg) {
   const moving = make();
   const hero = [bitmap(144, 68, (c) => racer(c, false)), bitmap(144, 68, (c) => racer(c, true))];
   const portrait = w <= h;
-  const f = Math.min(h * 1.025, w * 0.89);
-  const back = portrait ? 5.7 : 6.4;
+  const lens = Math.min(h * 1.025, w * 0.89);
+
   const horizon = h * (portrait ? 0.36 : 0.417);
-  const eyeHeight = (((portrait ? 0.72 : 0.835) * h - horizon) * back) / f;
-  const skywidth = Math.round(f * 2 * Math.PI);
+
+  const skywidth = Math.round(lens * 2 * Math.PI);
   const backdrop = bitmap(skywidth, horizon + 72, (c) => sky(c, skywidth, horizon + 72, p, skywidth * 0.5));
   const locations = ['eye', 'forward', 'lens', 'driver'].map(uniform);
   const panorama = uniform('panorama');
@@ -325,17 +329,26 @@ function trackRenderer(w, h, p, leg) {
       pt = station(leg, d);
     const ahead = station(leg, d + 28),
       behind = station(leg, d - 7);
-    const heading = Math.atan2(ahead.x - behind.x, ahead.z - behind.z);
+    // Let the driver look into the turn. Open up the view as the
+    // viaduct takes off, then ease back down through the braid.
+    const viaduct = ease(clamp((pt.y - 4) / 11, 0, 1)) * ease(clamp((9000 - d) / 900, 0, 1));
+    const speed = reduced ? 0 : r.speed / topSpeed;
+    const f = lens * (1 - 0.065 * speed - 0.085 * viaduct);
+    const back = (portrait ? 5.7 : 6.4) + viaduct * 1.18;
+    const skyline = horizon - h * viaduct * (portrait ? 0.027 : 0.044);
+    const eyeHeight = (((portrait ? 0.72 : 0.835) * h - skyline) * back) / f;
+    const heading = Math.atan2(ahead.x - behind.x, ahead.z - behind.z) + r.yaw * 0.36;
     const dx = Math.sin(heading),
       dz = Math.cos(heading);
     const yaw = { ...pt, dx, dz };
     const grade = (ahead.y - behind.y) / 35;
-    const cy = horizon + grade * f;
-    const offset = r.x * (portrait ? 0.84 : 0.73);
+    const pitch = (elevation(leg, d + 5) - elevation(leg, d - 50)) / 55;
+    const cy = skyline + pitch * f * 0.28;
+    const offset = r.x * (portrait ? 0.91 : 0.8) - speed * r.yaw * 1.4;
     gl.uniform3fv(locations[0], relative(yaw, offset, eyeHeight - grade * back, -back));
     gl.uniform2f(locations[1], dx, dz);
     gl.uniform3f(locations[2], (2 * f) / w, (2 * f) / h, 1 - (2 * cy) / h);
-    gl.uniform2f(locations[3], r.x, d);
+    gl.uniform2f(locations[3], r.x - section(leg, d).centre, d);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     if (d < 11500) {
       gl.uniform1f(panorama, ease(clamp((d - 3600) / 750, 0, 1)));
@@ -351,32 +364,46 @@ function trackRenderer(w, h, p, leg) {
         gap = z - d;
       if (gap > 450) break;
       if (car.wrecked || gap < -3 || (r.grace && gap < 3)) continue;
+      const x = trafficX(leg, car, z);
+      if (x === null) continue;
       const size = 2.08 + clamp(gap / 160, 0, 0.65);
       const pos = station(leg, z);
-      moving.card(pos, sprites['car' + car.model + car.paint], size, car.x);
+      moving.card(pos, sprites['car' + car.model + car.paint], size, x);
       moving.quad(
-        relative(pos, car.x - 1.06, 0.04, -0.18),
-        relative(pos, car.x + 1.06, 0.04, -0.18),
-        relative(pos, car.x + 1.06, 0.04, 3),
-        relative(pos, car.x - 1.06, 0.04, 3),
+        relative(pos, x - 1.06, 0.04, -0.18),
+        relative(pos, x + 1.06, 0.04, -0.18),
+        relative(pos, x + 1.06, 0.04, 3),
+        relative(pos, x - 1.06, 0.04, 3),
         '#15132a',
       );
     }
     passingTraffic(moving, leg, express, r, pt, p);
+    essendonTraffic(moving, leg, p, r);
     moving.upload(true);
     moving.draw();
     // The sun stays in the west as the road turns beneath the camera.
+    c.save();
+    if (speed) {
+      const roll = -speed * (bend(leg, d) * 0.012 + r.yaw * 0.042);
+      c.translate(w / 2, h / 2);
+      c.rotate(roll);
+      const zoom = 1 + Math.abs(roll) * Math.max(w / h, h / w);
+      c.scale(zoom, zoom);
+      c.translate(-w / 2, -h / 2);
+    }
     box(c, p.sky[0], 0, 0, w, h);
     box(c, p.land, 0, cy, w, h);
-    const shift = Math.round(w * 0.5 - skywidth * 0.5 - f * (heading + 1.02));
+    const shift = Math.round(w * 0.5 - skywidth * 0.5 - lens * (heading + 1.02));
     for (const x of [shift - skywidth, shift, shift + skywidth])
       c.drawImage(backdrop, x, Math.round(cy - backdrop.height) + 1);
     for (const flight of leg.flights) {
+      if (leg.id === 'mel' && flight === 19000) continue;
       const t = (d - flight) / 1200 + 0.5;
       if (t >= 0 && t <= 1) jet(c, w * (t * 1.4 - 0.2), cy - h * (0.24 - 0.14 * t), h * (0.14 + 0.14 * t), p.side);
     }
     c.drawImage(worldCanvas, 0, 0);
-    effects(c, hero, w / 2 + ((r.x - offset) * f) / back, horizon + (eyeHeight * f) / back, f / back, r, reduced, w, h, p);
+    c.restore();
+    effects(c, hero, w / 2 + ((r.x - offset) * f) / back, cy + (eyeHeight / back - grade) * f, f / back, r, reduced, w, h, p);
   }
   draw.dispose = () => {
     for (const mesh of [towers, city, moving, ...sectors]) mesh.dispose();

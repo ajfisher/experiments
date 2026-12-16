@@ -55,6 +55,17 @@ async function check() {
       console.log('Accelerometer input, live meter and auto gas');
       return;
     }
+    if (process.argv.includes('--scoring')) {
+      await page.click('#start');
+      await page.evaluate(() => {
+        countdown = 0;
+        run.time = 2;
+        run.distance = 12;
+      });
+      await scoring(page);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.argv.includes('--frames')) {
       fs.mkdirSync('build', { recursive: true });
       const shot = async (name) => {
@@ -80,9 +91,11 @@ async function check() {
         });
         await phone.screenshot({ path: 'build/' + name + '-drive.png' });
         if (name !== 'tablet') {
-          for (const d of [4240, 5140]) {
+          for (const d of [825, 4240, 5140, 6720, 18920]) {
             await phone.evaluate((d) => {
               run.distance = d;
+              run.x = section(leg, d).centre;
+              run.yaw = 0;
               run.traffic = [];
               run.speed = 260;
               draw(performance.now());
@@ -102,18 +115,22 @@ async function check() {
         assert.ok(await page.evaluate(() => drawRoad.webgl), 'Expected WebGL highway');
         for (const distance of time === 'sunset'
           ? [
-              0, 1000, 1120, 1560, 2170, 2780, 3250, 3780, 4050, 4240, 4450, 4670, 4870, 5140, 5360, 5530, 5880, 9100, 9580,
+              0, 740, 820, 940, 1000, 1120, 1560, 2170, 2620, 2690, 2780, 3120, 3250, 3780, 4050, 4240, 4450, 4670, 4870,
+              5140, 5360, 5530, 5880, 6620, 6760, 7300, 9060, 9100, 9580, 9650, 16920, 18755, 18930, 19130, 19435, 19968,
               19200, 27200,
             ]
           : [0, 4320, 5210, 11300]) {
           await page.evaluate((distance) => {
             countdown = 0;
             run.distance = distance;
+            run.x = section(leg, distance).centre;
+            run.yaw = run.crash = run.grace = 0;
+            run.missed = null;
             run.speed = 298;
             run.flow = 0;
             run.traffic = [
-              { d: distance + 23, x: -3.85, model: 1, paint: 3 },
-              { d: distance + 46, x: 0, model: 2, paint: 0 },
+              { d: distance + 23, x: laneCentre(section(leg, distance + 23), 0), model: 1, paint: 3 },
+              { d: distance + 46, x: laneCentre(section(leg, distance + 46), 1), model: 2, paint: 0 },
             ];
             run.first = 0;
             run.time = distance / 82 + 9;
@@ -154,6 +171,42 @@ async function exercise(page, url) {
     await page.click('#done');
   }
   console.log('Both hosted paths, fonts and help');
+  for (const [slug, from] of [
+    ['bolte', 'Bolte loop'],
+    ['westgate', 'Docklands'],
+    ['gateway', 'Flemington'],
+  ]) {
+    await page.goto(url + '#' + slug);
+    await page.waitForFunction((from) => document.getElementById('from').textContent === from, from);
+    assert.equal(await page.textContent('#leg'), 'Practice');
+  }
+  await page.goto(url + '#essendon');
+  await page.waitForFunction(() => document.getElementById('from').textContent === 'Essendon');
+  await page.click('#start');
+  assert.equal(await page.evaluate(() => run.distance), 16100);
+  await page.evaluate(() => {
+    run.distance = leg.length - 1;
+    run.speed = 155;
+    countdown = 0;
+  });
+  await checkMode('results');
+  assert.match(await page.textContent('#state'), /Practice complete/);
+  await page.click('#home');
+  await page.click('#record a');
+  await page.waitForFunction(() => document.getElementById('leg').textContent === 'Leg 01');
+  assert.equal(await page.textContent('#record'), '');
+  console.log('Four practice links, Essendon start and separate full-run record');
+  await page.evaluate(() => {
+    const c = document.createElement('canvas').getContext('2d');
+    const render = flatRenderer(300, 150, lights.day, leg);
+    const test = newRace(leg);
+    for (const distance of [850, 993, 2866, 6010, 9110, 9640, 18950]) {
+      test.distance = distance;
+      test.x = section(leg, distance).centre;
+      render(c, test, true);
+    }
+  });
+  console.log('Canvas fallback renders forks, Sound Tube and Gateway');
   await page.click('[data-time=night]');
   await page.locator('[data-time=night]').blur();
   await page.keyboard.press('Enter');
@@ -173,19 +226,23 @@ async function exercise(page, url) {
   await page.click('#audio');
   assert.equal(await page.getAttribute('#audio', 'aria-label'), 'Unmute');
   await page.keyboard.press('m');
+  console.log('Keyboard, sound and pause/resume');
+  await scoring(page);
   await page.evaluate(() => {
-    run.speed = 300;
-    run.traffic = [{ x: run.x + 2.4, d: run.distance - run.flow + 8, model: 2, paint: 0 }];
+    run.distance = 900;
+    run.x = 4;
+    run.time = 15;
+    run.speed = 265;
+    run.traffic = [];
     run.first = 0;
+    run.crash = run.grace = run.yaw = 0;
   });
-  await page.waitForFunction(() => run.near === 1);
-  assert.match(await page.textContent('#notice'), /500/);
-  await page.evaluate(() => {
-    run.traffic = [{ x: run.x, d: run.distance - run.flow + 8, model: 1, paint: 1 }];
-    run.first = 0;
-  });
-  await page.waitForFunction(() => run.crash > 0);
-  console.log('Keyboard, sound, pause/resume, scoring and crash');
+  await page.waitForFunction(() => document.querySelector('#location.warning #road')?.textContent.includes('Move left'));
+  await page.waitForFunction(() => run.misses === 1);
+  assert.equal(await page.textContent('#cue'), 'Missed turn!');
+  await page.waitForFunction(() => !run.crash);
+  assert.equal(await page.evaluate(() => run.missed), null);
+  console.log('Exit guidance, missed turn and recovery');
   await page.evaluate(() => {
     run.crash = 0;
     run.speed = 280;
@@ -316,4 +373,23 @@ async function checkMotion(mobile) {
   );
   assert.equal(await mobile.textContent('#tilt-source'), 'Accelerometer');
   assert.ok(await mobile.evaluate(() => input.read().steer < -0.55 && input.read().gas === 1));
+}
+
+async function scoring(page) {
+  await page.evaluate(() => {
+    // Set a straight heading for this staged pass. The preceding keyboard
+    // steering test leaves lateral momentum when we jump to 300 km/h.
+    run.x = run.steer = run.yaw = 0;
+    run.speed = 300;
+    run.traffic = [{ x: run.x + 2.4, d: run.distance - run.flow + 8, model: 2, paint: 0 }];
+    run.first = 0;
+  });
+  await page.waitForFunction(() => run.near === 1);
+  assert.match(await page.textContent('#notice'), /500/);
+  await page.evaluate(() => {
+    run.traffic = [{ x: run.x, d: run.distance - run.flow + 8, model: 1, paint: 1 }];
+    run.first = 0;
+  });
+  await page.waitForFunction(() => run.crash > 0);
+  console.log('Scoring and crash');
 }
