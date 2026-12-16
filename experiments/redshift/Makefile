@@ -1,5 +1,5 @@
 .NOTPARALLEL:
-.PHONY: dist test check-dist portable
+.PHONY: dist test check-dist portable card
 export EXPERIMENT_OUTPUT ?= dist
 guard = python3 ../../tools/guard.py
 
@@ -8,6 +8,9 @@ dist:
 
 portable:
 	$(guard) build node build.cjs --portable
+
+card:
+	$(guard) focused node card.cjs
 
 test:
 	$(guard) focused node --test audio.test.cjs

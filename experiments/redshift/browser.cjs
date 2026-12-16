@@ -19,10 +19,13 @@ async function check() {
     if (rewrite) await rewrite(event);
     else if (['/redshift', '/redshift/'].includes(req.url)) request.uri = '/redshift/index.html';
     if (headers) await headers(event);
-    const file = request.uri.match(/^\/redshift\/([\w-]+\.(html|woff2|svg))$/);
+    const file = request.uri.match(/^\/redshift\/([\w-]+\.(html|woff2|svg|png))$/);
     if (!file) return res.writeHead(404).end();
     for (const [key, values] of Object.entries(response.headers)) res.setHeader(key, values[0].value);
-    res.setHeader('Content-Type', { html: 'text/html; charset=utf-8', woff2: 'font/woff2', svg: 'image/svg+xml' }[file[2]]);
+    res.setHeader(
+      'Content-Type',
+      { html: 'text/html; charset=utf-8', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png' }[file[2]],
+    );
     res.end(fs.readFileSync(path.join(root, file[1])));
   });
   const browser = await chromium.launch({
@@ -43,6 +46,11 @@ async function check() {
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
     });
+    if (process.argv.includes('--sharing')) {
+      for (const suffix of ['', '/']) await checkSharing(page, await page.goto(url + suffix));
+      assert.deepEqual(errors, []);
+      return;
+    }
     await page.goto(url);
     await page.evaluate(() => document.fonts.ready);
     assert.deepEqual(errors, []);
@@ -234,17 +242,55 @@ async function checkAudio(page) {
   assert.ok(result.seamErrors.every((e) => e < 0.001));
 }
 
+// A link preview reads the original HTML before the game runs. Resolve the
+// public image paths against our local server to test the staged artwork.
+async function checkSharing(page, response) {
+  const { description, thumbnail } = require('./experiment.json');
+  const card = await page.evaluate(
+    async ({ html, thumbnail }) => {
+      const head = new DOMParser().parseFromString(html, 'text/html').head;
+      const tags = Object.fromEntries(
+        [...head.querySelectorAll('meta')].map((m) => [m.name || m.getAttribute('property'), m.content]),
+      );
+      async function size(src) {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      }
+      return {
+        canonical: head.querySelector('link[rel=canonical]').getAttribute('href'),
+        tags,
+        social: await size(new URL(tags['og:image']).pathname),
+        gallery: await size('/redshift/' + thumbnail),
+      };
+    },
+    { html: await response.text(), thumbnail },
+  );
+  const { tags } = card;
+  assert.equal(card.canonical, 'https://experiments.ajf.io/redshift/');
+  assert.equal(tags['og:url'], card.canonical);
+  assert.equal(tags['og:type'], 'website');
+  assert.match(tags['og:title'], /Redshift/);
+  assert.equal(tags.description, description);
+  assert.equal(tags['og:description'], description);
+  assert.equal(tags['og:image'], card.canonical + 'redshift-card.png');
+  assert.equal(tags['og:image:type'], 'image/png');
+  assert.ok(tags['og:image:alt']);
+  assert.equal(tags['twitter:card'], 'summary_large_image');
+  for (const key of ['title', 'description', 'image', 'image:alt']) {
+    assert.equal(tags['twitter:' + key], tags['og:' + key]);
+  }
+  assert.deepEqual(card.social, [1200, 630]);
+  assert.deepEqual(card.gallery, card.social);
+  assert.deepEqual([Number(tags['og:image:width']), Number(tags['og:image:height'])], card.social);
+  console.log('Open Graph, X and gallery artwork', new URL(response.url()).pathname);
+}
+
 async function exercise(page, url) {
-  const card = await page.evaluate(async () => {
-    const image = new Image();
-    image.src = '/redshift/cover.svg';
-    await image.decode();
-    return [image.naturalWidth, image.naturalHeight];
-  });
-  assert.deepEqual(card, [1200, 630]);
   const checkMode = (mode) => page.waitForFunction((m) => document.body.dataset.screen === m, mode);
   for (const suffix of ['', '/']) {
-    await page.goto(url + suffix);
+    await checkSharing(page, await page.goto(url + suffix));
     assert.ok(
       await page.evaluate(async () => {
         await document.fonts.ready;

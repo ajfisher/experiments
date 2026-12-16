@@ -1,12 +1,12 @@
 {
   "slug": "redshift",
   "title": "Redshift",
-  "description": "Beat the clock from Kings Way to Melbourne Airport in a tilt-controlled arcade racer.",
+  "description": "Kings Way to Melbourne Airport in six minutes? Tilt to steer, dodge traffic and take the Bolte Bridge at sunset.",
   "date": "2026-12-16",
   "type": "game",
   "tags": ["games", "sound"],
   "thumbnail": "cover.svg",
   "status": "published",
-  "featured": false,
+  "featured": true,
   "timeline": false
 }
