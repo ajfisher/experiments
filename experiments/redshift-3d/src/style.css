@@ -1,0 +1,304 @@
+:root {
+  color-scheme: dark;
+  --ink: #0d0d1c;
+  --paper: #fff8e9;
+  --hot: #ff4166;
+  --ice: #7ff3fc;
+  --rule: #393650;
+  --soft: #bfbbd9;
+  --edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --room: 226px;
+}
+
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: env(safe-area-inset-top) var(--edge) env(safe-area-inset-bottom);
+  background: var(--ink);
+  color: var(--paper);
+  font: 500 13px Plex, monospace;
+}
+main {
+  display: grid;
+  grid-template:
+    "head head" auto
+    "modes camera" auto
+    "stage stage" auto
+    "controls controls" auto
+    "foot foot" auto / minmax(0,1fr) auto;
+  width: min(100vw - 2 * var(--edge), 1380px, (100svh - var(--room)) * 16 / 9);
+  min-width: min(100vw - 2 * var(--edge), 640px);
+}
+header, #modes, #camera, #controls, #time, #tools, footer {
+  display: flex;
+  align-items: center;
+}
+button, header a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  min-height: 40px;
+  font: inherit;
+  color: var(--soft);
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+  text-decoration: none;
+}
+button svg, #handle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+button[aria-pressed="true"] { color: var(--paper); background: #2e2c4b }
+@media (hover:hover) {
+  button:hover, header a:hover { background: #23223b; color: white }
+}
+:focus-visible { outline: 2px solid var(--ice); outline-offset: -2px }
+
+header { grid-area: head; min-height: 66px; gap: 12px }
+#mark, #route, h2, #compare b {
+  margin: 0;
+  text-transform: uppercase;
+  font: italic 800 24px/1 Race, Impact, sans-serif;
+}
+#mark {
+  display: flex;
+  align-items: center;
+  padding-left: .2em;
+  gap: .26em;
+  font-size: clamp(23px, 2.6vw, 34px);
+  white-space: nowrap;
+}
+#mark svg { width: 5.3em; overflow: visible }
+#mark span { color: var(--ice); text-shadow: -1px 2px #246189; transform: skewX(-8deg) }
+#route { font-size: 20px; margin-left: 10px }
+#route i { color: var(--hot); margin: 0 3px }
+header a { margin-left: auto; color: var(--ice); gap: .55em }
+header a span { font: 18px/1 system-ui }
+#info, #speed, #close { border: 1px solid var(--rule) }
+#modes { grid-area: modes; gap: clamp(4px, 1.45vw, 26px) }
+#modes button {
+  min-height: 50px;
+  padding: 3px 3px 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+}
+#modes button[aria-pressed=true] { border-color: var(--hot); background: transparent }
+#camera { grid-area: camera; gap: 2px }
+#orbit svg { margin-right: 7px; width: 18px; stroke-width: 1.6 }
+
+#stage {
+  grid-area: stage;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  min-width: 0;
+  align-self: center;
+  background: #151629;
+}
+#screen { display: block; width: 100%; image-rendering: pixelated }
+.orbit #screen { cursor: grab; touch-action: none }
+.orbit #screen:active { cursor: grabbing }
+#phase {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 2.5% 3% 5%;
+  background: linear-gradient(#07051cdd, transparent);
+  pointer-events: none;
+  text-shadow: 1px 2px 3px #080616;
+  text-transform: uppercase;
+}
+#phase b { display: block; font: italic 800 clamp(15px, 2.3vw, 30px)/1.15 Race, sans-serif }
+#phase span { font-size: clamp(9px, 1.2vw, 14px) }
+#compare {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 2.5%;
+  user-select: none;
+}
+#compare b {
+  font-size: clamp(15px, 2.4vw, 25px);
+  text-shadow: 0 1px 4px #080718, 0 1px 2px #080718;
+}
+#compare b:first-child { color: var(--ice) }
+#split {
+  position: absolute;
+  appearance: none;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+#split::-webkit-slider-thumb { appearance: none; width: 1px; height: 100% }
+#split::-moz-range-thumb { width: 1px; height: 100% }
+#handle {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: clamp(34px, 4vw, 44px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 1px 6px #0005;
+}
+#handle svg { width: 75%; height: auto; stroke-width: 2.5 }
+#compare:has(:focus-visible) #handle { outline: 3px solid var(--hot) }
+
+#controls { grid-area: controls; min-height: 68px; gap: 14px }
+#time { flex: 1; gap: 16px }
+#tools { border-left: 1px solid var(--rule); padding-left: 10px }
+#play, #full { width: 40px; padding: 0; flex: none }
+#play { background: var(--hot); color: var(--ink) }
+#play:hover { background: #ff7588 }
+#play svg { stroke: none; fill: currentColor; width: 23px; height: 23px }
+#speed { width: 60px; padding: 0 }
+#scrub {
+  flex: 1;
+  min-width: 40px;
+  width: 0;
+  height: 40px;
+  appearance: none;
+  margin: 0;
+  background: linear-gradient(to right, var(--hot) var(--val), #494567 var(--val)) center / 100% 4px no-repeat;
+  cursor: pointer;
+  touch-action: none;
+}
+#scrub::-webkit-slider-thumb { appearance: none; height: 16px; width: 16px; background: var(--paper); border-radius: 50% }
+#scrub::-moz-range-thumb { height: 16px; width: 16px; background: var(--paper); border-radius: 50%; border: none }
+footer {
+  grid-area: foot;
+  min-height: 42px;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--rule);
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+#stats { color: var(--ice); white-space: nowrap }
+dialog {
+  color: inherit;
+  background: #18182c;
+  border: 1px solid #403d54;
+  border-radius: 5px;
+  width: min(92vw, 595px);
+  padding: clamp(16px, 4vw, 28px);
+  font: 400 15px/1.5 system-ui;
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: #030612c9 }
+dialog b, dialog a { color: var(--ice) }
+dialog h2 { font-size: 28px }
+dialog h3 { margin-bottom: 0 }
+dialog p:last-child { margin-bottom: 0 }
+#close { float: right; font: 500 13px Plex, monospace }
+#error, noscript {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: var(--ink);
+  padding: 20px;
+  text-align: center;
+}
+
+@media (max-height: 785px) {
+  :root { --room: 181px }
+  header { min-height: 46px }
+  #mark { font-size: 25px }
+  #modes button { min-height: 46px }
+  #controls { min-height: 54px }
+  footer { font-size: 11px; min-height: 35px }
+}
+@media (max-width: 920px), (max-height: 710px) {
+  body { font-size: 12px }
+  #mark { font-size: 24px }
+  #route { margin-left: 0; font-size: 18px }
+  header, #controls, #time { gap: 8px }
+  #tools { padding-left: 5px }
+  button, header a { padding: 0 8px }
+  #speed { width: 50px }
+}
+@media (max-width: 690px) {
+  main {
+    min-width: 0;
+    width: calc(100vw - 2 * var(--edge));
+    grid-template:
+      "head" auto
+      "modes" auto
+      "stage" auto
+      "controls" auto
+      "foot" auto / minmax(0,1fr);
+  }
+  body { font-size: clamp(10px, 2.9vw, 13px) }
+  header { min-height: 56px; gap: 4px }
+  #mark { font-size: clamp(17px, 5vw, 26px) }
+  #route, #orbit svg { display: none }
+  button, header a { min-height: 44px; padding: 0 6px }
+  #modes { gap: 0; justify-content: space-between }
+  #modes button { padding-inline: 1px }
+  #camera { grid-area: controls; align-self: end; justify-self: start; z-index: 1 }
+  #controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 8px; padding-top: 6px }
+  #time { min-width: 0 }
+  #full { grid-column: 2; grid-row: 1 }
+  #tools { grid-column: 1 / -1; justify-self: end; padding: 0; border: 0 }
+  footer { flex-direction: column; align-items: start; margin-top: 10px; padding: 10px 0; gap: 8px }
+  #description { min-height: 3em }
+}
+
+/* Keep the scene and controls together when a phone is on its side. */
+@media (orientation: landscape) and (max-height: 550px) {
+  :root {
+    --rail: clamp(108px, 17vw, 162px);
+    --space: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  main {
+    min-width: 0;
+    width: min(100vw - 2 * var(--edge), (var(--space) - 54px) * 16 / 9 + var(--rail) + 10px);
+    grid-template:
+      "stage head" 38px
+      "stage modes" minmax(0,1fr)
+      "stage camera" 38px
+      "controls controls" 50px / minmax(0,1fr) var(--rail);
+    column-gap: 10px;
+  }
+  body { font-size: clamp(10px, 1.6vw, 13px) }
+  header { min-height: 0; justify-content: space-between; gap: 0; font-size: clamp(10px, 1.25vw, 12px) }
+  #route, #mark, header a span, #orbit svg, footer { display: none }
+  header a { margin-left: 0 }
+  button, header a { padding: 0 4px; min-height: 34px }
+  #camera { grid-area: camera; align-self: center; justify-self: stretch }
+  #camera button { flex: 1 }
+  #modes { flex-direction: column; align-items: stretch; height: 100%; gap: 1px }
+  #modes button { min-height: 0; padding: 0; border: 0; border-left: 3px solid transparent; flex: 1 }
+  #modes button[aria-pressed=true] { background: #2e2c4b }
+  #controls { display: flex; gap: 8px; min-height: 0; padding: 0 }
+  #tools { border: 0; gap: 4px }
+  #time { gap: 8px }
+}
+@media (orientation: landscape) and (max-height: 550px) and (max-width: 750px) {
+  header { justify-content: center }
+  header a, #time span { display: none }
+}
