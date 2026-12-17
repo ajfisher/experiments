@@ -112,7 +112,7 @@ async function run() {
     for (const item of items) {
       const link = page.getByRole('link',{name:item.title,exact:true});
       assert.equal(await link.getAttribute('href'),origin+'/'+item.slug+'/');
-      assert.equal(await page.getByRole('link',{name:'Source code for '+item.title}).getAttribute('href'),
+      assert.equal(await page.getByRole('link',{name:'Source code for '+item.title,exact:true}).getAttribute('href'),
         'https://github.com/ajfisher/experiments/tree/main/experiments/'+item.slug);
     }
     console.log('Gallery links and images', items.length);

@@ -1,0 +1,15 @@
+{
+  "slug": "redshift-3d",
+  "title": "Redshift in 3D",
+  "description": "Orbit Melbourne’s CityLink loop, peel back the shaders and see how a wireframe becomes a sunset run over the Bolte Bridge.",
+  "date": "2026-12-18",
+  "type": "interactive",
+  "tags": [
+    "visuals",
+    "games"
+  ],
+  "status": "published",
+  "featured": false,
+  "timeline": false,
+  "thumbnail": "share.png"
+}

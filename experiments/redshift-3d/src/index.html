@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0d0d1c">
+  <meta name="author" content="AJ Fisher">
+  <meta name="description" content="@@description">
+  <link rel="canonical" href="https://experiments.ajf.io/redshift-3d/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Experiments by AJ Fisher">
+  <meta property="og:locale" content="en_AU">
+  <meta property="og:url" content="https://experiments.ajf.io/redshift-3d/">
+  <meta property="og:title" content="Redshift in 3D">
+  <meta property="og:description" content="@@description">
+  <meta property="og:image" content="https://experiments.ajf.io/redshift-3d/share.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Bolte Bridge in Redshift, from wireframe to Melbourne at sunset.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Redshift in 3D">
+  <meta name="twitter:description" content="@@description">
+  <meta name="twitter:image" content="https://experiments.ajf.io/redshift-3d/share.png">
+  <meta name="twitter:image:alt" content="The Bolte Bridge in Redshift, from wireframe to Melbourne at sunset.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23110d28'/%3E%3Cpath stroke='%237ff3fc' fill='none' d='M4 26L14 5L28 26ZM14 5L16 15L4 26M16 15L28 26'/%3E%3C/svg%3E">
+  <title>Redshift in 3D · AJ Fisher</title>
+  <style>@@css</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="mark">@@logo<span>in 3D</span></h1>
+    <div id="route">CityLink <i>/</i> Bolte Bridge</div>
+    <a href="https://experiments.ajf.io/redshift/">Play Redshift <span aria-hidden="true">↗</span></a>
+    <button id="info" aria-haspopup="dialog">About</button>
+  </header>
+  <div id="modes" role="group" aria-label="Rendering stage">
+    <button data-mode="5" title="Play the five-stage tour">Tour</button>
+    <button data-mode="3">Wireframe</button>
+    <button data-mode="2">Base colour</button>
+    <button data-mode="1">WebGL</button>
+    <button data-mode="0">Game</button>
+    <button data-mode="4">Compare</button>
+  </div>
+  <div id="camera" role="group" aria-label="Camera">
+    <button id="orbit" title="Rotate the mesh or base colours in 3D">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(-35 12 12)"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+      Orbit
+    </button>
+    <button id="chase" title="Follow the driver’s view">Chase</button>
+  </div>
+  <section id="stage" aria-label="CityLink and Bolte Bridge replay">
+    <canvas width="960" height="540" id="screen" aria-label="The CityLink loop and Bolte Bridge in Melbourne" aria-describedby="description"></canvas>
+    <div id="phase" hidden><b></b><span></span></div>
+    <div id="compare" hidden>
+      <b>Wireframe</b><b>Game</b>
+      <div id="handle"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M11 6 5 12 11 18M21 6 27 12 21 18"/></svg></div>
+      <input aria-label="Wireframe width" id="split" type="range" min="0" max="1000" step="5" value="385">
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <noscript>This viewer needs JavaScript and WebGL 2.</noscript>
+  </section>
+  <section id="controls" aria-label="Replay controls">
+    <div id="time">
+      <button id="play" aria-label="Play" title="Play or pause (K)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3L21 12 6 21Z"/></svg>
+      </button>
+      <span id="clock">00:16</span>
+      <input type="range" id="scrub" min="0" max="1379" value="1010" aria-label="Replay time">
+      <span>00:23</span>
+      <button id="speed" title="Change playback speed" aria-label="Playback speed, 1×">1×</button>
+    </div>
+    <div id="tools" role="group" aria-label="Jump to">
+      <button data-frame="312">Loop</button>
+      <button data-frame="795">Climb</button>
+      <button data-frame="1120">Towers</button>
+    </div>
+    <button id="full" title="Full screen" aria-label="Full screen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4H10M14 4H20V10M20 14V20H14M10 20H4V14"/></svg>
+    </button>
+  </section>
+  <footer>
+    <span id="description"></span>
+    <span id="stats"></span>
+  </footer>
+</main>
+<dialog id="about" aria-labelledby="heading">
+  <button id="close" autofocus>Close</button>
+  <h2 id="heading">Under the bonnet</h2>
+  <p>Follow 23 seconds of <a href="https://experiments.ajf.io/redshift/">Redshift</a> around the CityLink loop and up over Melbourne’s Bolte Bridge. Watch the road cross itself on two different levels.</p>
+  <h3>Building a frame</h3>
+  <p><b>Tour</b> starts with the original route points on a 50 m grid, then follows the drive through five stages. Pause or drag the timeline to inspect a transition.</p>
+  <p><b>Wireframe</b> shows the triangles the game sends to WebGL. Pink marks the route to the airport. <b>Base colour</b> shows the colour of each surface. Both views hide flat sprites and their shadows.</p>
+  <p><b>WebGL</b> adds lane markings, windows, traffic, signs, haze and dithering. <b>Game</b> adds the sunset sky, the hand-drawn car, speed effects and scanlines. The race dashboard stays out of the way.</p>
+  <p><b>Compare</b> puts the wireframe and finished game side by side. Drag the divider to see what changes.</p>
+  <h3>Exploring the scene</h3>
+  <p><b>Chase</b> uses the game’s camera. It widens the view of distant buildings to bring the city into frame. <b>Orbit</b> shows the wireframe or base colours in perspective. Drag to rotate and scroll or pinch to zoom. Pick Loop, Climb or Towers to reset the view.</p>
+  <p>Press K to play or pause. Step through frames with ← and → or hold Shift to jump a second. In Orbit, focus the scene and use the arrows to rotate and + or − to zoom.</p>
+  <p>Deck heights are estimates. The game simplifies side roads and brings some landmarks closer. Triangle counts include surfaces outside the camera view and hidden sprite cards.</p>
+  <h3>Map data</h3>
+  <p>Route by <a href="https://project-osrm.org/">OSRM</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a> · <a href="https://www.openstreetmap.org/fixthemap">Fix the map</a></p>
+  <p>Adapted from <a href="https://discover.data.vic.gov.au/dataset/vicmap-transport-rest-api">Vicmap Transport</a> and <a href="https://discover.data.vic.gov.au/dataset/bridges-and-major-culverts">Bridges and Major Culverts</a> © State of Victoria and <a href="https://data.melbourne.vic.gov.au/explore/dataset/2023-building-footprints/">2023 Building Footprints</a> © City of Melbourne · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+  <p>Redshift by AJ Fisher · Type set in Barlow Condensed and IBM Plex Mono.</p>
+</dialog>
+<script>@@script</script>
+@@licences
+</body>
+</html>
