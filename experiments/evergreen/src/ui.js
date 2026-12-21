@@ -65,7 +65,8 @@ let grab = [],
   low,
   timer,
   hintTimer,
-  drag;
+  drag,
+  hover;
 const names = ['Ornaments', 'Lights', 'Tinsel', 'Toppers'];
 const kinds = ['ornament', 'light', 'tinsel', 'top'];
 const pressed = (el, value) => el.setAttribute('aria-pressed', value);
@@ -173,6 +174,7 @@ $('help').onclick = () => {
   content.innerHTML =
     '<p>Choose a room, height and collection. Start with a bare fir or edit the preview.</p>' +
     '<p><strong>Move</strong> with WASD, the arrow keys or the touch stick. Drag to look, scroll to zoom. Press C to centre the tree.</p>' +
+    '<p><strong>Circle the tree</strong> while using Lights or Tinsel. Drag sideways, use A/D, the left and right arrows or the stick. Drag up or down to tilt. W/S moves closer or further away on the floor. The ladder follows you around the tree.</p>' +
     '<p><strong>Hang</strong> an ornament by clicking or tapping a branch. For lights and tinsel, pick two or more branches, then finish the strand. Open Light settings to change any strand.</p>' +
     '<p><strong>Climb</strong> with L or the ladder button to reach high branches. Use it again to come down. Select a topper and click the treetop.</p>' +
     '<p><strong>Edit</strong> with Z to undo, Y to redo or E to erase. Choose Orbit for a photograph. Your tree travels in the link. Bookmark it to return.</p>';
@@ -392,12 +394,15 @@ function hint(message, stay = false) {
   $('hint').hidden = false;
   if (!stay) hintTimer = setTimeout(() => ($('hint').hidden = true), 4800);
 }
+const circling = () => !erase && (tab === 'light' || tab === 'tinsel');
 function tray() {
   if (mode !== 'play') return;
+  hideAim();
+  scene.circleTree(circling());
   $('undo').disabled = !undo.length && !pending;
   $('redo').disabled = !redo.length || !!pending;
   $('strand').hidden = !pending;
-  $('anchor').hidden = !pending;
+  updateAnchor();
   $('finish').disabled = !pending || pending.points.length < 2;
   $('anchors').textContent = (pending?.points.length || 0) + ' pinned';
   pressed($('erase'), erase);
@@ -466,11 +471,14 @@ function tray() {
       '',
       'Change collection',
     );
-  if (tab === 'light') button(options, icon('sliders') + ' Settings', lightSettings, 'options', 'Light settings');
+  if (tab === 'light')
+    button(options, icon('sliders') + ' Settings', lightSettings, 'options', 'Light settings');
   if (erase) hint('Click an ornament or strand to remove it', true);
-  else if (pending) hint('Click the next branch · Enter to finish', true);
-  else if (tab === 'light' || tab === 'tinsel') hint(details(selection)[0] + ' · Click branches to pin a strand');
-  else if (tab === 'top') hint('Click the top of the tree');
+  else if (circling()) {
+    const touch = matchMedia('(pointer:coarse)').matches;
+    const action = touch ? 'Swipe to circle · Tap to pin' : 'A/D or drag to circle · Click to pin';
+    hint(action, !!pending);
+  } else if (tab === 'top') hint('Click the top of the tree');
   else hint(details(selection)[0] + ' · Click a branch to hang');
 }
 function lightSettings() {
@@ -553,11 +561,12 @@ function show(next) {
   if (mode === 'play') {
     tray();
     scene.resize();
-    hint(
-      matchMedia('(pointer:coarse)').matches
-        ? 'Drag to look · Use the stick to move · Tap to hang'
-        : 'WASD to move · Drag to look · Click to hang',
-    );
+    if (!circling())
+      hint(
+        matchMedia('(pointer:coarse)').matches
+          ? 'Drag to look · Use the stick to move · Tap to hang'
+          : 'WASD to move · Drag to look · Click to hang',
+      );
   }
 }
 function start(keep) {
@@ -652,7 +661,7 @@ $('climb').onclick = () => {
   const up = scene.climb();
   audio.play('ladder');
   tray();
-  hint(up ? 'On the ladder · L to descend' : 'Back on the floor');
+  if (!circling()) hint(up ? 'On the ladder · L to descend' : 'Back on the floor');
 };
 const outOfReach = (hit) => !scene.climbed && D.sizes[state.size] * (tab === 'top' ? 1 : hit[1] / 255) > 2.06;
 function place(x, y) {
@@ -747,31 +756,39 @@ function aimAt(x, y) {
     for (let i = 0; i <= 20; i++) {
       const [angle, h] = D.drape(pending.points.at(-1), hit, i / 20);
       const point = scene.project([(angle * 256) / D.turn, h * 255]);
-      path += (i ? 'L' : 'M') + point[0] + ' ' + point[1];
+      if (point[2]) path += (path ? 'L' : 'M') + point[0] + ' ' + point[1];
     }
   guide.setAttribute('d', path);
 }
 function hideAim() {
+  hover = null;
   aim.setAttribute('hidden', '');
   canvas.style.cursor = '';
 }
 canvas.onpointerleave = hideAim;
 canvas.onpointermove = (e) => {
-  if (!drag && e.pointerType === 'mouse' && mode === 'play' && !erase) aimAt(e.clientX, e.clientY);
-  else hideAim();
+  if (!drag && e.pointerType === 'mouse' && mode === 'play' && !erase) {
+    hover = [e.clientX, e.clientY];
+    aimAt(...hover);
+  } else hideAim();
   if (!drag || drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+  // A sideways swipe should stay level even if the thumb arcs a little.
+  if (!drag.moved && circling() && e.pointerType === 'touch') drag.level = Math.abs(dx) > Math.abs(dy) * 2;
   drag.moved = true;
   drag.x = e.clientX;
   drag.y = e.clientY;
-  scene.look(dx, dy);
+  scene.look(dx, drag.level ? 0 : dy);
 };
 canvas.onpointerup = (e) => {
   if (drag?.id !== e.pointerId) return;
   hideAim();
-  if (mode === 'play' && !drag.moved) place(e.clientX, e.clientY);
+  if (mode === 'play' && !drag.moved) {
+    place(e.clientX, e.clientY);
+    if (pending && e.pointerType === 'mouse') hover = [e.clientX, e.clientY];
+  }
   drag = null;
 };
 canvas.onpointercancel = () => (drag = null);
@@ -790,7 +807,10 @@ stick.onpointermove = (e) => {
     .set(e.clientX - box.left - box.width / 2, e.clientY - box.top - box.height / 2)
     .divideScalar(28)
     .clampLength(0, 1);
-  stick.firstElementChild.style.transform = 'translate(' + scene.stick.x * 23 + 'px,' + scene.stick.y * 23 + 'px)';
+  // Absorb the slight vertical drift of a thumb pushing sideways.
+  if (circling() && Math.abs(scene.stick.y) < Math.abs(scene.stick.x) * 0.3) scene.stick.y = 0;
+  stick.firstElementChild.style.transform =
+    'translate(' + scene.stick.x * 23 + 'px,' + scene.stick.y * 23 + 'px)';
 };
 stick.onlostpointercapture = () => {
   scene.stick.set(0, 0);
@@ -804,7 +824,7 @@ window.onkeydown = (e) => {
   if (mode !== 'play') return;
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(e.code)) {
     e.preventDefault();
-    if (scene.climbed) {
+    if (scene.climbed && !circling()) {
       hint('Descend the ladder to walk · L');
       return;
     }
@@ -826,15 +846,20 @@ window.onkeydown = (e) => {
   ];
   if (action) $(action).click();
 };
-function run(now) {
-  scene.tick(now);
-  if (scene.keys.size && !aim.hasAttribute('hidden')) hideAim();
-  if (pending) {
+function updateAnchor() {
+  if (!pending) $('anchor').hidden = true;
+  else {
     const [x, y, visible] = scene.project(pending.points.at(-1));
     $('anchor').hidden = !visible;
     $('anchor').style.left = x + 'px';
     $('anchor').style.top = y + 'px';
   }
+}
+
+function run(now) {
+  scene.tick(now);
+  if (hover && scene.keys.size) aimAt(...hover);
+  if (pending) updateAnchor();
   requestAnimationFrame(run);
 }
 try {

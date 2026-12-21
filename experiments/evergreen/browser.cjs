@@ -32,6 +32,15 @@ async function run() {
         errors.push(msg.text());
       }
     });
+    await page.addInitScript(() => {
+      const start = AudioBufferSourceNode.prototype.start;
+      window.fires = [];
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        if (this.loop && this.buffer?.duration > 30)
+          window.fires.push([this.buffer.numberOfChannels, this.loopStart]);
+        return start.apply(this, args);
+      };
+    });
     const handlers = process.env.AJF_HANDLERS;
     const load = async (name) => (await import(pathToFileURL(path.resolve(handlers, name + '.mjs')))).handler;
     const rewrite = handlers && (await load('index_redirect')),
@@ -78,6 +87,100 @@ async function run() {
       assert.deepEqual((await design()).pieces, originalPieces);
       console.log('Resized tree in place');
     }
+    async function fireSound() {
+      await click('#sound');
+      const ambience = page.locator('input[type=checkbox]').first();
+      await ambience.check();
+      await page.waitForFunction(() => window.fires.length);
+      await ambience.uncheck();
+      await ambience.check();
+      assert.deepEqual(await page.evaluate(() => window.fires), [[2, 1.2]]);
+      await page.locator('input[type=checkbox]').last().check();
+      await click('#close');
+      console.log('Decoded and looped one stereo recording through ambience changes');
+    }
+    async function circleTree() {
+      await page.goto(origin + base + D.encode({ ...D.defaults(), pieces: [] }));
+      await fireSound();
+      await click('#tabs button:nth-child(2)');
+      const pin = () => page.mouse.click(720, 389);
+      await pin();
+      await page.waitForSelector('#anchor');
+      async function walk(key) {
+        const x = (await page.locator('#anchor').boundingBox()).x;
+        assert.ok(Math.abs(x - 714) < 6, 'Last pin is centred before ' + key + ' at ' + x);
+        console.log('Circling with', key, 'from', x);
+        await page.keyboard.down(key);
+        await page.waitForFunction(
+          (start) => document.querySelector('#anchor').getBoundingClientRect().x < start - 26,
+          x,
+        );
+        await page.keyboard.up(key);
+      }
+      await walk('d');
+      await pin();
+      await page.keyboard.press('l');
+      await page.waitForTimeout(950);
+      await pin();
+      await walk('ArrowRight');
+      await pin();
+      await click('#finish');
+      const { points } = (await design()).pieces.at(-1);
+      assert.equal(points.length, 4);
+      for (const i of [0, 2]) {
+        assert.ok(points[i + 1][0] > points[i][0], 'Circle right with a held key');
+        assert.equal(points[i + 1][1], points[i][1]);
+      }
+      assert.ok(points[2][1] > points[1][1]);
+      console.log('Walked and climbed while pinning lights', points);
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(portable + D.encode({ ...D.defaults(), pieces: [] }));
+      await fireSound();
+      await page.tap('#tabs button:nth-child(3)');
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, x, y) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
+        });
+      const tap = () => page.touchscreen.tap(195, 380);
+      await tap();
+      for (let i = 0; i < 7; i++) {
+        await touch('touchStart', 275, 357);
+        await touch('touchMove', 130, 369);
+        await touch('touchEnd');
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        assert.equal(await page.textContent('#anchors'), i + 1 + ' pinned', 'Swiping does not pin');
+        await tap();
+      }
+      await save('swipe');
+      const box = await page.locator('#stick').boundingBox();
+      const x = (await page.locator('#anchor').boundingBox()).x;
+      await touch('touchStart', box.x + box.width / 2, box.y + box.height / 2);
+      await touch('touchMove', box.x + box.width / 2 - 30, box.y + box.height / 2 + 3);
+      await page.waitForFunction(
+        (start) => document.querySelector('#anchor').getBoundingClientRect().x > start + 12,
+        x,
+      );
+      await touch('touchEnd');
+      await tap();
+      await page.tap('#finish');
+      const strand = (await design()).pieces.at(-1);
+      assert.equal(strand.type, 'tinsel');
+      assert.equal(strand.points.length, 9);
+      for (let i = 1; i < 8; i++) {
+        const [angle, level] = strand.points[i];
+        assert.equal(level, strand.points[0][1], 'Maintain height around tree');
+        const change = (angle - strand.points[i - 1][0] + 256) % 256;
+        assert.ok(change >= 39 && change <= 43, 'Stay centred through 360 degrees');
+      }
+      assert.ok(strand.points[8][0] < strand.points[7][0], 'Touch stick reverses the circle');
+      console.log('Pinned tinsel around an entire tree via swipes and stick', strand.points);
+      await cdp.detach();
+      assert.deepEqual(errors, []);
+    }
+    if (process.argv.includes('--circle')) return await circleTree();
     if (process.argv.includes('--resize')) {
       const tree = { ...D.defaults(), size: 2, pieces: D.example(0) };
       await page.goto(origin + base + D.encode(tree));
@@ -155,10 +258,7 @@ async function run() {
     await page.mouse.move(690, 404, { steps: 4 });
     await page.mouse.up();
     await click('#centre');
-    await click('#sound');
-    await page.locator('input[type=checkbox]').first().check();
-    await page.locator('input[type=checkbox]').last().check();
-    await click('#close');
+    await fireSound();
     await click('#settings');
     await resizeTree();
     await page.locator('#content select').last().selectOption('2');
@@ -178,6 +278,7 @@ async function run() {
     assert.equal(await page.getAttribute('body', 'data-mode'), 'play');
     assert.deepEqual(await design(), D.decode(hash));
     await save('restored');
+    await circleTree();
     await page.unrouteAll();
     await page.context().setOffline(true);
     await page.setViewportSize({ width: 390, height: 844 });

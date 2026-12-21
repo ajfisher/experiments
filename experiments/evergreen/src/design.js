@@ -43,7 +43,7 @@ const Design = (() => {
   ];
   const lights = [
     ['Candlelight', ['#ffb342', '#ffd888', '#ffac31']],
-    ['Classic', ['#ff2645', '#ffb123', '#11ff80', '#349aff', '#ff50bb']],
+    ['Classic', ['#ff301d', '#ffb138', '#23c66e', '#3e87ff', '#ec408a']],
     ['Ice', ['#70ccff', '#defbff', '#8f9aff']],
     ['Candy', ['#ff1d6b', '#ac61ff', '#48eeff']],
     ['White', ['#fffaff']],
@@ -70,6 +70,20 @@ const Design = (() => {
   const defaults = () => ({ room: 0, size: 1, theme: 0, day: 0, fire: true, brightness: 85, pieces: [] });
   const turn = Math.PI * 2;
   const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
+  // Angles follow the same convention as pins. A sideways step only changes
+  // azimuth, while a radial step keeps the same branch height in the frame.
+  function circle(position, pitch, height, turnBy, step) {
+    const { x, z } = position;
+    const angle = Math.atan2(x, z) + turnBy;
+    const distance = Math.hypot(x, z);
+    const radius = clamp(distance + step, height * 0.46 + 0.3, 4.48);
+    return {
+      angle,
+      x: Math.sin(angle) * radius,
+      z: Math.cos(angle) * radius,
+      pitch: Math.atan2(Math.tan(pitch) * distance, radius),
+    };
+  }
   const anchor = (a, h) => [Math.round((a * 256) / turn) & 255, Math.round(clamp(h, 0.14, 1) * 255)];
   const angle = (p) => (p[0] * turn) / 256;
   // Interpolate on the surface along the short arc, including across the URL seam.
@@ -93,7 +107,15 @@ const Design = (() => {
     ];
     return p.power * 0.01 * effect[p.pattern];
   }
-  const strand = (palette) => ({ type: 'light', style: 0, palette, pattern: 1, speed: 5, power: 95, points: [] });
+  const strand = (palette) => ({
+    type: 'light',
+    style: 0,
+    palette,
+    pattern: 1,
+    speed: 5,
+    power: 95,
+    points: [],
+  });
   function example(theme) {
     const [, items, palette, trim] = themes[theme];
     const bulbs = strand(palette);
@@ -218,6 +240,7 @@ const Design = (() => {
     sizes,
     rooms,
     clamp,
+    circle,
     turn,
     anchor,
     angle,

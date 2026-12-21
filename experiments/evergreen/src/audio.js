@@ -14,34 +14,50 @@ function createAudio() {
     return node;
   }
 
-  // Two independent stereo beds drift against each other. A short, much
-  // brighter burst of noise on top of the low rumble makes a log pop.
-  function atmosphere(output, fire) {
-    const rate = 22050;
-    const length = rate * (fire ? 13 : 19);
-    const buffer = ctx.createBuffer(2, length, rate);
-    for (let channel = 0; channel < 2; channel++) {
-      const data = buffer.getChannelData(channel);
-      let low = 0,
-        high = 0,
-        spark = 0;
-      for (let i = 0; i < length; i++) {
-        const noise = random();
-        low += (noise - low) * (fire ? 0.074 : 0.038);
-        high += (noise - high) * 0.48;
-        if (fire && Math.random() < 0.0008) spark = 0.02 + Math.random() ** 5 * 0.28;
-        spark *= 0.995;
-        const t = i / rate;
-        const gust = 0.13 + 0.05 * Math.sin(0.72 * t) + 0.03 * Math.sin(1.7 * t + channel);
-        const fade = Math.min(1, i / 800, (length - i) / 800);
-        data[i] = fade * (low * gust + high * spark);
-      }
-    }
+  function loop(buffer, output, offset = 0) {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
+    source.loopStart = offset;
     source.connect(output);
-    source.start();
+    source.start(0, offset);
+  }
+
+  async function fireplace() {
+    const raw = atob(document.getElementById('hearth').textContent);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const buffer = await ctx.decodeAudioData(bytes.buffer);
+    // Overlap the beginning of the field recording with its end, then
+    // wrap to the sample immediately after that overlap on each pass.
+    const overlap = Math.round(buffer.sampleRate * 1.2);
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+      const channel = buffer.getChannelData(ch);
+      for (let i = 0; i < overlap; i++) {
+        const j = channel.length - overlap + i;
+        const angle = (i * Math.PI) / (2 * overlap);
+        channel[j] = channel[j] * Math.cos(angle) + channel[i] * Math.sin(angle);
+      }
+    }
+    loop(buffer, hearth, overlap / buffer.sampleRate);
+  }
+
+  function breeze() {
+    const rate = 22050;
+    const length = rate * 19;
+    const buffer = ctx.createBuffer(2, length, rate);
+    for (let channel = 0; channel < 2; channel++) {
+      const data = buffer.getChannelData(channel);
+      let low = 0;
+      for (let i = 0; i < length; i++) {
+        low += (random() - low) * 0.028;
+        const t = i / rate;
+        const gust = 0.085 + 0.031 * Math.sin(0.72 * t) + 0.02 * Math.sin(1.7 * t + channel);
+        const fade = Math.min(1, i / 800, (length - i) / 800);
+        data[i] = fade * low * gust;
+      }
+    }
+    loop(buffer, wind);
   }
 
   function setup(AudioContext) {
@@ -49,8 +65,7 @@ function createAudio() {
     const master = gain(ctx.destination, 0.8);
     wind = gain(master);
     hearth = gain(master);
-    atmosphere(wind, false);
-    atmosphere(hearth, true);
+    breeze();
 
     // A shared, softly damped room response for the instruments and objects.
     const room = ctx.createConvolver();
@@ -71,6 +86,7 @@ function createAudio() {
     effects = gain(dry);
     felt = ctx.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, 0.36, 0.14, 0.06, 0.025]));
     document.addEventListener('visibilitychange', mix);
+    return fireplace().catch((error) => console.warn('Fireplace audio unavailable', error));
   }
 
   function tone(bus, midi, at, volume, length, attack = 0.006, ratio = 1, wave = null) {

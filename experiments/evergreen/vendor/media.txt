@@ -1,0 +1,13 @@
+The following assets are distributed under Creative Commons Zero (CC0 1.0).
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Fireplace wood crackling by Sadiquecat on Freesound, pitched down, EQ'd,
+compressed and converted to stereo MP3 for the fireplace.
+https://freesound.org/people/Sadiquecat/sounds/707262/
+
+Wood Floor by Dimitrios Savva on Poly Haven, diffuse map converted to WebP.
+https://polyhaven.com/a/wood_floor
+
+Snowy Hillside by Andreas Mischok on Poly Haven, resized tone-mapped panorama
+converted to WebP for the view through the windows.
+https://polyhaven.com/a/snowy_hillside

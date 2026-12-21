@@ -9,6 +9,10 @@ dist:
 portable:
 	$(guard) build node build.cjs --portable
 
+.PHONY: test-circle
+test-circle:
+	$(guard) focused node --test --test-name-pattern='circle' design.test.cjs
+
 test-hash:
 	$(guard) focused node --test --test-name-pattern='share hash' design.test.cjs
 
@@ -29,6 +33,6 @@ browser:
 preview: dist
 	$(guard) build node browser.cjs --preview
 
-.PHONY: placement resize
-placement resize:
+.PHONY: placement resize circle
+placement resize circle:
 	$(guard) focused node browser.cjs --$@

@@ -1,7 +1,8 @@
 # Evergreen
 
-A first-person WebGL Christmas tree decorator. The project is a draft. Both
-rooms, the tree, the decorations and the audio are generated locally.
+A first-person WebGL Christmas tree decorator. The project is a draft.
+The rooms, tree and decorations render locally. Bundled textures, music and
+fireplace audio work offline.
 
 ## Run
 
@@ -22,9 +23,12 @@ The slashless path works with the collection’s edge rewrite.
   come down. C centres the tree. Touch screens have a movement stick and
   buttons. Drag to look and tap to hang.
 * Pick a decoration and click a branch. Toppers attach near the tip. For
-  lights or tinsel, click two or more branches. Walk between pins to reach
-  the other side. Finish with Enter or the button. Escape cancels. Under
-  Lights, open Settings and select a strand to adjust its bulbs, colour,
+  lights or tinsel, click two or more branches. In those tabs, A/D, the
+  left and right arrows, sideways swipes and the touch stick circle the
+  tree at a fixed distance. Drag vertically to tilt. W/S or up/down moves
+  closer or further away on the floor. The ladder follows you as you turn.
+  Switch tools to walk freely. Finish with Enter or the button. Escape
+  cancels. Under Lights, open Settings and select a strand to adjust its bulbs, colour,
   brightness, pattern and speed. Some settings produce flickering light.
 * Z undoes, Y redoes and E toggles removal. O starts a slow orbit with a
   pause button and a JPEG camera. The speaker opens independent switches
@@ -39,7 +43,9 @@ The slashless path works with the collection’s edge rewrite.
 ## Rendering and checks
 
 The renderer uses a procedural fir, instanced decorations, a reflection probe
-of the room, cached shadows and a small pool of local lights. A tapered
+of the room, cached shadows and a small pool of local lights. High detail
+adds individual outer needles and a depth-tested lens pass for background
+softness, highlight diffusion and film grain. A tapered
 surface approximates branch tips for picking. Decorations scale with the tree.
 Automatic graphics reduces render resolution under sustained load, then
 reduces foliage, lights and shadow detail. High and Low override it.
@@ -51,7 +57,8 @@ intercept hosted requests locally, exercise both path forms and run the
 portable file offline. Set `EVERGREEN_PREVIEWS=1` to keep captures in the
 ignored project build directory. Set `AJF_HANDLERS` to exercise the local
 edge handlers. From the project directory, `make test-hash` and
-`make test-design` run focused model checks. After `make dist`, use
+`make test-circle` run focused model checks. After `make dist portable`, use
+`make circle` for keyboard, touch and audio checks or
 `make placement` for the single browser placement check.
 
 ## Credits
@@ -63,5 +70,10 @@ edge handlers. From the project directory, `make test-hash` and
   Latin 600 is bundled under the [SIL Open Font Licence](vendor/Cormorant-OFL.txt).
   Schibsted Grotesk comes from the [collection fonts](../../gallery/fonts/).
   Both editions include the licences.
-* Original procedural art, sound effects and score. Web Audio synthesises
-  piano, bells, wind and fire without samples.
+* Web Audio synthesises the original score, wind and decoration sounds.
+  The stereo fireplace loop uses [Fireplace wood crackling by Sadiquecat](https://freesound.org/people/Sadiquecat/sounds/707262/)
+  with a lower pitch, reduced treble, compressed peaks and a crossfade.
+* [Wood Floor by Dimitrios Savva](https://polyhaven.com/a/wood_floor)
+  and [Snowy Hillside by Andreas Mischok](https://polyhaven.com/a/snowy_hillside)
+  provide the oak grain and window views. Both textures and the fireplace
+  recording are [CC0](vendor/media.txt).

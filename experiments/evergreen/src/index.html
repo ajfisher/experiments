@@ -85,12 +85,15 @@
 <div id="toast" role="status" hidden></div>
 <div id="loading">Lighting the lodge…</div>
 <template id="licences">@@licences</template>
+<img hidden alt="" id="wood" src="data:image/webp;base64,@@wood">
+<img hidden alt="" id="snow" src="data:image/webp;base64,@@snow">
+<script type="application/octet-stream" id="hearth">@@hearth</script>
 <script>@@three</script>
 <script>
-(() => {
+window.addEventListener('load', () => {
 'use strict';
 @@script
-})();
+});
 </script>
 </body>
 </html>

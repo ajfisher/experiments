@@ -8,6 +8,7 @@ function world(canvas, onQuality) {
   renderer.toneMappingExposure = 1.16;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
+  const lens = createLens(renderer);
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(44, 1, 0.035, 28);
   const ladder = createLadder();
@@ -29,7 +30,8 @@ function world(canvas, onQuality) {
     viewAngle = 0,
     zoom = 1,
     paused = false;
-  let climbed = false,
+  let circling = false,
+    climbed = false,
     floorView,
     startSwing = -10,
     time = 0,
@@ -149,7 +151,7 @@ function world(canvas, onQuality) {
     climbed = false;
     viewAngle = 0;
     zoom = 1;
-    ladder.visible = mode === 'play';
+    ladder.visible = mode === 'play' && !circling;
     ladder.rotation.y = 0.53;
     ladder.position.set(height * 0.41 + 1.02, 0, -0.85);
     renderer.shadowMap.needsUpdate = true;
@@ -166,6 +168,7 @@ function world(canvas, onQuality) {
     );
     renderer.setPixelRatio(density * autoScale);
     renderer.setSize(width, screen, false);
+    lens.resize(low ? 0 : canvas.width, canvas.height);
     if (!height) return;
     const pos = target.position.clone(),
       q = target.quaternion.clone();
@@ -176,6 +179,7 @@ function world(canvas, onQuality) {
     }
   }
   function load(state, nextMode) {
+    circling = false;
     mode = nextMode;
     data = state;
     paused = false;
@@ -189,9 +193,50 @@ function world(canvas, onQuality) {
     camera.quaternion.copy(target.quaternion);
     camera.updateMatrixWorld();
   }
+  function orbitStep(turnBy, step = 0) {
+    const p = target.position;
+    const next = D.circle(p, target.rotation.x, height, turnBy, climbed ? 0 : step);
+    p.set(next.x, p.y, next.z);
+    target.rotation.set(clamp(next.pitch, -1.42, 1.42), next.angle, 0);
+    if (climbed) {
+      // Bring the ladder along, and step down on the same side afterwards.
+      ladder.rotation.y = next.angle;
+      ladder.position.set(p.x / 1.14, 0, p.z / 1.14);
+      const { x, z } = floorView.pos;
+      const r = Math.min(4.48, Math.hypot(x, z));
+      floorView.pos.set(Math.sin(next.angle) * r, floorView.pos.y, Math.cos(next.angle) * r);
+      floorView.q.setFromEuler(new T.Euler(floorView.pitch, next.angle, 0, 'YXZ'));
+    }
+  }
+  function circleTree(on) {
+    if (circling === on) return;
+    circling = on;
+    // Keep the parked ladder out of the path, including its pick target.
+    ladder.visible = !on;
+    renderer.shadowMap.needsUpdate = true;
+    if (!on) {
+      const p = target.position;
+      if (!climbed && Math.hypot(p.x - ladder.position.x, p.z - ladder.position.z) < 0.6)
+        ladder.position.x *= -1;
+      return;
+    }
+    const p = target.position;
+    const r = Math.hypot(p.x, p.z);
+    const aim = p.y + Math.tan(target.rotation.x) * r;
+    const facing = (p.x * Math.sin(target.rotation.y) + p.z * Math.cos(target.rotation.y)) / r;
+    const recentre = facing < 0.8 || aim < 0.1 * height || aim > height;
+    if (recentre) target.rotation.x = Math.atan2(height * (climbed ? 0.83 : 0.53) - p.y, r);
+    orbitStep(0);
+    switching = recentre || facing < 0.999 || camera.position.distanceTo(p) > 0.01 ? 0.48 : 0;
+  }
   function climb() {
     if (!climbed) {
-      floorView = { pos: target.position.clone(), q: target.quaternion.clone(), zoom };
+      floorView = {
+        pos: target.position.clone(),
+        q: target.quaternion.clone(),
+        pitch: target.rotation.x,
+        zoom,
+      };
       const a = Math.atan2(target.position.x, target.position.z);
       ladder.rotation.y = a;
       const r = height * 0.46 + 0.61;
@@ -219,7 +264,13 @@ function world(canvas, onQuality) {
     const down = (a, b) => Number(keys.has(a) || keys.has(b));
     const x = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick.x;
     const z = down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp') + stick.y;
-    if (!(x || z) || climbed) return;
+    if (!(x || z)) return;
+    if (circling) {
+      const step = dt / Math.max(Math.hypot(x, z), 1);
+      orbitStep(x * step * 0.92, z * step * 1.65);
+      return;
+    }
+    if (climbed) return;
     const p = target.position;
     const move = new V(x, 0, z).applyAxisAngle(new V(0, 1, 0), target.rotation.y);
     p.addScaledVector(move, (dt * 1.87) / Math.max(move.length(), 1));
@@ -247,7 +298,8 @@ function world(canvas, onQuality) {
     }
     const e = target.rotation,
       speed = 0.004 / zoom;
-    e.y -= dx * speed;
+    if (circling) orbitStep((-dx * Math.max(0.004, 2.7 / width)) / zoom);
+    else e.y -= dx * speed;
     e.x = clamp(e.x - dy * speed, -1.42, 1.42);
     e.z = 0;
     target.rotation.copy(e);
@@ -306,12 +358,14 @@ function world(canvas, onQuality) {
       a = D.angle(p),
       r = firRadius(y, height) + 0.025;
     const v = new V(Math.sin(a) * r, y, Math.cos(a) * r).project(camera);
-    return [width * (0.5 + 0.5 * v.x), screen * (0.5 - 0.5 * v.y), v.z > 0 && v.z < 1];
+    const front = camera.position.x * Math.sin(a) + camera.position.z * Math.cos(a) > r;
+    return [width * (0.5 + 0.5 * v.x), screen * (0.5 - 0.5 * v.y), front && v.z > 0 && v.z < 1];
   }
   function render() {
     room.update(time, data.day, data.fire, data.brightness / 100);
     decor.update(time, canvas.height, time - startSwing);
     renderer.render(scene, camera);
+    if (!low) lens.expose(camera, height);
   }
   function tick(now) {
     const delta = (now - last) / 1000;
@@ -360,6 +414,7 @@ function world(canvas, onQuality) {
     project,
     tick,
     setQuality,
+    circleTree,
     get climbed() {
       return climbed;
     },

@@ -22,6 +22,7 @@ function createFir(scene, height, low) {
   }
   const roll = random(871),
     detail = random(94),
+    tips = random(371),
     paint = random(12);
   const radial = (angle, radius = 1, y = 0) => new V(Math.sin(angle) * radius, y, Math.cos(angle) * radius);
   const mix = (a, b, t) => a.clone().lerp(b, t);
@@ -54,6 +55,13 @@ function createFir(scene, height, low) {
       const j = xyz.length / 3 - 4;
       faces.push(j, j + 1, j + 2, j + 2, j + 1, j + 3);
     }
+    function blade(a, b, tip, tint, highlight) {
+      const i = xyz.length / 3;
+      vertex(a, tint);
+      vertex(b, tint);
+      vertex(tip, highlight);
+      faces.push(i, i + 1, i + 2);
+    }
     function finish(shapeNormals) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
@@ -74,11 +82,11 @@ function createFir(scene, height, low) {
       root.add(mesh);
       xyz.length = colors.length = uv.length = faces.length = 0;
     }
-    return { vertex, join, finish };
+    return { vertex, join, blade, finish };
   }
 
-  // Two variants of a fir shoot viewed through its axis. Three ranks of
-  // needles overlap the woody core. Paint each tip separately to catch light.
+  // Two ranks of needles either side of the stem. Leave space between
+  // needles, so the bough behind a shoot is visible at close range.
   const needles = texture(512, 512, (ctx) => {
     for (let variant = 0; variant < 2; variant++) {
       ctx.save();
@@ -88,29 +96,30 @@ function createFir(scene, height, low) {
       ctx.moveTo(0, 510);
       for (let i = 0; i <= 20; i++) ctx.lineTo(stem(i / 20), 490 - 21 * i);
       ctx.strokeStyle = '#9e7953';
-      ctx.lineWidth = 9;
+      ctx.lineWidth = 6;
       ctx.stroke();
-      for (let rank = 0; rank < 3; rank++) {
-        for (let i = 0; i < 144; i++) {
-          const t = (i + paint()) / 144;
+      const count = variant ? 115 : 172;
+      for (let rank = 0; rank < 2; rank++) {
+        for (let i = 0; i < count; i++) {
+          const t = (i + paint()) / count;
           const splay =
             (i % 2 ? 1 : -1) *
-            (1.04 + paint() * 0.49 - 0.25 * t - 0.27 * rank) *
-            Math.min(1, (variant ? 3.4 : 6.3) * (1 - t) + 0.09);
-          const length = (67 + 47 * paint()) * (1 - rank * 0.15 - t * 0.14);
-          const value = Math.round(149 + 65 * paint() + 12 * rank + 16 * t);
+            (0.88 + paint() * 0.52 - 0.11 * t - 0.33 * rank) *
+            Math.min(1, (variant ? 3.4 : 6.3) * (1 - t) + 0.15);
+          const length = (73 + 38 * paint()) * (1 - rank * 0.17 - t * 0.12);
+          const value = Math.round(139 + 73 * paint() + 14 * rank + 12 * t);
           ctx.save();
           ctx.translate(stem(t), 489 - 408 * t);
           ctx.rotate(splay);
           const tint = ctx.createLinearGradient(0, 0, 0, -length);
-          tint.addColorStop(0, 'rgb(110,139,129)');
-          tint.addColorStop(0.66, 'rgb(' + [value * 0.87, value, value * 0.96].join(',') + ')');
-          tint.addColorStop(1, 'rgb(225,251,226)');
+          tint.addColorStop(0, 'rgb(112,124,110)');
+          tint.addColorStop(0.66, 'rgb(' + [value * 0.98, value, value * 0.95].join(',') + ')');
+          tint.addColorStop(1, 'rgb(233,241,219)');
           ctx.fillStyle = tint;
           ctx.beginPath();
           ctx.moveTo(-2, 0);
-          ctx.quadraticCurveTo(-5, -length * 0.55, 0, -length);
-          ctx.quadraticCurveTo(5, -length * 0.5, 2, 0);
+          ctx.quadraticCurveTo(-3.4, -length * 0.55, 0, -length);
+          ctx.quadraticCurveTo(4, -length * 0.5, 2, 0);
           ctx.fill();
           if (rank > 0) {
             ctx.beginPath();
@@ -128,10 +137,11 @@ function createFir(scene, height, low) {
   });
   const leaf = batch('Fraser fir • needle sprays', {
     map: needles,
-    alphaTest: 0.31,
-    roughness: 0.78,
-    envMapIntensity: 0.37,
+    alphaTest: low ? 0.27 : 0.33,
+    roughness: 0.83,
+    envMapIntensity: 0.34,
   });
+  const bristles = batch('Individual fir needles', { roughness: 0.72, envMapIntensity: 0.32 }, false);
   const wood = batch('Bark', { roughness: 1, envMapIntensity: 0.13 });
   const trim = batch('Brass and satin', { roughness: 0.34, metalness: 0.56 });
   const gold = color(0xecad4e);
@@ -164,10 +174,30 @@ function createFir(scene, height, low) {
     right.normalize().applyAxisAngle(axis, (detail() - 0.5) * 1.4);
     const radius = Math.hypot(end.x, end.z);
     const light = Math.min(1, radius / Math.max(firRadius(end.y, H), 0.005));
-    const tint = color(0x36aa87).lerp(color(0x94c955), detail() * 0.74);
-    tint.multiplyScalar((0.72 + detail() * 0.86) * (0.42 + 0.58 * light * light));
-    const width = len * (0.245 + detail() * 0.113);
-    const curl = len * (detail() * 0.18 - 0.04);
+    const tint = color(0x55997b).lerp(color(0x99bb6c), detail() * 0.76);
+    tint.multiplyScalar((0.8 + detail() * 0.62) * (0.4 + 0.6 * light * light));
+    const width = len * (0.237 + detail() * 0.109);
+    const curl = len * (detail() * 0.22 - 0.065);
+    // On exposed shoots, give the silhouette real needles spiralling around
+    // the bent twig. These share one batch, including when seen from below.
+    if (!low && outer && len > 0.071 && light > 0.74) {
+      const cross = new V(),
+        side = new V();
+      const dark = tint.clone().multiplyScalar(0.26);
+      const bright = tint.clone().multiplyScalar(1.26);
+      for (let j = 0; j < 30; j++) {
+        const t = (j + tips()) / 32;
+        const p = mix(base, end, t);
+        p.y -= curl * (1 - Math.abs(t * 2 - 1));
+        cross.copy(right).applyAxisAngle(axis, 2.4 * j + tips());
+        side.crossVectors(axis, cross).multiplyScalar(0.0009 + 0.0006 * tips());
+        const tip = p
+          .clone()
+          .addScaledVector(cross, width * (0.43 + 0.58 * tips()) * (1 - t ** 8))
+          .addScaledVector(axis, len * (0.07 + 0.12 * tips()));
+        bristles.blade(p.clone().sub(side), p.add(side), tip, dark, bright);
+      }
+    }
     const count = low && !outer ? 1 : 2;
     for (let k = 0; k < count; k++) {
       const u = detail() < 0.5 ? 0 : 0.5;
@@ -208,17 +238,29 @@ function createFir(scene, height, low) {
   // Each whorl has its own bearing. Leading stems droop under their weight
   // then lift again near the ends, with shorter forks towards the tips.
   for (let ring = 0; ring < 17; ring++) {
-    const level = H * (0.151 + 0.8 * (1 - Math.pow(1 - ring / 16, 1.15)));
+    const level = H * (0.16 + 0.79 * (1 - Math.pow(1 - ring / 16, 1.15)));
     const branches = Math.round(4.5 + firRadius(level, H) * 15);
     for (let j = 0; j < branches; j++) {
       const angle = ring * 2.4 + (tau * (j + roll() * 0.37)) / branches;
-      const y = level + (roll() - 0.5) * 0.068;
-      const r = firRadius(y, H) * (0.904 + 0.15 * roll());
-      const turn = (roll() - 0.5) * 0.24;
-      const rise = (0.1 + 0.21 * roll()) * r;
-      const dip = 0.045 * r;
+      const y = level + (roll() - 0.5) * 0.098;
+      // Broad and recessed tiers, with a different leading side at each level.
+      const growth = 0.044 * Math.cos(ring * 2.7) + 0.042 * Math.sin(angle * 3 + ring * 1.2);
+      const r = firRadius(y, H) * (0.885 + 0.187 * roll() + growth);
+      const turn = (roll() - 0.5) * 0.34;
+      const rise = (0.12 + 0.26 * roll()) * r;
+      const dip = (0.042 + 0.034 * Math.cos(angle * 4 + ring)) * r;
+      // Some leaders have an extra season's growth. Restrict it to the
+      // ends, so the ornament anchors still sit inside the denser boughs.
+      const long = Math.sin(2.32 * ring + 0.83 * j) + 0.32 * Math.cos(5 * angle) > 0.52;
+      const reach = long ? Math.min(0.147, r * 0.36) * (0.54 + 0.46 * Math.sin(j) ** 2) : 0;
+      const bend = 0.15 + 0.52 * Math.cos(angle + ring * 1.8);
       function stem(t) {
-        return radial(angle + turn * t, r * t, y + rise * (1 - t) ** 2 - 4 * dip * t * (1 - t));
+        const extra = reach * t ** 3;
+        return radial(
+          angle + turn * t,
+          r * t + extra,
+          y + rise * (1 - t) ** 2 - 4 * dip * t * (1 - t) + extra * bend,
+        );
       }
       for (let k = 0; k < 4; k++) {
         tube(wood, stem(k / 4), stem((k + 1) / 4), r * (5 - k) * 0.003, r * (4 - k) * 0.003, 5, bark);
@@ -231,11 +273,11 @@ function createFir(scene, height, low) {
           const start = stem(t + (roll() - 0.5) * 0.055);
           const heading = angle + turn * t + sign * (0.56 + roll() * 0.49);
           const len = Math.min(0.32, r * (1 - t) * (0.91 + roll() * 0.21));
-          const tip = start.clone().add(radial(heading, len, len * (roll() * 0.53 - 0.15)));
+          const tip = start.clone().add(radial(heading, len, len * (roll() * 0.54 - 0.21)));
           frond(start, tip);
         }
         const point = stem(t);
-        const needle = radial(angle + roll() - 0.5, Math.min(r * (1 - t), 0.125), 0.035 + 0.088 * roll());
+        const needle = radial(angle + roll() - 0.5, Math.min(r * (1 - t), 0.139), 0.013 + 0.095 * roll());
         shoot(point, point.clone().add(needle), false);
       }
     }
@@ -244,6 +286,7 @@ function createFir(scene, height, low) {
     const top = H - i * 0.013;
     shoot(new V(0, top - 0.14, 0), radial(i * 2.4, firRadius(top, H), top));
   }
+  if (!low) bristles.finish();
   // Shade the cross-section like a rounded tuft. The bent normals soften the
   // lighting transition between intersecting strips without extra triangles.
   leaf.finish(({ position, normal }) => {
@@ -317,8 +360,26 @@ function createFir(scene, height, low) {
     opacity: 0.65,
     depthWrite: false,
   });
-  function shadow(x, y, z, w, d, angle = 0) {
-    const blob = new THREE.Mesh(shadowGeometry, shadowMaterial);
+  // Match the contact patch to a box footprint. A tight dark edge merges
+  // into the wider, softer falloff over the pile of the rug.
+  const contact = texture(128, 128, (ctx) => {
+    const mask = ctx.createImageData(128, 128);
+    for (let i = 0; i < 128 * 128; i++) {
+      const dx = Math.max(0, Math.abs((i % 128) - 63.5) - 34);
+      const dy = Math.max(0, Math.abs(Math.floor(i / 128) - 63.5) - 34);
+      const dist = Math.hypot(dx, dy);
+      mask.data[i * 4 + 3] = 140 * Math.exp(-dist / 4.5) + 115 * Math.exp((-dist * dist) / 230);
+    }
+    ctx.putImageData(mask, 0, 0);
+  });
+  const packageShadow = new THREE.MeshBasicMaterial({
+    map: contact,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+  });
+  function shadow(x, y, z, w, d, angle = 0, material = shadowMaterial) {
+    const blob = new THREE.Mesh(shadowGeometry, material);
     blob.rotation.set(-Math.PI / 2, angle, 0, 'YXZ');
     blob.position.set(x, y, z);
     blob.scale.set(w, d, 1);
@@ -327,38 +388,84 @@ function createFir(scene, height, low) {
   shadow(0, 0, 0, 2.86, 2.86);
 
   const wrapping = texture(768, 256, (ctx) => {
-    ['#8c1321', '#1a5140', '#ead2a3'].forEach((bg, index) => {
+    ['#8c1423', '#174139', '#e9daba'].forEach((bg, index) => {
       ctx.save();
       ctx.translate(256 * index, 0);
+      ctx.beginPath();
+      ctx.rect(0, 0, 256, 256);
+      ctx.clip();
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, 256, 256);
-      ctx.fillStyle = index === 2 ? '#a63228' : '#e8bd71';
-      for (let i = 0; i < 8; i++) {
-        for (let j = 0; j < 8; j++) {
-          ctx.save();
-          ctx.translate(i * 32 + 16, j * 32 + 16);
-          ctx.beginPath();
-          if ((i + j) % 2) ctx.arc(0, 0, 2.5, 0, tau);
-          else {
-            for (let k = 0; k < 12; k++) {
-              const r = k % 2 ? 3 : 10;
-              ctx.lineTo(r * Math.cos((k * tau) / 12), r * Math.sin((k * tau) / 12));
-            }
+      if (index === 1) {
+        // Two directions of the weave are just visible in the tartan checks.
+        ctx.translate(128, 128);
+        for (let axis = 0; axis < 2; axis++) {
+          ctx.rotate(Math.PI / 2);
+          for (let i = -128; i <= 128; i += 64) {
+            ctx.fillStyle = '#77121ebd';
+            ctx.fillRect(i - 10, -128, 20, 256);
+            ctx.fillStyle = '#160c18a6';
+            ctx.fillRect(i + 15, -128, 6, 256);
+            ctx.fillRect(i - 21, -128, 6, 256);
+            ctx.fillStyle = '#edb855';
+            ctx.fillRect(i + 30, -128, 2, 256);
+            ctx.fillStyle = '#e6ddc288';
+            ctx.fillRect(i - 1, -128, 2, 256);
           }
-          ctx.fill();
-          ctx.restore();
+        }
+      } else {
+        for (let i = 0; i < 6; i++) {
+          for (let j = 0; j < 6; j++) {
+            ctx.save();
+            ctx.translate(((i + 0.5) * 256) / 6, ((j + 0.5) * 256) / 6);
+            ctx.rotate(((i + j) * Math.PI) / 2);
+            if (index === 2) {
+              for (const sign of [-1, 1]) {
+                ctx.fillStyle = sign > 0 ? '#206045' : '#1b4132';
+                ctx.beginPath();
+                ctx.moveTo(0, 4);
+                ctx.quadraticCurveTo(0, -7, 16 * sign, -11);
+                ctx.quadraticCurveTo(14 * sign, 2, 0, 4);
+                ctx.fill();
+              }
+              ctx.fillStyle = '#b52021';
+              for (const [x, y] of [
+                [-4, 5],
+                [4, 4],
+                [1, 11],
+              ]) {
+                ctx.beginPath();
+                ctx.arc(x, y, 4, 0, tau);
+                ctx.fill();
+              }
+            } else {
+              ctx.fillStyle = '#e8bd71';
+              ctx.beginPath();
+              if ((i + j) % 2) ctx.arc(0, 0, 2.5, 0, tau);
+              else {
+                for (let k = 0; k < 12; k++) {
+                  const r = k % 2 ? 3 : 11;
+                  ctx.lineTo(r * Math.cos((k * tau) / 12), r * Math.sin((k * tau) / 12));
+                }
+              }
+              ctx.fill();
+            }
+            ctx.restore();
+          }
         }
       }
       ctx.restore();
     });
+    ctx.fillStyle = '#fff3d20c';
+    for (let i = 0; i < 768; i += 3) ctx.fillRect(i, 0, 1, 256);
   });
-  const paper = batch('Star print paper', { map: wrapping, roughness: 0.66 });
+  const paper = batch('Printed wrapping paper', { map: wrapping, roughness: 0.61 });
   const white = color(0xffffff);
   function gift(x, z, width, depth, h, angle, pattern) {
     const y = 0.027;
     const satin = pattern === 2 ? color(0xbe1c24) : gold;
     const point = (u, v, w) => new V(u, v, w).applyAxisAngle(up, angle).add(new V(x, y, z));
-    shadow(x, y - 0.001, z, width * 1.94, depth * 1.94, angle);
+    shadow(x, y - 0.001, z, width * 1.88, depth * 1.88, angle, packageShadow);
     function wrap(a, b, bottom, top, material, tint) {
       const corners = [
         [-a, b],

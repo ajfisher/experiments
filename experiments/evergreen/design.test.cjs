@@ -125,3 +125,29 @@ test('patterns respect power and speed, with distinct spatial and temporal rhyth
   });
   assert.equal(new Set(rhythms).size, D.patterns.length);
 });
+
+test('circle the tree continuously through the seam at every height', () => {
+  for (const height of D.sizes) {
+    let pos = { x: 0, z: 3 };
+    const pitch = -0.31;
+    for (let i = 1; i <= 256; i++) {
+      const next = D.circle(pos, pitch, height, D.turn / 256, 0);
+      assert.equal(D.anchor(next.angle, 0.5)[0], i % 256);
+      assert.ok(Math.abs(Math.hypot(next.x, next.z) - 3) < 1e-10);
+      assert.ok(Math.abs(next.pitch - pitch) < 1e-10);
+      pos = next;
+    }
+    const back = D.circle(pos, pitch, height, -D.turn / 256, 0);
+    assert.equal(D.anchor(back.angle, 0.5)[0], 255);
+  }
+});
+
+test('circle keeps radial movement clear of branches and walls and holds aim height', () => {
+  for (const height of D.sizes) {
+    const near = D.circle({ x: 4, z: 0 }, 0.32, height, 0, -10);
+    assert.ok(near.x > height * 0.46);
+    const far = D.circle(near, near.pitch, height, 0, 10);
+    assert.equal(far.x, 4.48);
+    assert.ok(Math.abs(Math.tan(far.pitch) * far.x - 4 * Math.tan(0.32)) < 1e-10);
+  }
+});

@@ -27,18 +27,33 @@ const css =
   font('vendor/cormorant', 'Cormorant', '600') +
   font('../../gallery/fonts/schibsted-grotesk-latin-wght-normal', 'Schibsted', '400 900') +
   read('src/style.css');
-const script = ['design', 'fir', 'rooms', 'decor', 'ladder', 'world', 'audio', 'ui']
+const script = ['design', 'fir', 'rooms', 'decor', 'ladder', 'lens', 'world', 'audio', 'ui']
   .map((name) => read('src/' + name + '.js'))
   .join('\n');
 const three = read('vendor/three.min.js');
 new Function(three);
 new Function(script);
-const licences = ['vendor/LICENSE', 'vendor/Cormorant-OFL.txt', '../../gallery/fonts/schibsted-grotesk-OFL.txt']
+const licences = [
+  'vendor/media.txt',
+  'vendor/LICENSE',
+  'vendor/Cormorant-OFL.txt',
+  '../../gallery/fonts/schibsted-grotesk-OFL.txt',
+]
   .map(read)
   .join('\n')
   .replaceAll('&', '&amp;')
   .replaceAll('<', '&lt;');
-const fields = { licences, css, three, script, description };
+const media = (name) => fs.readFileSync('vendor/' + name).toString('base64');
+const fields = {
+  licences,
+  css,
+  three,
+  script,
+  description,
+  wood: media('wood.webp'),
+  snow: media('snow.webp'),
+  hearth: media('hearth.mp3'),
+};
 const page = read('src/index.html').replace(/@@([a-z]+)/g, (_, key) => {
   if (!Object.hasOwn(fields, key)) throw Error('Unknown template key ' + key);
   return fields[key];
