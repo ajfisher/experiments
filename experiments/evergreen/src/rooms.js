@@ -1,5 +1,39 @@
 'use strict';
 
+// Intersect the reflected ray with the room, then look up that point from
+// the probe. A low ornament reflects the carpet and the floor picks up the
+// windows at grazing angles. Both use Three's roughness-filtered cubemap.
+function roomReflections(shader) {
+  shader.vertexShader =
+    'varying vec3 vFitting;\n' +
+    shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+     vec4 fitting = vec4(transformed,1.);
+     #ifdef USE_INSTANCING
+       fitting = instanceMatrix * fitting;
+     #endif
+     vFitting = (modelMatrix * fitting).xyz;`,
+    );
+  const environment = THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
+    'vec4 envMapColor = textureCubeUV( envMap, reflectVec, roughness );',
+    `vec3 wall = mix(vec3(-6.,0.,-6.), vec3(6.,5.4,6.), step(vec3(0.),reflectVec));
+     vec3 hit = abs(wall - vFitting) / max(abs(reflectVec), vec3(.0001));
+     vec3 roomPoint = vFitting + min(hit.x,min(hit.y,hit.z)) * reflectVec;
+     vec3 probeRay = normalize(roomPoint - vec3(0.,1.57,0.));
+     vec4 envMapColor = textureCubeUV(envMap,probeRay,roughness);
+     #ifdef FIR_GLASS
+       // Suppress sky reflections where the ray enters the tree.
+       vec3 outward = normalize(vec3(vFitting.x, .38 * length(vFitting.xz) + .001, vFitting.z));
+       float exposure = smoothstep(-.48,.1,dot(reflectVec,outward));
+       envMapColor.rgb *= mix(vec3(.12,.23,.145),vec3(1.),exposure);
+     #endif`,
+  );
+  shader.fragmentShader =
+    'varying vec3 vFitting;\n' +
+    shader.fragmentShader.replace('#include <envmap_physical_pars_fragment>', environment);
+}
+
 // Coordinates for the fittings are relative to a wall. Positive z points into
 // the room. Merge the fittings by material so even the books, wreath needles
 // and individual masonry blocks cost only a handful of draw calls.
@@ -137,7 +171,7 @@ function createRoom(scene, room, low) {
     c.putImageData(pile, 0, 0);
   }
 
-  // Separate mountain ranges, an illuminated village, then fir silhouettes.
+  // Wrap the panorama continuously across all window bays.
   const skyMap = surface('snow', low ? 1536 : 3072, low ? 768 : 1536);
   const snow = paint(512, 512, (c, w) => {
     for (let j = 0; j < 215; j++) {
@@ -249,9 +283,10 @@ function createRoom(scene, room, low) {
     map: floorMap,
     bumpMap: floorMap,
     bumpScale: 0.003,
-    roughness: 0.69,
-    envMapIntensity: 0.11,
+    roughness: low ? 0.65 : 0.38,
+    envMapIntensity: low ? 0.11 : 0.83,
   });
+  if (!low) floor.onBeforeCompile = roomReflections;
   const rug = matte({ map: rugMap });
   const brass = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.72 });
   const plaster = matte({ map: stoneMap });
@@ -1291,7 +1326,11 @@ function createRoom(scene, room, low) {
     } else {
       for (const u of [-5.825, 5.825]) beam(walnut, u, height / 2, 0.165, height, 0.277, 0.33, pi / 2);
       for (const y of [4.521, 5.228]) beam(walnut, 0, y, 0.111, 12, 0.264, 0.273);
-      if (i === 0) for (let j = -2; j <= 2; j++) beam('#8c6851', j * 2.17, 5.062, 6, 0.209, 0.34, 12);
+      if (i === 0)
+        for (let j = -2; j <= 2; j++) {
+          const start = j === 1 ? 0.6 : 0;
+          beam('#8c6851', j * 2.17, 5.062, 6 + start / 2, 0.209, 0.34, 12 - start);
+        }
     }
     for (const s of [-1, 1]) {
       beam('#895b41', 3 * s, 0.092, 0.078, 6, 0.184, 0.162);

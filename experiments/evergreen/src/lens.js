@@ -11,6 +11,7 @@ function createLens(renderer) {
     picture: { value: null },
     pixel: { value: new T.Vector2() },
     focus: { value: 0 },
+    softness: { value: 1 },
   };
   for (const background of [false, true]) {
     const material = new T.ShaderMaterial({
@@ -29,6 +30,7 @@ function createLens(renderer) {
       fragmentShader: `
         uniform sampler2D picture;
         uniform vec2 pixel;
+        uniform float softness;
         varying vec2 vUv;
         void main() {
           vec2 uv = vUv;
@@ -43,7 +45,7 @@ function createLens(renderer) {
             axis = mat2(-.73737, .67549, -.67549, -.73737) * axis;
             float radius = sqrt(float(i) + .5);
             #ifdef DISTANT
-              vec2 offset = axis * radius * .81;
+              vec2 offset = axis * radius * .78 * softness;
             #else
               vec2 offset = axis * radius * 1.36;
             #endif
@@ -89,6 +91,12 @@ function createLens(renderer) {
     const distance = Math.hypot(x, z) + 0.48 * height;
     const depth = new T.Vector3(0, 0, -distance).applyMatrix4(view.projectionMatrix);
     uniforms.focus.value = depth.z;
+    // Narrow angles and close focus soften distant fittings more strongly.
+    uniforms.softness.value = T.MathUtils.clamp(
+      0.54 + view.projectionMatrix.elements[5] / distance,
+      0.72,
+      1.95,
+    );
     renderer.copyFramebufferToTexture(origin, uniforms.picture.value);
     renderer.autoClear = false;
     renderer.render(pass, camera);

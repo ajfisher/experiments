@@ -122,9 +122,12 @@ const Design = (() => {
     bulbs.style = theme === 3 ? 2 : theme === 5 ? 1 : 0;
     const garland = { type: 'tinsel', style: trim, points: [] };
     for (let i = 0; i <= 60; i++) {
-      const a = (i * turn) / 10 - 0.24;
-      bulbs.points.push(anchor(a, 0.961 - 0.01285 * i));
-      if (i % 2 === 0 && i >= 8 && i <= 56) garland.points.push(anchor(a + 0.32, 0.944 - 0.01285 * i));
+      // Follow uneven branch tiers while keeping six loose turns of the wire.
+      const a = (i * turn) / 10 - 0.24 + 0.083 * Math.sin(i * 2.07);
+      const tier = 0.012 * Math.sin(i * 1.37) + 0.012 * Math.cos(i * 0.476);
+      bulbs.points.push(anchor(a, 0.955 - 0.01285 * i + tier));
+      if (i % 2 === 0 && i >= 8 && i <= 56)
+        garland.points.push(anchor(a + 0.32, 0.944 - 0.01285 * i + 0.017 * Math.sin(i * 0.809)));
     }
     const pieces = [bulbs, garland];
     let seed = 925;
@@ -133,7 +136,7 @@ const Design = (() => {
       const count = 4 + row * 2;
       for (let i = 0; i < count; i++) {
         const a = ((i + roll() * 0.42) * turn) / count + row * 1.94;
-        const h = 0.865 - row * 0.095 + 0.047 * (roll() - 0.5);
+        const h = 0.865 - row * 0.095 + 0.058 * (roll() - 0.5);
         const pick = Math.floor(roll() * 9);
         const item = items.length
           ? items[[0, 1, 0, 1, 2, 0, 3, 4, 5][pick]]

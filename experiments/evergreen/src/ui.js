@@ -59,6 +59,7 @@ let undo = [],
   pending = null,
   bulbs = D.strand(0);
 let grab = [],
+  circleEnabled = true,
   ambience = false,
   music = false,
   quality = 'auto',
@@ -137,12 +138,13 @@ $('settings').onclick = () => {
   panel('Room & graphics');
   field('Room', D.rooms, active.room, (v) => {
     active.room = v;
-    scene.changeRoom();
+    scene.refreshRoom();
     setupFields();
     save();
   });
   field('Time of day', ['Dusk', 'Night', 'Day'], active.day, (v) => {
     active.day = v;
+    scene.refreshRoom();
     save();
   });
   if (mode !== 'setup')
@@ -154,9 +156,13 @@ $('settings').onclick = () => {
     });
   field('Room lights', 100, active.brightness, (v) => {
     active.brightness = v;
-  }).onchange = () => save();
+  }).onchange = () => {
+    scene.refreshRoom();
+    save();
+  };
   field('Fireplace', 'switch', active.fire, (v) => {
     active.fire = v;
+    scene.refreshRoom();
     syncSound();
     save();
   });
@@ -164,6 +170,21 @@ $('settings').onclick = () => {
     quality = ['auto', 'high', 'low'][v];
     scene.setQuality(quality);
   });
+  if (mode === 'play') {
+    field('Circle tree while decorating', 'switch', circleEnabled, (value) => {
+      circleEnabled = value;
+      tray();
+    });
+    button(
+      content,
+      icon('ladder') + (scene.stowed ? ' Bring ladder back' : ' Put ladder away'),
+      () => {
+        dialog.close();
+        toggleLadder();
+      },
+      'wide',
+    ).id = 'stow';
+  }
   content.insertAdjacentHTML(
     'beforeend',
     '<p id="detail">Rendering in ' + (low ? 'low' : 'high') + ' detail.</p>',
@@ -173,11 +194,11 @@ $('help').onclick = () => {
   panel('How to play');
   content.innerHTML =
     '<p>Choose a room, height and collection. Start with a bare fir or edit the preview.</p>' +
-    '<p><strong>Move</strong> with WASD, the arrow keys or the touch stick. Drag to look, scroll to zoom. Press C to centre the tree.</p>' +
-    '<p><strong>Circle the tree</strong> while using Lights or Tinsel. Drag sideways, use A/D, the left and right arrows or the stick. Drag up or down to tilt. W/S moves closer or further away on the floor. The ladder follows you around the tree.</p>' +
+    '<p><strong>Circle the tree</strong> with Ornaments, Lights or Tinsel selected. Swipe or drag sideways, use A/D, left and right arrows or the stick. Tilt by dragging vertically. W/S moves in or out. Scroll to zoom and press C to centre.</p>' +
+    '<p><strong>Walk freely</strong> with WASD or the arrows and drag to look. Select Toppers or Erase, or turn off Circle tree while decorating in Settings.</p>' +
     '<p><strong>Hang</strong> an ornament by clicking or tapping a branch. For lights and tinsel, pick two or more branches, then finish the strand. Open Light settings to change any strand.</p>' +
-    '<p><strong>Climb</strong> with L or the ladder button to reach high branches. Use it again to come down. Select a topper and click the treetop.</p>' +
-    '<p><strong>Edit</strong> with Z to undo, Y to redo or E to erase. Choose Orbit for a photograph. Your tree travels in the link. Bookmark it to return.</p>';
+    '<p><strong>Climb</strong> with L or the ladder button to reach high branches. The ladder follows you as you circle. Use L again to descend. Press H or use Settings to put the ladder away or bring it back. Select a topper and click the treetop.</p>' +
+    '<p><strong>Edit</strong> with Z to undo, Y to redo or E to erase. Use the camera button or P for a ladder-free photograph from this exact spot. Orbit slowly tours the tree. Your tree travels in the link. Bookmark it to return.</p>';
 };
 function swatches(index) {
   const colors = [
@@ -394,7 +415,7 @@ function hint(message, stay = false) {
   $('hint').hidden = false;
   if (!stay) hintTimer = setTimeout(() => ($('hint').hidden = true), 4800);
 }
-const circling = () => !erase && (tab === 'light' || tab === 'tinsel');
+const circling = () => circleEnabled && !erase && tab !== 'top';
 function tray() {
   if (mode !== 'play') return;
   hideAim();
@@ -476,10 +497,16 @@ function tray() {
   if (erase) hint('Click an ornament or strand to remove it', true);
   else if (circling()) {
     const touch = matchMedia('(pointer:coarse)').matches;
-    const action = touch ? 'Swipe to circle · Tap to pin' : 'A/D or drag to circle · Click to pin';
-    hint(action, !!pending);
+    const verb = tab === 'ornament' ? 'hang' : 'pin';
+    const action = touch ? 'Swipe to circle · Tap to ' : 'A/D or drag to circle · Click to ';
+    hint(action + verb, !!pending);
   } else if (tab === 'top') hint('Click the top of the tree');
-  else hint(details(selection)[0] + ' · Click a branch to hang');
+  else
+    hint(
+      details(selection)[0] +
+        (tab === 'ornament' ? ' · Select a branch to hang' : ' · Select branches to pin'),
+      !!pending,
+    );
 }
 function lightSettings() {
   panel('Light settings');
@@ -596,7 +623,7 @@ $('pause').onclick = () => {
   $('pause').title = scene.paused ? 'Resume orbit' : 'Pause orbit';
 };
 $('edit').onclick = () => show('play');
-$('photo').onclick = () => {
+$('snap').onclick = $('photo').onclick = () => {
   const a = document.createElement('a');
   a.href = scene.photo();
   a.download = 'Evergreen.jpg';
@@ -657,6 +684,12 @@ $('centre').onclick = () => {
   scene.reset();
   tray();
 };
+function toggleLadder() {
+  scene.stow(!scene.stowed);
+  audio.play('ladder');
+  tray();
+  notice(scene.stowed ? 'Ladder put away' : 'Ladder back in the room');
+}
 $('climb').onclick = () => {
   const up = scene.climb();
   audio.play('ladder');
@@ -832,6 +865,8 @@ window.onkeydown = (e) => {
     return;
   }
   if (e.repeat) return;
+  if (e.code === 'KeyH') return toggleLadder();
+  if (e.code === 'KeyP') return $('snap').click();
   if (e.code === 'Escape') {
     if (pending) $('cancel').click();
     else if (erase) $('erase').click();

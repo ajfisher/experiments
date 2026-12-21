@@ -99,6 +99,77 @@ async function run() {
       await click('#close');
       console.log('Decoded and looped one stereo recording through ambience changes');
     }
+    async function ornamentPhoto() {
+      // Use the saved tree directly so the test starts in the default tool.
+      const tree = { ...D.defaults(), size: 2, pieces: D.example(0) };
+      await page.goto(portable + D.encode(tree));
+      await page.waitForSelector('#snap');
+      const place = () => page.mouse.click(720, 405);
+      await place();
+      await page.mouse.move(840, 400);
+      await page.mouse.down();
+      await page.mouse.move(590, 400, { steps: 5 });
+      await page.mouse.up();
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await place();
+      const after = await design();
+      const added = after.pieces.slice(tree.pieces.length);
+      assert.equal(added.length, 2);
+      assert.equal(added[0].at[1], added[1].at[1]);
+      assert.ok(Math.abs(added[1].at[0] - 41) <= 1);
+      console.log(
+        'Orbited between ornaments',
+        added.map((p) => p.at),
+      );
+      await page.keyboard.press('c');
+      await page.waitForTimeout(700);
+      await save('parked');
+
+      // Two exports in the same animation frame must match exactly, even
+      // with twinkling lights and moving shadows. Suppress these two downloads.
+      const equal = await page.evaluate(() => {
+        const capture = document.querySelector('#snap');
+        const files = [];
+        const click = HTMLAnchorElement.prototype.click;
+        try {
+          HTMLAnchorElement.prototype.click = function () {
+            files.push(this.href);
+          };
+          capture.click();
+          document.querySelector('#settings').click();
+          document.querySelector('#stow').click();
+          capture.click();
+          return files.length === 2 && files[0].startsWith('data:image/jpeg;') && files[0] === files[1];
+        } finally {
+          HTMLAnchorElement.prototype.click = click;
+        }
+      });
+      assert.ok(equal, 'Clean photo matches the view with ladder stowed');
+      await click('#settings');
+      assert.match(await page.textContent('#stow'), /Bring ladder back/);
+      await click('#close');
+      await click('#tabs button:last-child');
+      await click('#tabs button:first-child');
+      await save('stowed');
+      await page.keyboard.press('h');
+      await click('#settings');
+      assert.match(await page.textContent('#stow'), /Put ladder away/);
+      await click('#close');
+      await page.keyboard.press('l');
+      await page.waitForTimeout(925);
+      const download = page.waitForEvent('download');
+      await page.keyboard.press('p');
+      const shot = await download;
+      assert.ok(fs.statSync(await shot.path()).size > 10000);
+      assert.equal(await page.getAttribute('#climb', 'aria-pressed'), 'true');
+      if (process.env.EVERGREEN_PREVIEWS) await shot.saveAs('build/treetop.jpg');
+      await page.keyboard.press('h');
+      assert.equal(await page.getAttribute('#climb', 'aria-pressed'), 'false');
+      assert.deepEqual(await design(), after);
+      console.log('Photographed from the ladder and put it away without changing the tree');
+      assert.deepEqual(errors, []);
+    }
+    if (process.argv.includes('--photo')) return await ornamentPhoto();
     async function circleTree() {
       await page.goto(origin + base + D.encode({ ...D.defaults(), pieces: [] }));
       await fireSound();
@@ -177,6 +248,23 @@ async function run() {
       }
       assert.ok(strand.points[8][0] < strand.points[7][0], 'Touch stick reverses the circle');
       console.log('Pinned tinsel around an entire tree via swipes and stick', strand.points);
+      await page.tap('#tabs button:first-child');
+      await tap();
+      await touch('touchStart', 120, 340);
+      await touch('touchMove', 267, 352);
+      await touch('touchEnd');
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await tap();
+      const pieces = (await design()).pieces;
+      assert.equal(pieces.length, 3, 'Swipe did not hang an extra ornament');
+      const [, first, second] = pieces;
+      assert.equal(first.at[1], second.at[1]);
+      assert.ok(Math.abs(((first.at[0] - second.at[0] + 256) % 256) - 41) <= 2);
+      await page.tap('#settings');
+      await page.tap('#stow');
+      await page.tap('#settings');
+      assert.match(await page.textContent('#stow'), /Bring ladder back/);
+      await page.tap('#close');
       await cdp.detach();
       assert.deepEqual(errors, []);
     }
@@ -263,7 +351,7 @@ async function run() {
     await resizeTree();
     await page.locator('#content select').last().selectOption('2');
     await page.locator('#content select').nth(1).selectOption('1');
-    await page.locator('#content input[type=checkbox]').uncheck();
+    await page.getByRole('checkbox', { name: 'Fireplace' }).uncheck();
     await click('#close');
     await click('#orbit');
     await click('#pause');
@@ -278,6 +366,7 @@ async function run() {
     assert.equal(await page.getAttribute('body', 'data-mode'), 'play');
     assert.deepEqual(await design(), D.decode(hash));
     await save('restored');
+    await ornamentPhoto();
     await circleTree();
     await page.unrouteAll();
     await page.context().setOffline(true);

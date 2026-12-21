@@ -18,35 +18,43 @@ The slashless path works with the collection’s edge rewrite.
   Start bare or edit the preview. The grab bag replaces each ornament you use.
   The bag button changes collections mid-session. In settings you can resize
   the current tree, change rooms, adjust the lighting and switch the fire off.
-* Walk with WASD or the arrows. Drag to look and scroll to zoom. Click the
-  ladder or press L to set it on your side of the tree and climb. Press L to
-  come down. C centres the tree. Touch screens have a movement stick and
-  buttons. Drag to look and tap to hang.
-* Pick a decoration and click a branch. Toppers attach near the tip. For
-  lights or tinsel, click two or more branches. In those tabs, A/D, the
-  left and right arrows, sideways swipes and the touch stick circle the
-  tree at a fixed distance. Drag vertically to tilt. W/S or up/down moves
-  closer or further away on the floor. The ladder follows you as you turn.
-  Switch tools to walk freely. Finish with Enter or the button. Escape
-  cancels. Under Lights, open Settings and select a strand to adjust its bulbs, colour,
-  brightness, pattern and speed. Some settings produce flickering light.
-* Z undoes, Y redoes and E toggles removal. O starts a slow orbit with a
-  pause button and a JPEG camera. The speaker opens independent switches
-  for ambience and music. Both start muted.
+* With Ornaments, Lights or Tinsel selected, A/D, the left and right arrows,
+  sideways drags and the touch stick circle the tree. Drag vertically to tilt.
+  W/S or up/down moves closer or further away. Scroll to zoom and press C to
+  centre the tree. For free walking, select Toppers or Erase, or turn off
+  **Circle tree while decorating** in Settings.
+* Click or tap a branch to hang a decoration. Click the ladder, use its
+  button or press L to climb or descend. The ladder follows you as you
+  circle. Use H or **Put ladder away** in Settings to stow it. H brings
+  it back. You can also climb straight from storage with L.
+* For lights or tinsel, pin two or more branches. Finish with Enter or the
+  button. Escape cancels. Under Lights, open Settings and select a strand to
+  adjust its bulbs, colour, brightness, pattern and speed. Some settings
+  produce flickering light.
+* Z undoes, Y redoes and E toggles removal. The speaker opens independent
+  switches for ambience and music. Both start muted.
+* Use the camera button or P to save a clean JPEG of your current view,
+  including from the ladder. The picture excludes the ladder, its shadow
+  and the controls. O starts a slow showcase orbit with pause and photo
+  buttons.
 * Bookmark the URL or use Share after finishing a strand. The versioned
   fragment holds room settings and up to 400 attachments, including up to
   80 pins on any strand. No account or server storage is required. Share
   the complete URL, including the hash. In the offline file send the code
   with the HTML and open the code from Share. Camera position, audio,
-  graphics, unfinished strands and undo history stay local to the session.
+  graphics, movement mode, ladder position, unfinished strands and undo history
+  stay local to the session.
 
 ## Rendering and checks
 
-The renderer uses a procedural fir, instanced decorations, a reflection probe
-of the room, cached shadows and a small pool of local lights. High detail
-adds individual outer needles and a depth-tested lens pass for background
-softness, highlight diffusion and film grain. A tapered
-surface approximates branch tips for picking. Decorations scale with the tree.
+The renderer uses a procedural fir, instanced decorations and cached shadows.
+A room reflection probe updates after changes to the lighting. High detail
+adds box-projected reflections, needle relief and a depth-tested lens pass.
+On WebGL 2 in high detail, a small 3D texture stores the light reaching the
+branches from the bulbs, plus soft shadows near baubles. It follows strand
+colour and animation without adding a scene light per bulb. Low detail
+uses a single representative bulb light. A tapered surface approximates the
+branch tips for picking. Decorations scale with the tree.
 Automatic graphics reduces render resolution under sustained load, then
 reduces foliage, lights and shadow detail. High and Low override it.
 
@@ -56,10 +64,11 @@ the collection README, then run `make browser NAME=evergreen`. The checks
 intercept hosted requests locally, exercise both path forms and run the
 portable file offline. Set `EVERGREEN_PREVIEWS=1` to keep captures in the
 ignored project build directory. Set `AJF_HANDLERS` to exercise the local
-edge handlers. From the project directory, `make test-hash` and
-`make test-circle` run focused model checks. After `make dist portable`, use
-`make circle` for keyboard, touch and audio checks or
-`make placement` for the single browser placement check.
+edge handlers. From the project directory, `make test-hash`,
+`make test-light` and `make test-circle` run focused model checks.
+After `make dist portable`, use `make circle` for movement and sound,
+`make photo` for ornament placement and ladder-free photography, and
+`make placement` for a single placement check.
 
 ## Credits
 

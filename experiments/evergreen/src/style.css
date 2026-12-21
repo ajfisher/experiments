@@ -28,7 +28,7 @@ body {
 [hidden],
 body:not([data-mode='setup']) :is(#setup, #rotate),
 body[data-mode='setup'] :is(#home, #orbit, #share),
-body:not([data-mode='play']) #play,
+body:not([data-mode='play']) :is(#play, #snap),
 body:not([data-mode='orbit']) #show,
 body[data-mode='orbit'] :is(#home, #orbit) {
   display: none !important;

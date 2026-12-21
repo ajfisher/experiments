@@ -151,3 +151,28 @@ test('circle keeps radial movement clear of branches and walls and holds aim hei
     assert.ok(Math.abs(Math.tan(far.pitch) * far.x - 4 * Math.tan(0.32)) < 1e-10);
   }
 });
+
+const lightGrid = require('./src/illumination.js');
+test('branch light tracks bulb colours and power without losing contact shadows', () => {
+  const grid = lightGrid();
+  const at = { x: 0.025, y: 1.025, z: 0.225 };
+  const warm = { at, power: 1, color: { r: 1, g: 0.25, b: 0 } };
+  const blue = { at, power: 0, color: { r: 0, g: 0, b: 1 } };
+  const centre = 4 * (22 + grid.width * (20 + grid.height * 26));
+  const rgba = () => Array.from(grid.pixels.slice(centre, centre + 4));
+  grid.arrange({ lamps: [warm, blue], reflectors: [{ centre: at, radius: 0.065 }] });
+  assert.ok(grid.update());
+  const [r, g, b, a] = rgba();
+  assert.deepEqual([r, g, b], [255, 64, 0]);
+  assert.ok(a > 245);
+  assert.ok(grid.pixels[centre + 4] < r && grid.pixels[centre + 4] > 0);
+  assert.equal(grid.pixels[centre + 20], 0);
+  assert.equal(grid.update(), false);
+  warm.power = 0;
+  blue.power = 0.5;
+  grid.update();
+  assert.deepEqual(rgba(), [0, 0, 128, a]);
+  grid.arrange({ lamps: [], reflectors: [] });
+  grid.update();
+  assert.ok(grid.pixels.every((x) => !x));
+});

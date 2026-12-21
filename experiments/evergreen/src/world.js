@@ -23,6 +23,7 @@ function world(canvas, onQuality) {
     room,
     fir,
     decor,
+    spill,
     visiblePieces,
     height,
     mode,
@@ -30,7 +31,8 @@ function world(canvas, onQuality) {
     viewAngle = 0,
     zoom = 1,
     paused = false;
-  let circling = false,
+  let stowed = false,
+    circling = false,
     climbed = false,
     floorView,
     startSwing = -10,
@@ -50,10 +52,13 @@ function world(canvas, onQuality) {
     switching = 0,
     autoScale = 1;
 
-  // Capture the actual windows, mantel and lamps once per room for reflections.
+  // Capture the windows, mantel and lamps when the room or its lighting changes.
   // Filtering happens once, outside the draw loop. Exclude the tree and ladder.
   function reflect() {
-    const texture = new T.WebGLCubeRenderTarget(low ? 64 : 128);
+    const hdr = !low && renderer.extensions.has('EXT_color_buffer_float');
+    const texture = new T.WebGLCubeRenderTarget(low ? 64 : 256, {
+      type: hdr ? T.HalfFloatType : T.UnsignedByteType,
+    });
     const capture = new T.CubeCamera(0.1, 15, texture);
     capture.position.y = 1.57;
     const filter = new T.PMREMGenerator(renderer);
@@ -61,21 +66,33 @@ function world(canvas, onQuality) {
     scene.children.forEach((obj) => {
       if (obj !== room.group) obj.visible = false;
     });
-    capture.update(renderer, scene);
-    const result = filter.fromCubemap(texture.texture);
-    scene.children.forEach((obj, i) => (obj.visible = previous[i]));
-    texture.dispose();
-    filter.dispose();
-    return result;
+    // The cached shadow map may still contain the tree or ladder.
+    const shadows = renderer.shadowMap.enabled;
+    renderer.shadowMap.enabled = false;
+    try {
+      capture.update(renderer, scene);
+      return filter.fromCubemap(texture.texture);
+    } finally {
+      renderer.shadowMap.enabled = shadows;
+      scene.children.forEach((obj, i) => (obj.visible = previous[i]));
+      texture.dispose();
+      filter.dispose();
+    }
   }
-  let reflections;
+  let reflections, probeDay, probeFire, probeBrightness;
   function rebuild(force = false) {
     if (force || oldRoom !== data.room) {
       room?.dispose();
-      reflections?.dispose();
-      scene.environment = null;
       oldRoom = data.room;
       room = createRoom(scene, data.room, low);
+      probeDay = undefined;
+    }
+    if (data.day !== probeDay || data.fire !== probeFire || data.brightness !== probeBrightness) {
+      probeDay = data.day;
+      probeFire = data.fire;
+      probeBrightness = data.brightness;
+      reflections?.dispose();
+      scene.environment = null;
       room.update(time, data.day, data.fire, data.brightness / 100);
       reflections = reflect();
       scene.environment = reflections.texture;
@@ -83,7 +100,9 @@ function world(canvas, onQuality) {
     if (force || height !== D.sizes[data.size]) {
       height = D.sizes[data.size];
       fir?.dispose();
+      spill?.dispose();
       fir = createFir(scene, height, low);
+      spill = !low && renderer.capabilities.isWebGL2 ? illuminateBranches(fir.foliage) : null;
     }
     renderer.shadowMap.enabled = !low;
     renderer.shadowMap.needsUpdate = true;
@@ -93,6 +112,7 @@ function world(canvas, onQuality) {
     decor?.dispose();
     visiblePieces = pieces;
     decor = createDecor(scene, height, low, pieces);
+    spill?.arrange(decor);
     startSwing = swing ? time : -10;
   }
   function setQuality(value) {
@@ -147,14 +167,18 @@ function world(canvas, onQuality) {
     camera.zoom = zoom;
     camera.updateProjectionMatrix();
   }
+  function parkLadder() {
+    // Tuck it against the far wall, beyond the circle swept by the camera.
+    ladder.position.set(4.23, 0, -3.45);
+    ladder.rotation.y = -0.54;
+    ladder.visible = mode === 'play' && !stowed;
+    renderer.shadowMap.needsUpdate = true;
+  }
   function reset() {
     climbed = false;
     viewAngle = 0;
     zoom = 1;
-    ladder.visible = mode === 'play' && !circling;
-    ladder.rotation.y = 0.53;
-    ladder.position.set(height * 0.41 + 1.02, 0, -0.85);
-    renderer.shadowMap.needsUpdate = true;
+    parkLadder();
     frame();
     switching = 0.5;
   }
@@ -211,15 +235,11 @@ function world(canvas, onQuality) {
   function circleTree(on) {
     if (circling === on) return;
     circling = on;
-    // Keep the parked ladder out of the path, including its pick target.
-    ladder.visible = !on;
-    renderer.shadowMap.needsUpdate = true;
-    if (!on) {
-      const p = target.position;
-      if (!climbed && Math.hypot(p.x - ladder.position.x, p.z - ladder.position.z) < 0.6)
-        ladder.position.x *= -1;
-      return;
+    if (climbed) {
+      ladder.visible = !on;
+      renderer.shadowMap.needsUpdate = true;
     }
+    if (!on) return;
     const p = target.position;
     const r = Math.hypot(p.x, p.z);
     const aim = p.y + Math.tan(target.rotation.x) * r;
@@ -231,6 +251,8 @@ function world(canvas, onQuality) {
   }
   function climb() {
     if (!climbed) {
+      stowed = false;
+      ladder.visible = !circling;
       floorView = {
         pos: target.position.clone(),
         q: target.quaternion.clone(),
@@ -250,8 +272,7 @@ function world(canvas, onQuality) {
       target.position.copy(floorView.pos);
       target.quaternion.copy(floorView.q);
       zoom = floorView.zoom;
-      ladder.position.set(height * 0.41 + 1.02, 0, -0.85);
-      ladder.rotation.y = 0.53;
+      parkLadder();
     }
     camera.zoom = zoom;
     camera.updateProjectionMatrix();
@@ -283,7 +304,7 @@ function world(canvas, onQuality) {
     const dx = p.x - ladder.position.x,
       dz = p.z - ladder.position.z;
     const space = Math.hypot(dx, dz);
-    if (space < 0.5 && space > 0) {
+    if (ladder.visible && space < 0.5 && space > 0) {
       p.x = ladder.position.x + (dx * 0.5) / space;
       p.z = ladder.position.z + (dz * 0.5) / space;
     }
@@ -364,6 +385,7 @@ function world(canvas, onQuality) {
   function render() {
     room.update(time, data.day, data.fire, data.brightness / 100);
     decor.update(time, canvas.height, time - startSwing);
+    spill?.update();
     renderer.render(scene, camera);
     if (!low) lens.expose(camera, height);
   }
@@ -419,23 +441,43 @@ function world(canvas, onQuality) {
       return climbed;
     },
     climb,
+    get stowed() {
+      return stowed;
+    },
+    stow(value) {
+      stowed = value;
+      if (climbed) climb();
+      else parkLadder();
+    },
     get paused() {
       return paused;
     },
     pause(value) {
       paused = value;
     },
-    changeRoom() {
-      rebuild();
-    },
+    refreshRoom: rebuild,
     changeHeight() {
       rebuild();
       decorate(visiblePieces);
       reset();
     },
     photo() {
-      render();
-      return canvas.toDataURL('image/jpeg', 0.96);
+      // Temporarily remove both the ladder and its cached shadow. Keep the
+      // current framing, even when the photographer is standing on a step.
+      const visible = ladder.visible;
+      if (visible) {
+        ladder.visible = false;
+        renderer.shadowMap.needsUpdate = true;
+      }
+      try {
+        render();
+        return canvas.toDataURL('image/jpeg', 0.96);
+      } finally {
+        if (visible) {
+          ladder.visible = true;
+          renderer.shadowMap.needsUpdate = true;
+        }
+      }
     },
   };
 }

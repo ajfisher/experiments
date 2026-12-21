@@ -27,7 +27,7 @@ const css =
   font('vendor/cormorant', 'Cormorant', '600') +
   font('../../gallery/fonts/schibsted-grotesk-latin-wght-normal', 'Schibsted', '400 900') +
   read('src/style.css');
-const script = ['design', 'fir', 'rooms', 'decor', 'ladder', 'lens', 'world', 'audio', 'ui']
+const script = ['design', 'fir', 'rooms', 'decor', 'ladder', 'illumination', 'lens', 'world', 'audio', 'ui']
   .map((name) => read('src/' + name + '.js'))
   .join('\n');
 const three = read('vendor/three.min.js');
