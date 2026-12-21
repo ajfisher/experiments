@@ -86,15 +86,25 @@ function createLens(renderer) {
     image.value.minFilter = image.value.magFilter = T.LinearFilter;
     uniforms.pixel.value.set(1 / width, 1 / height);
   }
-  function expose(view, height) {
+  const forward = new T.Vector3();
+  function expose(view, height, walking) {
     const { x, z } = view.position;
-    const distance = Math.hypot(x, z) + 0.48 * height;
+    const radius = Math.hypot(x, z);
+    let distance = radius + 0.48 * height;
+    if (walking) {
+      // As the tree leaves the centre of the frame, ease the focus past
+      // the furniture. Use the horizontal angle so looking up still works.
+      view.getWorldDirection(forward);
+      const alignment =
+        -(forward.x * x + forward.z * z) / Math.max(0.001, radius * Math.hypot(forward.x, forward.z));
+      distance += (view.far - distance) * (1 - THREE.MathUtils.smoothstep(alignment, 0.65, 0.99));
+    }
     const depth = new T.Vector3(0, 0, -distance).applyMatrix4(view.projectionMatrix);
     uniforms.focus.value = depth.z;
     // Narrow angles and close focus soften distant fittings more strongly.
     uniforms.softness.value = T.MathUtils.clamp(
-      0.54 + view.projectionMatrix.elements[5] / distance,
-      0.72,
+      0.35 + view.projectionMatrix.elements[5] / distance,
+      0.59,
       1.95,
     );
     renderer.copyFramebufferToTexture(origin, uniforms.picture.value);

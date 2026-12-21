@@ -105,6 +105,8 @@ function illuminateBranches(foliage) {
     };
   }
   return {
+    volume,
+    extent,
     arrange: grid.arrange,
     update() {
       if (grid.update()) volume.needsUpdate = true;

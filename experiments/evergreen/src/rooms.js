@@ -37,7 +37,7 @@ function roomReflections(shader) {
 // Coordinates for the fittings are relative to a wall. Positive z points into
 // the room. Merge the fittings by material so even the books, wreath needles
 // and individual masonry blocks cost only a handful of draw calls.
-function createRoom(scene, room, low) {
+function createRoom(scene, room, low, bakes) {
   const T = THREE,
     pi = Math.PI,
     tau = 2 * pi,
@@ -183,22 +183,54 @@ function createRoom(scene, room, low) {
   });
   const clock = { value: 0 },
     daylight = { value: 0 };
+  const glassTree = { value: null },
+    glassExtent = { value: new T.Vector3() };
   const windowGlass = new T.ShaderMaterial({
-    defines: { HORIZON: room ? 0.716 : 0.485 },
-    uniforms: { clock, daylight, vista: { value: skyMap }, snow: { value: snow } },
+    defines: { HORIZON: room ? 0.716 : 0.485, ARCH: room, MIRROR: bakes ? 1 : 0, DETAIL: low ? 0 : 1 },
+    uniforms: { clock, daylight, glassTree, glassExtent, vista: { value: skyMap }, snow: { value: snow } },
     vertexShader: `
       varying vec2 glass;
-      varying vec3 ray;
+      varying vec3 ray, facing;
       void main() {
         glass = uv;
         ray = position - cameraPosition;
+        facing = normal;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `
       varying vec2 glass;
-      varying vec3 ray;
+      varying vec3 ray, facing;
       uniform sampler2D vista, snow;
       uniform float clock, daylight;
+      #if MIRROR
+        uniform highp sampler3D glassTree;
+        uniform vec3 glassExtent;
+        // Reuse the animated fir lighting. Reflect the view ray at the pane,
+        // and only sample a short segment where it crosses the tree.
+        vec3 reflection(vec3 dir) {
+          vec3 p = ray + cameraPosition;
+          vec3 bounce = reflect(dir,facing);
+          vec3 centre = vec3(0., glassExtent.y*.5, 0.);
+          vec3 nearest = p + bounce*dot(centre-p,bounce) - centre;
+          if(glassExtent.x==0. || length(nearest) > glassExtent.y*.59) return vec3(0.);
+          vec3 sum = vec3(0.);
+          for(int i=0;i<20;i++) {
+            vec3 uv = .5 + (nearest + bounce * (float(i)-9.5) * .053 * glassExtent.y) / glassExtent;
+            if (all(lessThan(abs(uv-.5), vec3(.5)))) sum += texture(glassTree,uv).rgb;
+          }
+          return sum;
+        }
+      #endif
+      #if DETAIL
+        float ice(vec2 st) {
+          vec2 cell = floor(st);
+          vec2 t=fract(st);
+          t=t*t*(3.-2.*t);
+          vec4 grain = fract(52.982 * fract(dot(cell,vec2(.06711,.005837)) +
+                                      vec4(0.,.06711,.005837,.072947)));
+          return mix(mix(grain.x,grain.y,t.x),mix(grain.z,grain.w,t.x),t.y);
+        }
+      #endif
       void main() {
         // One continuous equirectangular view, including around the back of the tree.
         vec3 dir = normalize(ray);
@@ -212,6 +244,23 @@ function createRoom(scene, room, low) {
         vec2 edge = min(glass, 1. - glass);
         float glare = 1. - smoothstep(.0,.30,abs(glass.x - .56*glass.y - .24 + dir.x*.21));
         col += vec3(.21,.42,.74) * (.07 * exp(-24.*min(edge.x,edge.y)) + .034*glare);
+        #if DETAIL
+          // Condensation collects along the putty, heaviest at the sill.
+          vec2 pane = glass * vec2(5.,3.);
+          #if ARCH
+            pane.x = (glass.x - (glass.x>.5 ? .535 : .015)) * (3./.45);
+            pane.y = min(glass.y*4.,3.5);
+          #endif
+          vec2 bevel = .5-abs(fract(pane)-.5);
+          float d = min(bevel.x,bevel.y);
+          float crystal = .50*ice(glass*35.) + .31*ice(glass*112.) + .19*ice(glass*356.);
+          float rime = 1.-smoothstep(.0,.145,d+.32*(.55-crystal)-.073*exp(-16.*glass.y));
+          col = mix(col, vec3(.46,.62,.77)*(.46+.36*daylight), rime * (.09 + .44*crystal));
+          col += .018*vec3(.54,.7,1.)*crystal;
+        #endif
+        #if MIRROR
+          col += reflection(dir)*(.09-.07*daylight);
+        #endif
         col += flakes * (.13 + daylight * .08);
         gl_FragColor = vec4(col, 1.);
         #include <colorspace_fragment>
@@ -283,8 +332,8 @@ function createRoom(scene, room, low) {
     map: floorMap,
     bumpMap: floorMap,
     bumpScale: 0.003,
-    roughness: low ? 0.65 : 0.38,
-    envMapIntensity: low ? 0.11 : 0.83,
+    roughness: low ? 0.65 : 0.43,
+    envMapIntensity: low ? 0.11 : 0.53,
   });
   if (!low) floor.onBeforeCompile = roomReflections;
   const rug = matte({ map: rugMap });
@@ -439,9 +488,9 @@ function createRoom(scene, room, low) {
       let shade = 1;
       if (mat.isMeshLambertMaterial || mat === floor) {
         const side = Math.min(Math.abs(v.x), Math.abs(v.z));
-        shade = Math.max(0.13, 1 - 0.39 * Math.max(0, side - 3.72));
+        shade = Math.max(0.23, 1 - 0.34 * Math.max(0, side - 3.72));
         if (mat === floor) shade *= 1 - 0.285 * Math.max(0, Math.abs(v.x) - 3, Math.abs(v.z) - 3);
-        else if (mat !== rug) shade *= Math.min(1, 0.38 + v.y * 0.69, 0.23 + (height - v.y) * 0.48);
+        else if (mat !== rug) shade *= Math.min(1, 0.48 + v.y * 0.62, 0.23 + (height - v.y) * 0.48);
         if (a.ambient) shade *= a.ambient.getX(i);
       }
       if (mat === granite) {
@@ -537,27 +586,126 @@ function createRoom(scene, room, low) {
     add(folds, velvet, cloth, x, y, 0.41, width, h, 1);
     const tie = x + sign * width * 0.154;
     const level = y - 0.15 * h;
-    add(cushion, velvet, '#9a702e', tie, level, 0.413, width * 0.6, 0.087, 0.146);
-    for (const offset of [-1, 1])
-      add(cushion, brass, gold, tie, level + offset * 0.029, 0.418, width * 0.6, 0.013, 0.151);
-    const knot = tie - sign * 0.121;
-    add(ball, brass, gold, knot, level, 0.504, 0.039, 0.036, 0.033);
-    gilt(knot, level - 0.073, 0.497, 0.011, 0.146, 0.012);
-    add(
-      new T.CylinderGeometry(0.014, 0.052, 0.142, 8),
-      velvet,
-      '#e3b157',
-      knot,
-      level - 0.178,
-      0.495,
-      1,
-      1,
-      1,
-    );
+    // Two cords sag between the hook and the knot. The cut fringe isn't
+    // perfectly level, even when viewed straight on.
+    const knot = tie - sign * 0.117;
+    const silk = room ? '#d5ac68' : '#b18b53';
+    for (const offset of [-1, 1]) {
+      const cord = new T.CatmullRomCurve3([
+        new T.Vector3(tie + sign * 0.298, level + 0.033, 0.36),
+        new T.Vector3(tie + sign * 0.241, level, 0.476),
+        new T.Vector3(tie + 0.017 * sign, level - 0.055 + offset * 0.019, 0.5),
+        new T.Vector3(knot, level - 0.043, 0.51),
+        new T.Vector3(tie - sign * 0.253, level - 0.012 + offset * 0.012, 0.478),
+        new T.Vector3(tie - sign * 0.26, level + 0.01, 0.39),
+      ]);
+      add(new T.TubeGeometry(cord, low ? 10 : 24, 0.014, 5), velvet, silk, 0, 0, 0, 1, 1, 1);
+      const u = knot + offset * 0.022,
+        drop = 0.153 + offset * 0.033;
+      add(post, velvet, silk, u, level - drop / 2, 0.511, 0.009, drop, 0.009);
+      add(ball, brass, gold, u, level - drop, 0.511, 0.026, 0.04, 0.026);
+      add(post, velvet, silk, u, level - drop - 0.041, 0.511, 0.038, 0.019, 0.038);
+      if (low)
+        add(
+          new T.CylinderGeometry(0.014, 0.046, 0.124, 8),
+          velvet,
+          silk,
+          u,
+          level - drop - 0.105,
+          0.511,
+          1,
+          1,
+          1,
+        );
+      else
+        for (let i = -6; i <= 6; i++) {
+          const length = 0.112 + 0.014 * Math.sin(17 * i);
+          add(
+            cube,
+            velvet,
+            i % 2 ? silk : '#edc07c',
+            u + i * 0.005,
+            level - drop - 0.047 - length / 2,
+            0.51 + 0.003 * (i % 3),
+            0.006,
+            length,
+            0.023,
+            i * 0.04,
+          );
+        }
+    }
+    add(ball, brass, gold, knot, level - 0.043, 0.513, 0.046, 0.036, 0.029);
     for (let i = 0; i <= 6; i++)
       add(ring, brass, gold, x + width * (i / 6 - 0.5 - sign * 0.125), 4.209, 0.403, 1, 1, 1, 0, 0, pi / 2);
     contact(x, 0.32, 1.91, 0.99);
     recess(x, y, width * 2.7, h * 1.68);
+  }
+
+  // A folded paper lantern. Each point is made of two pleats with a row of
+  // tiny punched holes. The cord ends at the finial on the topmost point.
+  function lantern(x, y, size, top) {
+    const pos = [],
+      uv = [];
+    const points = 7;
+    for (let i = 0; i < points; i++) {
+      const a = (i * tau) / points;
+      for (const s of [-1, 1]) {
+        const b = a + (s * pi) / points;
+        pos.push(0, 0, 0.33, Math.sin(a), Math.cos(a), 0, 0.37 * Math.sin(b), 0.37 * Math.cos(b), 0.04);
+        uv.push(0.05, 0.5, 0.98, 0.5, 0.37, s > 0 ? 0.94 : 0.06);
+      }
+    }
+    const paper = new T.BufferGeometry();
+    paper.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    paper.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    paper.computeVertexNormals();
+    const z = 0.304;
+    box('#624725', x, (y + size + top) / 2, z, 0.005, top - y - size, 0.005);
+    add(ball, brass, gold, x, y + size, z, 0.012, 0.019, 0.012);
+    add(paper, parchment, 0xffffff, x, y, z, size, size, size, 0, 0, 0.14);
+    glow('#ff9b39', x, y, z + size * 0.36, size * 3.3);
+  }
+  const parchment = emit({
+    side: T.DoubleSide,
+    map: paint(128, 128, (c, w) => {
+      const shade = c.createLinearGradient(0, 0, w, 0);
+      for (const [s, color] of [
+        [0, '#fff5b5'],
+        [0.38, '#fab357'],
+        [1, '#b14a1d'],
+      ])
+        shade.addColorStop(s, color);
+      c.fillStyle = shade;
+      c.fillRect(0, 0, w, w);
+      c.fillStyle = '#75190459';
+      c.fillRect(0, 64, w, 64);
+      c.fillStyle = '#fffbd9';
+      for (const s of [-1, 1]) {
+        for (let j = 0; j < 8; j++) {
+          c.beginPath();
+          c.arc(28 + 11 * j, 64 + s * (j < 2 ? 10 : 21 - j * 2.1), 3 - j * 0.19, 0, tau);
+          c.fill();
+        }
+        for (let j = 0; j < 4; j++) {
+          c.beginPath();
+          c.ellipse(37 + j * 11, 64 + s * (31 - 3 * j), 4, 2, -s * 0.55, 0, tau);
+          c.fill();
+        }
+      }
+    }),
+  });
+  function windowCandles(x) {
+    const y = 0.855;
+    beam('#a03829', x, y + 0.042, 0.241, 1.01, 0.077, 0.122);
+    for (let i = -3; i <= 3; i++) {
+      const u = x + i * 0.146,
+        h = 0.31 - 0.077 * Math.abs(i);
+      add(post, wood, walnut, u, y + 0.077 + h / 2, 0.241, 0.047, h, 0.047);
+      add(post, brass, gold, u, y + 0.077 + h, 0.241, 0.085, 0.035, 0.085);
+      add(post, stone, warm, u, y + 0.196 + h, 0.241, 0.043, 0.213, 0.043);
+      add(ball, bulb, warm, u, y + 0.326 + h, 0.241, 0.016, 0.038, 0.016);
+      glow('#f9a043', u, y + 0.336 + h, 0.269, 0.258);
+    }
   }
 
   function casement(x, width, side) {
@@ -636,15 +784,44 @@ function createRoom(scene, room, low) {
     box(trim, x, sill - 0.095, 0.11, width + 0.2, 0.078, 0.207);
     box(trim, x, sill + 0.045, 0.176, width + 0.36, 0.038, 0.331);
     box('#574637', x, sill - 0.069, 0.159, width + 0.313, 0.018, 0.181);
-    // Fine points of light across the lintel.
-    if (!room) {
+    if (room) {
+      if (side === -1) lantern(x, 2.72, 0.37, top);
+      else windowCandles(x);
+    } else {
+      // Interleave the fairy lights with a spray of evergreen. Vary the
+      // height of the suspended stars so they clear the horizontal bars.
+      if (!low) {
+        for (let j = 0; j < 170; j++) {
+          const u = (j + 0.5) / 170,
+            t = (u * 3) % 1;
+          const px = x + width * (u - 0.5),
+            py = top + 0.049 - 0.2 * Math.sin(pi * t);
+          add(
+            plane,
+            needles,
+            j % 3 ? '#c0d1a5' : '#e7dbb2',
+            px,
+            py,
+            0.204 + random() * 0.046,
+            0.112,
+            0.21,
+            1,
+            (t > 0.5 ? -1 : 1) * (0.96 + random() * 1.5),
+            random() - 0.5,
+            random() - 0.5,
+          );
+          if (j % 28 === 0) berries(px, py, 0.256, tau * u);
+        }
+      }
+      lantern(x - width * 0.28, 3.29, 0.167, top - 0.06);
+      lantern(x + width * 0.29, 3.18, 0.202, top - 0.06);
       for (let i = 0; i < 31; i++) {
         const u = i / 30,
           px = x + width * (u - 0.5),
           py = top - 0.03 - 0.22 * Math.sin(pi * ((u * 3) % 1));
         box(iron, px, py + 0.023, 0.222, width / 29, 0.01, 0.01, -0.48 * Math.cos(pi * ((u * 3) % 1)));
-        add(ball, bulb, warm, px, py, 0.236, 0.019, 0.028, 0.019);
-        glow('#ed9138', px, py, 0.245, 0.268);
+        add(ball, bulb, warm, px, py, 0.308, 0.014, 0.023, 0.014);
+        glow('#ed9138', px, py, 0.329, 0.208);
       }
     }
   }
@@ -675,8 +852,70 @@ function createRoom(scene, room, low) {
     gilt(x, y - 0.27, 0.2, 0.032, 0.033, 0.275);
     add(post, brass, gold, x, y - 0.19, 0.311, 0.052, 0.22, 0.052);
     add(shade, shadeCloth, 0xffffff, x, y, 0.31, 1, 1, 1);
-    glow('#e48038', x, y, 0.49, 0.85);
-    glow('#9a4520', x, y + 0.34, 0.195, 2);
+    for (const [dy, r] of [
+      [0.145, 0.209],
+      [-0.145, 0.33],
+    ])
+      add(post, brass, gold, x, y + dy, 0.31, r, 0.012, r);
+    add(ball, brass, walnut, x, y - 0.258, 0.189, 0.036, 0.058, 0.032);
+    add(ball, brass, gold, x, y - 0.359, 0.31, 0.023, 0.046, 0.023);
+    glow('#a55529', x, y, 0.49, 0.74);
+    if (!bakes) glow('#9a4520', x, y + 0.34, 0.195, 2);
+  }
+  // Recessed doors share the same beading and brass knobs on the media
+  // cabinet and lower shelves. The grain follows each rail and stile.
+  function door(board, finish, x, y, z, w, h, opening) {
+    board(finish, x, y, z, w, h, 0.042);
+    if (!low) {
+      box(iron, x, y, z + 0.022, w - 0.112, h - 0.112, 0.005);
+      board(finish, x, y, z + 0.025, w - 0.124, h - 0.124, 0.016);
+      for (const sign of [-1, 1]) {
+        board(finish, x + sign * (w / 2 - 0.031), y, z + 0.027, h, 0.052, 0.029, pi / 2);
+        board(finish, x, y + sign * (h / 2 - 0.043), z + 0.026, w - 0.112, 0.029, 0.031);
+      }
+    }
+    const handle = x + opening * (w / 2 - 0.035);
+    add(post, brass, gold, handle, y + 0.05, z + 0.039, 0.028, 0.033, 0.028, 0, pi / 2);
+    add(ball, brass, gold, handle, y + 0.05, z + 0.064, 0.022, 0.022, 0.019);
+  }
+
+  // A painted wooden train with a brass boiler band, red wheels and
+  // a wagon of presents runs along the top of the long bookcase.
+  function toyTrain(x, y) {
+    const red = '#b42626',
+      green = '#256358';
+    const z = 0.384;
+    for (const side of [-1, 1]) beam(walnut, x, y + 0.012, z + side * 0.103, 2.61, 0.024, 0.032);
+    for (let i = -1; i <= 1; i++) {
+      const u = x + 0.758 * i;
+      beam('#cb8658', u, y + 0.133, z, 0.698, 0.063, 0.178);
+      if (i < 1) gilt(u + 0.379, y + 0.124, z, 0.077, 0.022, 0.028);
+      for (const side of [-1, 1]) {
+        for (const offset of [-0.22, 0.22]) {
+          add(post, stone, red, u + offset, y + 0.111, z + side * 0.105, 0.174, 0.036, 0.174, 0, pi / 2);
+          if (side > 0)
+            add(post, brass, gold, u + offset, y + 0.111, z + 0.124, 0.052, 0.012, 0.052, 0, pi / 2);
+        }
+      }
+    }
+    const engine = x - 0.758;
+    add(post, stone, green, engine - 0.119, y + 0.247, z, 0.201, 0.47, 0.201, pi / 2);
+    for (const dx of [-0.347, 0.087])
+      add(post, brass, gold, engine + dx, y + 0.247, z, 0.217, 0.026, 0.217, pi / 2);
+    add(post, stone, iron, engine - 0.203, y + 0.387, z, 0.078, 0.135, 0.078);
+    add(post, brass, gold, engine - 0.203, y + 0.446, z, 0.115, 0.042, 0.115);
+    box(red, engine + 0.221, y + 0.303, z, 0.226, 0.287, 0.203);
+    box(iron, engine + 0.221, y + 0.449, z, 0.295, 0.045, 0.279);
+    box(gold, engine + 0.221, y + 0.35, z + 0.103, 0.113, 0.108, 0.01);
+    for (let i = 0; i < 3; i++) {
+      const u = x + (i - 1) * 0.213;
+      const h = [0.159, 0.225, 0.133][i];
+      box([red, warm, green][i], u, y + 0.164 + h / 2, z, 0.199, h, 0.184);
+      gilt(u, y + 0.164 + h / 2, z, 0.029, h + 0.005, 0.189);
+    }
+    box(green, x + 0.758, y + 0.264, z, 0.649, 0.201, 0.176);
+    box(red, x + 0.758, y + 0.38, z, 0.685, 0.035, 0.209);
+    for (let j = -2; j <= 2; j++) box(warm, x + 0.758 + 0.12 * j, y + 0.284, z, 0.093, 0.097, 0.18);
   }
   function bookcase(x, width) {
     const h = room ? 3.14 : 2.7;
@@ -687,14 +926,21 @@ function createRoom(scene, room, low) {
     recess(x, h / 2, width * 1.96, h * 1.7);
     box('#301f1a', x, h / 2, 0.085, width, h, 0.17);
     for (const s of [-1, 1]) shelf(finish, x + (s * width) / 2, h / 2, 0.27, 0.083, h, 0.55);
-    for (let i = 0; i <= 6; i++) {
+    const doors = width > 2 ? 4 : 2;
+    const doorWidth = (width - 0.082) / doors;
+    const doorHeight = (h - 0.19) / 3 - 0.082;
+    for (let i = 0; i < doors; i++) {
+      const u = x + (i + 0.5 - doors / 2) * doorWidth;
+      door(shelf, finish, u, 0.2 + doorHeight / 2, 0.553, doorWidth - 0.012, doorHeight, i % 2 ? -1 : 1);
+    }
+    for (let i = 2; i <= 6; i++) {
       const y = 0.19 + (i * (h - 0.19)) / 6;
       shelf(finish, x, y, 0.29, width, 0.063, 0.58);
       if (i === 6) break;
-      const end = i === 2 || i === 4 ? 0.479 : 0.16;
+      const end = i === 2 || i === 4 ? 0.511 : 0.167;
       for (let u = 0.066; u < width - end;) {
         const w = 0.047 + random() * 0.073,
-          z = 0.4 + random() * 0.095;
+          z = 0.418 + random() * 0.077;
         const tall = ((h - 0.19) / 6) * (0.48 + random() * 0.35);
         const middle = x + u - width / 2 + w / 2;
         box(
@@ -706,9 +952,21 @@ function createRoom(scene, room, low) {
           tall,
           0.24,
         );
-        if (!low) {
-          gilt(middle, y + 0.069, z + 0.003, w, 0.009, 0.01);
-          gilt(middle, y + tall - 0.015, z + 0.003, w, 0.015, 0.01);
+        if (!low && w > 0.063) {
+          gilt(middle, y + 0.069, z + 0.002, w, 0.005, 0.005);
+          gilt(middle, y + tall - 0.015, z + 0.002, w, 0.008, 0.005);
+          if (w > 0.084) {
+            box(iron, middle, y + 0.68 * tall, z + 0.003, w * 0.91, 0.064, 0.008);
+            for (let j = 0; j < 3; j++)
+              gilt(
+                middle,
+                y + 0.68 * tall + 0.013 * (j - 1),
+                z + 0.008,
+                w * (j === 0 ? 0.65 : 0.37),
+                0.004,
+                0.003,
+              );
+          }
         }
         u += w + 0.005;
       }
@@ -726,11 +984,21 @@ function createRoom(scene, room, low) {
     shelf(finish, x, h + 0.06, 0.292, width + 0.22, 0.112, 0.615);
     shelf(finish, x, h + 0.121, 0.302, width + 0.281, 0.036, 0.651);
     for (const s of [-1, 1]) gilt(x + (s * width) / 2, h / 2, 0.548, 0.012, h, 0.012);
+    if (!low && width > 2) toyTrain(x, h + 0.139);
+    if (!low) {
+      // Shaded library lights over the spines and the little train.
+      for (let n = 0; n < (width > 2 ? 2 : 1); n++) {
+        const u = x + (width > 2 ? ((n - 0.5) * width) / 2 : 0);
+        gilt(u, h + 0.04, 0.716, 0.027, 0.036, 0.248);
+        rod(u, h + 0.04, 0.841, 0.516, 0.043);
+        add(plane, bulb, '#ffcc82', u, h + 0.019, 0.844, 0.467, 0.028, 1, 0, pi / 2);
+      }
+    }
   }
   const turned = (profile) =>
     new T.LatheGeometry(
       profile.map(([r, y]) => new T.Vector2(r, y)),
-      low ? 10 : 16,
+      low ? 10 : 28,
     );
   const foot = turned([
     [0.04, 0],
@@ -756,6 +1024,34 @@ function createRoom(scene, room, low) {
   }
   padded.setAttribute('ambient', new T.Float32BufferAttribute(fabricShade, 1));
   padded.computeVertexNormals();
+  // A two-colour wool pattern. Draw a single V for each stitch so the
+  // ivory stars and the red ground both have a visible knit at arm's length.
+  const knit = low
+    ? tartan
+    : matte({
+        side: T.DoubleSide,
+        map: paint(384, 384, (c) => {
+          c.fillStyle = '#63111d';
+          c.fillRect(0, 0, 384, 384);
+          c.lineWidth = 3.5;
+          c.lineCap = 'round';
+          for (let row = 0; row < 48; row++) {
+            for (let col = 0; col < 48; col++) {
+              const x = Math.abs((col % 24) - 11.5),
+                y = Math.abs((row % 24) - 11.5);
+              const arms = Math.min(x, y) + Math.abs(Math.max(x, y) - 5) < 4.5;
+              const petals = Math.abs(x - y) < 2 && x + y < 13;
+              const border = y === 10.5 || (x > 8 && y > 7 && x + y === 19);
+              c.strokeStyle = arms || petals || border ? '#ffebc7' : row % 2 ? '#bd2330' : '#cb2b34';
+              c.beginPath();
+              c.moveTo(8 * col + 1, 8 * row);
+              c.lineTo(8 * col + 4, 8 * row + 6);
+              c.lineTo(8 * col + 7, 8 * row);
+              c.stroke();
+            }
+          }
+        }),
+      });
   function sofa(x, width, fabric) {
     const seat = (color, ...args) => add(cushion, velvet, color, ...args);
     contact(x, 0.75, width * 1.66, 2.15);
@@ -763,11 +1059,12 @@ function createRoom(scene, room, low) {
     for (const s of [-1, 1]) {
       for (const z of [0.39, 1.08]) add(foot, wood, walnut, x + s * (width / 2 - 0.19), 0, z, 1, 1, 1);
       contact(x + s * (width / 2 - 0.19), 1.08, 0.59, 0.615);
+      contact(x + s * (width / 2 - 0.19), 1.08, 0.253, 0.244);
       const u = x + s * (width / 2 - 0.109);
       seat(fabric, u, 0.523, 0.73, 0.25, 0.4, 0.95);
       add(post, velvet, fabric, u, 0.693, 0.73, 0.303, 0.95, 0.303, 0, pi / 2);
-      add(ring, velvet, fabric, u, 0.693, 1.218, 2.78, 2.78, 1);
-      add(ball, brass, gold, u, 0.693, 1.223, 0.017, 0.017, 0.009);
+      add(ring, velvet, fabric, u, 0.693, 1.205, 2.78, 2.78, 1);
+      add(ball, brass, gold, u, 0.693, 1.21, 0.017, 0.017, 0.009);
     }
     seat(fabric, x, 0.32, 0.7, width, 0.2, 0.97);
     beam('#b18c6f', x, 0.231, 0.719, width - 0.079, 0.077, 0.88);
@@ -779,35 +1076,68 @@ function createRoom(scene, room, low) {
     for (let i = 0; i < count; i++) {
       const u = x + (i + 0.5 - count / 2) * w;
       seat(fabric, u, 0.49, 0.844, w - 0.005, 0.17, 0.742);
+      if (!low) add(post, velvet, fabric, u, 0.536, 1.209, 0.012, w * 0.86, 0.012, pi / 2);
       add(padded, velvet, fabric, u, 0.716, 0.371, w, 0.768, 0.247, 0, -0.16);
       for (const s of [-1, 1]) add(ball, velvet, fabric, u + s * w * 0.25, 0.829, 0.464, 0.018, 0.018, 0.015);
     }
+    const direction = x > 0 ? -1 : 1;
+    const plaid = width > 2.8 || width < 2;
     for (const s of [-1, 1]) {
-      const u = x + s * (width / 2 - 0.444);
-      if (s < 0) add(padded, velvet, cloth, u, 0.748, 0.685, 0.39, 0.433, 0.182, 0.42, -0.36);
-      else add(cushion, tartan, '#dbb491', u, 0.748, 0.685, 0.43, 0.43, 0.172, -0.42, -0.36);
+      const u = x + s * (width / 2 - 0.468);
+      const accent = s === direction;
+      const textile = accent ? (plaid ? knit : tartan) : velvet;
+      const tilt = -s * (accent ? 0.29 : 0.14);
+      add(
+        padded,
+        textile,
+        accent ? 0xffffff : cloth,
+        u,
+        0.756,
+        0.68,
+        0.417,
+        0.402,
+        0.16,
+        tilt,
+        -0.38,
+        -s * 0.24,
+      );
+      if (!low) add(plane, shadow, iron, u, 0.576, 0.698, 0.684, 0.523, 1, 0, -pi / 2);
     }
-    // Wool blanket curled around the front of the seat.
-    const throwCloth = new T.PlaneGeometry(1, 1, 14, 14);
+    // Curl the blanket over one seat. Give each row a little slack,
+    // and attach the fringe to the actual displaced edge of the cloth.
+    const cols = low ? 12 : 30;
+    const throwCloth = new T.PlaneGeometry(1, 1, cols, low ? 12 : 20);
     const points = throwCloth.attributes.position;
+    const folds = [];
+    const place = x - direction * (count === 3 ? 0.376 : 0.112);
     for (let i = 0; i < points.count; i++) {
       const u = points.getX(i),
         v = 0.5 - points.getY(i);
-      const fold = 0.014 * Math.sin(u * 19 + v * 1.8);
+      const fold = 0.012 * Math.sin(u * 19 + v * 1.8) + 0.005 * Math.sin(u * 43 - 2 * v);
       const bend = (Math.min(1, Math.max(0, (v - 0.49) * 5)) * pi) / 2;
+      throwCloth.attributes.uv.setY(i, (1 - v) * 2);
+      folds.push(0.79 + fold * 12);
       points.setXYZ(
         i,
-        0.53 * u + v * 0.043,
-        0.58 - 0.102 * (1 - Math.cos(bend)) - Math.max(0, v - 0.69) * 0.99 + fold,
-        0.615 + Math.min(0.49, v) * 1.08 + 0.107 * Math.sin(bend) + fold,
+        0.544 * u + v * direction * 0.072,
+        0.596 - 0.107 * (1 - Math.cos(bend)) - Math.max(0, v - 0.69) * (0.96 + direction * u * 0.19) + fold,
+        0.615 + Math.min(0.49, v) * 1.08 + 0.114 * Math.sin(bend) + fold,
       );
     }
+    throwCloth.setAttribute('ambient', new T.Float32BufferAttribute(folds, 1));
     throwCloth.computeVertexNormals();
-    add(throwCloth, tartan, 0xffffff, x - 0.373, 0, 0, 1, 1, 1);
-    for (let i = 0; i < 14; i++) {
-      const wave = Math.sin((i / 14 - 0.5) * 19 + 1.8);
-      box('#edcd8f', x - 0.587 + 0.038 * i, 0.154 + wave * 0.014, 1.252 + wave * 0.014, 0.009, 0.047, 0.009);
-    }
+    add(throwCloth, plaid ? tartan : knit, 0xffffff, place, 0, 0, 1, 1, 1);
+    for (let i = points.count - cols - 1; i < points.count; i++)
+      box(
+        '#edcd8f',
+        place + points.getX(i),
+        points.getY(i) - 0.022,
+        points.getZ(i),
+        0.008,
+        0.047,
+        0.007,
+        0.11 * Math.sin(i),
+      );
   }
   const pedestal = turned([
     [0.24, 0.002],
@@ -824,6 +1154,43 @@ function createRoom(scene, room, low) {
     [0.185, 0.521],
     [0.321, 0.559],
   ]);
+  // Cream glazed porcelain with a trailing, hand-painted berry motif.
+  const china = low
+    ? plaster
+    : new T.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.26,
+        map: paint(512, 256, (c, w, h) => {
+          c.fillStyle = '#deceb0';
+          c.fillRect(0, 0, w, h);
+          c.fillStyle = room ? '#214969' : '#1e4636';
+          for (const y of [6, 13, 40, 44, 207, 212, 248]) c.fillRect(0, y, w, 3);
+          for (let n = 0; n < 8; n++) {
+            c.save();
+            c.translate(n * 64 + 32, 141);
+            c.scale(1, n % 2 ? 1 : -1);
+            c.strokeStyle = c.fillStyle;
+            c.lineWidth = 2;
+            c.beginPath();
+            c.moveTo(-31, 0);
+            c.bezierCurveTo(6, -66, -2, 66, 32, 0);
+            c.stroke();
+            for (let i = -2; i <= 2; i++) {
+              c.beginPath();
+              c.ellipse(i * 10, -25 + 10 * Math.cos(i * 2), 6, 15, -i * 0.72, 0, tau);
+              c.fill();
+            }
+            c.fillStyle = '#91372b';
+            for (let i = 0; i < 3; i++) {
+              c.beginPath();
+              c.arc(-5 + i * 6, 6 - (i % 2) * 8, 5, 0, tau);
+              c.fill();
+            }
+            c.restore();
+          }
+        }),
+      });
+  const roundTop = low ? post : new T.CylinderGeometry(0.5, 0.5, 1, 48);
   const vase = turned([
     [0.087, 0],
     [0.118, 0.06],
@@ -835,35 +1202,88 @@ function createRoom(scene, room, low) {
     [0.053, 0.32],
   ]);
   function table(x) {
+    // Leave clearance behind the shade for the gathered curtains.
+    wall.multiply(new T.Matrix4().makeTranslation(0, 0, 0.21));
     contact(x, 0.754, 1.91, 1.97);
     contact(x, 0.754, 0.85, 0.84);
     add(pedestal, wood, '#c59469', x, 0, 0.75, 1, 1, 1);
-    add(post, wood, '#c39a77', x, 0.59, 0.75, 0.807, 0.093, 0.807);
-    add(post, wood, walnut, x, 0.578, 0.75, 0.831, 0.026, 0.831);
+    add(roundTop, wood, '#c39a77', x, 0.59, 0.75, 0.807, 0.093, 0.807);
+    add(roundTop, wood, walnut, x, 0.578, 0.75, 0.831, 0.026, 0.831);
     add(post, brass, gold, x, 0.665, 0.693, 0.241, 0.057, 0.241);
-    add(vase, plaster, '#ecd2a6', x, 0.698, 0.693, 1, 1, 1);
+    if (!low) {
+      for (const [z, w, d] of [
+        [0.698, 0.557, 0.521],
+        [0.97, 0.499, 0.314],
+      ])
+        add(plane, shadow, '#190a02', x, 0.637, z, w, d, 1, 0, -pi / 2);
+      add(roundTop, brass, gold, x, 0.629, 0.75, 0.807, 0.006, 0.807);
+    }
+    add(vase, china, '#c5b795', x, 0.698, 0.693, 1, 1, 1);
     for (const [y, r] of [
       [0.713, 0.217],
-      [0.811, 0.289],
-      [0.841, 0.294],
+      [0.749, 0.235],
+      [0.956, 0.162],
       [1.006, 0.104],
     ])
       add(post, brass, gold, x, y, 0.693, r, 0.015, r);
     add(post, brass, gold, x, 1.049, 0.693, 0.042, 0.124, 0.042);
-    add(new T.CylinderGeometry(0.134, 0.283, 0.336, 24), shadeCloth, 0xffffff, x, 1.24, 0.693, 1, 1, 1);
+    const shade = new T.CylinderGeometry(0.134, 0.283, 0.336, low ? 24 : 64);
+    if (!low) {
+      const p = shade.attributes.position;
+      for (let i = 1; i < 65; i += 2) {
+        for (const j of [i, 65 + i]) p.setXYZ(j, p.getX(j) * 0.964, p.getY(j), p.getZ(j) * 0.964);
+      }
+      shade.computeVertexNormals();
+    }
+    add(shade, shadeCloth, 0xffffff, x, 1.24, 0.693, 1, 1, 1);
     add(ball, brass, gold, x, 1.441, 0.693, 0.026, 0.042, 0.026);
     for (const [y, r] of [
       [1.077, 0.571],
       [1.401, 0.281],
     ])
-      add(post, brass, gold, x, y, 0.693, r, 0.013, r);
+      add(roundTop, brass, gold, x, y, 0.693, r, 0.013, r);
     for (let i = 0; i < 2; i++) {
       box(i ? '#774735' : '#213227', x + i * 0.042, 0.655 + i * 0.04, 0.974, 0.249, 0.039, 0.154);
       box('#bc9d69', x + i * 0.042, 0.655 + i * 0.04, 1.051, 0.237, 0.026, 0.006);
+      if (!low) {
+        box('#c39c63', x + i * 0.042, 0.675 + i * 0.04, 0.974, 0.178, 0.002, 0.104);
+        box(i ? '#572b26' : '#153428', x + i * 0.042, 0.676 + i * 0.04, 0.974, 0.17, 0.002, 0.096);
+        for (let j = 0; j < 3; j++)
+          gilt(x + i * 0.042, 0.6775 + i * 0.04, 0.957 + j * 0.017, 0.107 - j * 0.021, 0.002, 0.006);
+      }
     }
-    glow('#ac5c24', x, 1.25, 1.03, 1.19);
-    add(plane, lightPool, '#9a4f1a', x, 1.176, 0.182, 2.263, 3.03, 1);
-    add(plane, lightPool, '#632d0e', x, 0.003, 0.951, 2.89, 2.311, 1, 0, -pi / 2);
+    if (!low) {
+      // Hot cocoa, a loop handle and three little marshmallows.
+      const side = x < 0 ? -1 : 1;
+      const u = x + side * 0.241;
+      const glaze = x < -1 ? '#b02d33' : '#286156';
+      add(plane, shadow, iron, u, 0.637, 0.838, 0.227, 0.208, 1, 0, -pi / 2);
+      add(post, stone, glaze, u, 0.693, 0.838, 0.112, 0.112, 0.112);
+      add(ring, stone, glaze, u + side * 0.053, 0.693, 0.838, 0.77, 0.872, 0.84);
+      add(post, stone, warm, u, 0.749, 0.838, 0.113, 0.006, 0.113);
+      add(post, stone, '#5f3927', u, 0.752, 0.838, 0.099, 0.002, 0.099);
+      for (const dz of [-0.022, 0, 0.019])
+        add(
+          cushion,
+          stone,
+          warm,
+          u + (dz ? 0.012 : -0.009),
+          0.756,
+          0.838 + dz,
+          0.018,
+          0.013,
+          0.017,
+          0,
+          0,
+          dz * 12,
+        );
+    }
+    glow('#8f481d', x, 1.25, 1.03, 0.97);
+    if (!bakes) {
+      add(plane, lightPool, '#9a4f1a', x, 1.176, 0.182, 2.263, 3.03, 1);
+      add(plane, lightPool, '#632d0e', x, 0.003, 0.951, 2.89, 2.311, 1, 0, -pi / 2);
+    }
+    wall.multiply(new T.Matrix4().makeTranslation(0, 0, -0.21));
   }
 
   // The glass bows out from a thick surround. Faint reflected window panes
@@ -878,8 +1298,7 @@ function createRoom(scene, room, low) {
     for (const s of [-1, 1]) {
       const u = x + s * 0.793;
       beam(veneer, u, 0.389, 0.569, 0.693, 0.434, 0.786);
-      beam('#aa8668', u, 0.389, 0.954, 0.595, 0.344, 0.052);
-      add(ball, brass, gold, u - s * 0.229, 0.407, 0.994, 0.027, 0.027, 0.027);
+      door(beam, '#c59e76', u, 0.389, 0.978, 0.637, 0.407, -s);
     }
     for (const y of [0.392, 0.623]) beam(veneer, x, y, 0.569, 2.351, 0.058, 0.821);
     for (let j = 0; j < 24; j++) {
@@ -890,7 +1309,21 @@ function createRoom(scene, room, low) {
     box('#2e2b2d', x, 0.473, 0.775, 0.705, 0.105, 0.353);
     box('#0a0b0c', x - 0.117, 0.478, 0.955, 0.353, 0.062, 0.011);
     for (let j = 0; j < 6; j++) box('#655f56', x + j * 0.034 + 0.094, 0.448, 0.964, 0.027, 0.013, 0.014);
-    add(cube, bulb, '#329e73', x + 0.179, 0.485, 0.963, 0.069, 0.013, 0.003);
+    box('#0b1614', x + 0.179, 0.488, 0.956, 0.142, 0.044, 0.01);
+    // The unset VCR clock reads twelve. Segments share the bulb batch.
+    const digit = (u, v, w, h) => add(plane, bulb, '#70dcb1', x + u, 0.488 + v, 0.962, w, h, 1);
+    for (const v of [-0.005, 0.005]) digit(0.179, v, 0.003, 0.003);
+    digit(0.146, 0, 0.002, 0.024);
+    digit(0.167, 0, 0.011, 0.002);
+    for (const side of [-1, 1]) {
+      digit(0.167, side * 0.011, 0.011, 0.002);
+      digit(0.167 + side * 0.0055, side * 0.006, 0.002, 0.01);
+      for (const u of [0.192, 0.211]) {
+        digit(u, side * 0.011, 0.011, 0.002);
+        digit(u + side * 0.0055, 0, 0.002, 0.021);
+      }
+    }
+    box('#100f0f', x, 0.656, 0.58, 1.176, 0.012, 0.634);
     box('#282526', x, 1.064, 0.58, 1.23, 0.812, 0.681);
     box('#101115', x, 1.082, 0.917, 1.016, 0.718, 0.063);
     const glass = new T.MeshStandardMaterial({
@@ -916,19 +1349,90 @@ function createRoom(scene, room, low) {
         0.169,
       );
     }
+    if (!low) {
+      // Cards pegged to a length of twine between the two wall lights.
+      const line = (u) => 1.935 - 0.182 * (1 - u * u);
+      for (let i = -12; i < 12; i++) {
+        const u = (i + 0.5) / 12;
+        box('#dbc199', 2.584 + 1.935 * u, line(u), 0.193, 0.168, 0.005, 0.005, Math.atan(0.188 * u));
+        if (i % 2 === 0 || i === 11) continue;
+        const w = i % 3 === 0 ? 0.193 : 0.156,
+          h = i % 3 === 0 ? 0.14 : 0.204;
+        const px = 2.584 + u * 1.935,
+          py = line(u),
+          a = 0.18 * u + 0.064 * Math.sin(i * 18);
+        const cx = px + Math.sin(a) * h * 0.5,
+          cy = py - Math.cos(a) * h * 0.5;
+        const paper = [warm, '#8e2231', '#21624b', '#d13827', '#caaa62'][(i + 12) % 5];
+        box(paper, cx, cy, 0.198, w, h, 0.004, a);
+        beam('#ffcf89', px, py, 0.206, 0.044, 0.011, 0.012, a + pi / 2);
+        if (i % 3 === 0)
+          add(prints[((i + 12) / 3) % 3], art, 0xffffff, cx, cy, 0.202, w * 0.85, h * 0.8, 1, a);
+        else if ((i + 12) % 4 === 1) add(plane, tartan, 0xffffff, cx, cy, 0.202, w * 0.78, h * 0.78, 1, a);
+        else {
+          for (let j = 0; j < 3; j++)
+            add(
+              plane,
+              stone,
+              paper === warm ? '#994534' : warm,
+              cx,
+              cy,
+              0.202,
+              0.092,
+              0.008,
+              1,
+              a + (j * pi) / 3,
+            );
+        }
+        recess(cx, cy - 0.087, 0.42, 0.42);
+      }
+      for (let j = 0; j < 3; j++) {
+        const u = x - 1.041 + j * 0.154;
+        const h = j === 1 ? 0.221 : 0.177;
+        const y = 0.652 + (h * Math.cos(0.24)) / 2;
+        const z = j === 1 ? 0.66 : 0.795;
+        const offset = (h * Math.sin(0.24)) / 2;
+        for (const side of [-1, 1])
+          box([warm, '#b8232a', '#245339'][j], u, y, z + side * offset, 0.139, h, 0.003, 0, -side * 0.24);
+        add(prints[j], art, 0xffffff, u, y, z + offset + 0.003, 0.115, h * 0.49, 1, 0, -0.24);
+      }
+    }
   }
+  // Three winter prints and matching folded Christmas cards share a single
+  // atlas. The photos are different crops of the panorama outside.
+  const views = [
+    [463, 308, 631, 493],
+    [1491, 440, 787, 539],
+    [1910, 551, 549, 421],
+  ];
   const art = matte({
-    map: paint(512, 384, (c) => {
-      c.drawImage(document.getElementById('snow'), 1130, 470, 1190, 756, 0, 0, 512, 384);
+    map: paint(low ? 768 : 1536, low ? 192 : 384, (c) => {
+      if (low) c.scale(0.5, 0.5);
+      views.forEach((crop, i) => c.drawImage(document.getElementById('snow'), ...crop, i * 512, 0, 512, 384));
     }),
+  });
+  const prints = views.map((_, i) => {
+    const print = plane.clone();
+    const uv = print.attributes.uv;
+    for (let j = 0; j < uv.count; j++) uv.setX(j, (i + 0.01 + uv.getX(j) * 0.98) / 3);
+    return print;
   });
   function picture(x, y, w, h) {
     recess(x, y - 0.12, w * 1.93, h * 1.99);
     box(iron, x, y, 0.068, w + 0.19, h + 0.19, 0.11);
     gilt(x, y, 0.112, w + 0.121, h + 0.121, 0.05);
     box(warm, x, y, 0.14, w + 0.08, h + 0.08, 0.021);
-    add(plane, art, '#ecd8bd', x, y, 0.16, w, h, 1);
+    const view = x < 0 ? 0 : w < 1.8 ? 1 : 2;
+    box(iron, x, y, 0.151, w - 0.089, h - 0.089, 0.008);
+    add(prints[view], art, '#f3dfc9', x, y, 0.16, w - 0.103, h - 0.103, 1);
+    for (const sign of [-1, 1]) {
+      beam(walnut, x, y + (sign * (h + 0.143)) / 2, 0.143, w + 0.19, 0.042, 0.068);
+      beam(walnut, x + (sign * (w + 0.143)) / 2, y, 0.143, h + 0.099, 0.042, 0.068, pi / 2);
+      gilt(x + sign * w * 0.163, y + h / 2 + 0.164, 0.137, 0.021, 0.027, 0.256);
+    }
     rod(x, y + h / 2 + 0.164, 0.27, w * 0.53, 0.046);
+    add(plane, bulb, '#ffd693', x, y + h / 2 + 0.143, 0.27, w * 0.465, 0.02, 1, 0, pi / 2);
+    if (!bakes) add(plane, lightPool, '#7d451c', x, y + h / 2 - 0.096, 0.187, w * 0.914, 0.921, 1);
   }
 
   // A turbulent plume with a hotter, smaller core, behind the iron grate.
@@ -1007,6 +1511,16 @@ function createRoom(scene, room, low) {
         col += vec3(1.,.78,.21) * smoothstep(.04,.31,heat);
         col += vec3(.53,.038,.003) * max(0.,1. - 1.05*y) * side * side;
         col *= smoothstep(0.,.1,y) * (1. - smoothstep(.73,.99,y));
+        // Occasional sparks break loose from the logs in the updraft.
+        for (int i=0; i<9; i++) {
+          float id=float(i)*2.79;
+          float t=clock*(.54+.135*sin(id)) + id;
+          float age=fract(t);
+          float shift=wind(vec2(floor(t), id));
+          vec2 lift=vec2(.74*shift+.028*sin(13.*age+id),.22+age*(.55+.15*cos(id)));
+          vec2 d=(vec2(x,y)-lift)*vec2(535.,116.);
+          col += vec3(1.,.44,.115)*(1.-age)*smoothstep(.0,.2,age)/(1.+dot(d,d));
+        }
         gl_FragColor = vec4(col,1.);
         #include <colorspace_fragment>
       }`,
@@ -1035,92 +1549,218 @@ function createRoom(scene, room, low) {
       }
     }),
   });
+  // Fold the holly along its midrib so adjacent leaves catch different
+  // amounts of light. Tiny bunches of berries sit just proud of the needles.
+  const holly = new T.PlaneGeometry(1, 1, 2, 8);
+  const leaf = holly.attributes.position;
+  for (let i = 0; i < leaf.count; i++) {
+    const u = leaf.getX(i),
+      t = leaf.getY(i) + 0.5;
+    const width = Math.sin(t * pi) ** 0.51 * (i % 6 < 3 ? 0.74 : 1);
+    leaf.setXYZ(i, u * width, t, t * (1 - t) - Math.abs(u) * width * 0.29);
+  }
+  holly.computeVertexNormals();
+  const berry = new T.IcosahedronGeometry(1, 0);
+  function berries(x, y, z, angle) {
+    if (!low) {
+      for (const s of [-1, 1]) {
+        add(holly, velvet, '#42703a', x, y, z, 0.077, 0.151, 0.106, angle + s * 0.54, random() * 0.6 - 0.3);
+      }
+    }
+    for (let j = 0; j < (low ? 3 : 6); j++) {
+      const a = angle + j * 2.4,
+        r = Math.sqrt(j) * 0.022;
+      add(
+        berry,
+        stone,
+        j % 2 ? '#ae1821' : '#dc322b',
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r,
+        z + 0.032 + random() * 0.013,
+        0.021,
+        0.022,
+        0.021,
+      );
+    }
+  }
   function garland(x) {
-    const count = low ? 92 : 197;
+    const count = low ? 92 : 246;
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
       const u = x + (t - 0.5) * 2.61;
-      const y = 1.463 - 0.13 * Math.abs(Math.sin(t * pi * 3));
-      const a = (t > 0.5 ? -1 : 1) * (1.07 + 1.65 * random());
+      const y = 1.443 - 0.152 * Math.abs(Math.sin(t * pi * 3)) - 0.204 * (2 * t - 1) ** 18;
+      const a = (t > 0.5 ? -1 : 1) * (0.86 + 1.76 * random() + 0.89 * (2 * t - 1) ** 10);
       add(
         plane,
         needles,
-        i % 3 ? '#e6dbb6' : '#a0a074',
+        ['#dde7b6', '#88965d', '#d1bf72', '#bbd2b6'][i % 4],
         u,
-        y + random() * 0.071,
-        1.018 + random() * 0.064,
-        0.132,
+        y + random() * 0.086,
+        1.018 + random() * 0.101,
+        0.163,
         0.237 + random() * 0.12,
         1,
         a,
         random() - 0.5,
+        random() - 0.5,
       );
-      if (i % (low ? 9 : 19) === 0) {
-        for (let j = 0; j < 3; j++)
-          add(ball, brass, '#a32519', u + j * 0.029, y + (j % 2) * 0.04, 1.128, 0.023, 0.021, 0.023);
-      }
-      if (i % (low ? 6 : 13) === 3) {
-        add(ball, bulb, warm, u, y + 0.053, 1.12, 0.012, 0.016, 0.012);
-        glow('#d67c34', u, y + 0.053, 1.135, 0.208);
+      if (i % (low ? 11 : 30) === 2) berries(u, y + 0.026, 1.125, a);
+      if (i % (low ? 6 : 12) === 4) {
+        const v = y - 0.024 + random() * 0.139;
+        add(ball, bulb, warm, u, v, 1.161, 0.011, 0.015, 0.011);
+        glow('#ee9b42', u, v, 1.178, 0.171);
       }
     }
   }
   function wreath(x, y, z) {
-    add(plane, shadow, '#180b04', x, y - 0.083, z - 0.059, 2.09, 2.09, 1);
-    add(new T.TorusGeometry(0.453, 0.088, 8, 36), stone, '#163320', x, y, z, 1, 1, 1);
-    for (let j = 0; j < (low ? 112 : 234); j++) {
-      const angle = random() * tau;
-      const r = 0.372 + random() * 0.161;
+    // Sample the existing soft falloff across an annulus. The chimney
+    // remains visible through the centre even when standing at the hearth.
+    const halo = new T.RingGeometry(0.13, 0.87, 36, 12);
+    const { position, uv } = halo.attributes;
+    for (let j = 0; j < position.count; j++) {
+      const r = Math.hypot(position.getX(j), position.getY(j));
+      uv.setXY(j, (r - 0.13) / 0.74, 0.5);
+    }
+    add(halo, shadow, '#180b04', x, y - 0.063, z - 0.093, 1, 1, 1);
+    add(new T.TorusGeometry(0.502, 0.104, 8, 36), stone, '#163320', x, y, z, 1, 1, 1);
+    const sprigs = low ? 116 : 296;
+    for (let j = 0; j < sprigs; j++) {
+      const angle = ((j + random()) * tau) / sprigs;
+      const r = 0.391 + random() * 0.211;
       add(
         plane,
         needles,
-        j % 2 ? '#eee4d7' : '#bec398',
+        ['#e6cc8d', '#8f9b72', '#cad7e1', '#e2efb8'][j % 4],
         x + Math.cos(angle) * r,
         y + Math.sin(angle) * r,
-        z + 0.035 + random() * 0.091,
-        0.133,
-        0.233 + random() * 0.066,
+        z + 0.048 + random() * 0.096,
+        0.14,
+        0.233 + random() * 0.121,
         1,
-        angle + random() * 1.93 - 1.1,
-        random() * 0.64,
+        angle + random() * 1.65 - 0.99,
+        random() * 1.31 - 0.48,
+        random() - 0.5,
       );
     }
-    for (let i = 0; i < 28; i++) {
-      const a = (i * tau) / 28,
-        r = 0.395 + random() * 0.113;
+    for (let i = 0; i < 38; i++) {
+      const a = ((i + random() * 0.38) * tau) / 38,
+        r = 0.428 + random() * 0.146;
       const u = x + Math.cos(a) * r,
         v = y + Math.sin(a) * r;
-      if (i % 2) add(ball, brass, i % 3 ? '#ce2421' : gold, u, v, z + 0.142, 0.052, 0.052, 0.052);
-      else {
-        add(ball, bulb, warm, u, v, z + 0.173, 0.016, 0.016, 0.016);
-        glow('#ffb14b', u, v, z + 0.19, 0.221);
+      if (v < y - 0.38 && Math.abs(u - x) < 0.23) continue;
+      if (i % 4 === 1) berries(u, v, z + 0.167, a - 0.46);
+      else if (i % 4 === 3) {
+        const radius = 0.036 + random() * 0.034;
+        add(ball, brass, i % 3 ? '#bc1a1f' : gold, u, v, z + 0.157, radius, radius, radius);
+      } else {
+        add(ball, bulb, warm, u, v, z + 0.182, 0.012, 0.012, 0.012);
+        glow('#efa149', u, v, z + 0.197, 0.178);
       }
     }
-    const red = '#af3027';
+    // A gathered velvet bow with open loops and forked, curling tails.
+    const red = room ? '#92202c' : '#b51b23';
+    const braid = matte({
+      side: T.DoubleSide,
+      map: paint(128, 128, (c, w) => {
+        c.fillStyle = red;
+        c.fillRect(0, 0, w, w);
+        c.fillStyle = '#dea854';
+        for (const i of [3, 9, 117, 123]) c.fillRect(i, 0, 2, w);
+        c.fillStyle = '#f8d09826';
+        for (let j = 0; j < w; j += 3) c.fillRect(0, j, w, 1);
+      }),
+    });
     for (const s of [-1, 1]) {
-      add(cushion, velvet, red, x + s * 0.117, y - 0.456, z + 0.195, 0.22, 0.166, 0.114, s * 0.32);
-      const ribbon = new T.PlaneGeometry(1, 1, 4, 12);
-      const p = ribbon.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const u = p.getX(i),
-          v = p.getY(i) - 0.5;
-        p.setXYZ(
-          i,
-          u * 0.099 + s * v * -0.174,
-          v * 0.358 + Math.abs(u) * v ** 6 * -0.093,
-          0.027 * Math.sin(v * 9 + u * 2.1),
-        );
+      for (const loop of [true, false]) {
+        const ribbon = new T.PlaneGeometry(1, 1, low ? 4 : 10, low ? 10 : 20);
+        const p = ribbon.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const u = p.getX(i) * 2,
+            t = 0.5 - p.getY(i);
+          const reach = Math.sin(t * pi) ** 0.72;
+          const fold = Math.sin(5.5 * u - s + t * 2.1);
+          if (loop) {
+            p.setXYZ(
+              i,
+              s * reach * (0.249 + u * 0.018 - u * u * 0.011),
+              reach * (0.057 + s * 0.012) + u * (0.043 + 0.066 * reach),
+              0.073 * Math.sin(t * tau) + fold * (0.025 - 0.019 * reach) + u * reach * 0.024,
+            );
+          } else {
+            p.setXYZ(
+              i,
+              s * (0.195 * t + 0.035 * Math.sin(t * tau + 0.2 * s) + u * 0.067),
+              -t * (0.321 + s * 0.023) + (1 - Math.abs(u)) * t ** 5 * 0.071,
+              0.041 * Math.sin(7.4 * t - 1.2) + fold * 0.017,
+            );
+          }
+        }
+        ribbon.computeVertexNormals();
+        add(ribbon, braid, '#ffffff', x, y - 0.49, z + 0.23, 1, 1, 1, 0.038);
       }
-      ribbon.computeVertexNormals();
-      add(ribbon, velvet, red, x, y - 0.445, z + 0.187, 1, 1, 1);
     }
-    add(ball, velvet, red, x, y - 0.466, z + 0.228, 0.075, 0.08, 0.061);
+    add(cushion, velvet, red, x, y - 0.49, z + 0.248, 0.119, 0.137, 0.129, -0.124);
   }
   function candle(x, y, z, h) {
-    add(post, brass, gold, x, y + 0.034, z, 0.134, 0.06, 0.134);
-    add(post, stone, '#fff5ca', x, y + 0.05 + h / 2, z, 0.09, h, 0.09);
-    add(ball, bulb, warm, x, y + 0.1 + h, z, 0.017, 0.05, 0.017);
-    glow('#ff9940', x, y + 0.1 + h, z + 0.038, 0.54);
+    const base = y + 0.06,
+      tip = base + h;
+    add(post, brass, gold, x, y + 0.015, z, 0.153, 0.02, 0.153);
+    add(ball, brass, gold, x, y + 0.052, z, 0.058, 0.036, 0.058);
+    add(post, brass, gold, x, base + 0.02, z, 0.113, 0.014, 0.113);
+    add(post, stone, '#f7ddab', x, base + h / 2, z, 0.09, h, 0.09);
+    if (!low) {
+      for (let i = 0; i < 8; i++) {
+        const a = tau * random(),
+          drop = 0.006 + random() ** 3 * 0.038;
+        add(
+          ball,
+          stone,
+          '#fff1c9',
+          x + Math.cos(a) * 0.042,
+          tip - drop + 0.003,
+          z + Math.sin(a) * 0.042,
+          0.007,
+          drop,
+          0.007,
+        );
+      }
+    }
+    add(post, stone, '#301a10', x, tip + 0.009, z, 0.006, 0.022, 0.006);
+    add(ball, bulb, warm, x, tip + 0.042, z, 0.013, 0.035, 0.013, x * 0.043 - 0.128);
+    glow('#ff983b', x, tip + 0.021, z + 0.048, 0.415);
+  }
+  // Snow-covered ceramic cottages with tiny pierced windows. Rotate each
+  // roof half around the eaves and fill the gable with a diamond of clay.
+  function village(x) {
+    const snow = '#ffefce';
+    for (const [offset, w, h, colour] of [
+      [-0.36, 0.167, 0.127, '#904233'],
+      [-0.103, 0.192, 0.173, '#dbc799'],
+      [0.255, 0.181, 0.11, '#637963'],
+      [0.471, 0.144, 0.159, '#ae5245'],
+    ]) {
+      const u = x + offset,
+        bottom = 1.465,
+        eave = bottom + h,
+        z = 0.89;
+      const side = w / Math.SQRT2;
+      add(cushion, stone, snow, u, 1.46, z, w + 0.044, 0.03, 0.201);
+      box(colour, u, bottom + h / 2, z, w, h, 0.149);
+      box(colour, u, eave, z, side, side, 0.148, pi / 4);
+      for (const s of [-1, 1]) {
+        const a = (-s * pi) / 4;
+        box('#563326', u + s * w * 0.28, eave + w * 0.235, z, side * 1.15, 0.014, 0.184, a);
+        add(cushion, stone, snow, u + s * w * 0.28, eave + w * 0.25, z, side * 1.18, 0.022, 0.191, a);
+        const wx = u + s * w * 0.322;
+        add(cube, bulb, '#ffda7d', wx, bottom + 0.102, z + 0.075, 0.031, 0.043, 0.003);
+        box('#6e3521', wx, bottom + 0.102, z + 0.078, 0.034, 0.004, 0.005);
+        box('#6e3521', wx, bottom + 0.102, z + 0.078, 0.004, 0.043, 0.005);
+      }
+      box('#643125', u + 0.047, eave + 0.063, z - 0.013, 0.028, 0.087, 0.03);
+      box('#4b2720', u, bottom + 0.042, z + 0.076, 0.036, 0.083, 0.008);
+      add(ball, bulb, warm, u, eave + 0.019, z + 0.075, 0.016, 0.016, 0.002);
+      glow('#f5ab46', u, bottom + 0.111, z + 0.098, 0.203);
+    }
   }
   const knitted = matte({
     side: T.DoubleSide,
@@ -1147,9 +1787,22 @@ function createRoom(scene, room, low) {
           }
           c.restore();
         }
-        for (let i = 0; i < 5000; i++) {
-          c.fillStyle = i % 2 ? '#f4e1b121' : '#0f080c28';
-          c.fillRect(random() * w, random() * 254, 2, 2);
+        c.fillStyle = '#eed4ac';
+        c.fillRect(0, 157, w, 4);
+        c.fillRect(0, 166, w, 2);
+        c.fillRect(0, 222, w, 34);
+        // Tiny chevron stitches over the dyed wool and the embroidery.
+        for (let i = 0; i < 2; i++) {
+          c.lineWidth = 1.65;
+          c.strokeStyle = i ? '#f4e1b131' : '#0f080c42';
+          c.beginPath();
+          for (let x = 0; x < w; x += 7) {
+            for (let y = 0; y < 254; y += 5) {
+              c.moveTo(x + i * 6, y);
+              c.lineTo(x + 3, y + 5);
+            }
+          }
+          c.stroke();
         }
         c.restore();
       }
@@ -1158,7 +1811,7 @@ function createRoom(scene, room, low) {
   function stocking(x, angle, length, green = false) {
     // Knit around a shaped tube which bulges at the heel and gathers into
     // diagonal folds below the cuff. The embroidery follows the same folds.
-    const sock = new T.PlaneGeometry(1, 1, 24, 28);
+    const sock = new T.PlaneGeometry(1, 1, low ? 12 : 24, low ? 16 : 28);
     const p = sock.attributes.position,
       uv = sock.attributes.uv;
     for (let i = 0; i < p.count; i++) {
@@ -1176,19 +1829,104 @@ function createRoom(scene, room, low) {
         -t * length - 0.009 * Math.cos(a + 5 * t),
         0.039 + Math.sin(a) * (0.058 + 0.012 * fold) * taper,
       );
-      uv.setY(i, (green ? 0.5 : 1) - t * 0.5);
+      uv.setY(i, (green ? 0.5 : 1) - (0.004 + t * 0.492));
     }
     sock.computeVertexNormals();
     add(sock, knitted, 0xffffff, x, 1.231, 1.034, 1, 1, 1, angle);
     add(cushion, velvet, '#ead8b7', x, 1.197, 1.088, 0.257, 0.128, 0.136, angle);
-    add(ring, brass, gold, x + 0.063, 1.273, 1.044, 0.529, 1.615, 0.882);
+    if (!low) {
+      for (let j = -7; j <= 7; j++) {
+        const dx = j * 0.0155;
+        add(
+          ball,
+          velvet,
+          j % 3 ? '#f4dfba' : '#e8cfac',
+          x + dx * Math.cos(angle),
+          1.197 + dx * Math.sin(angle),
+          1.149 - 0.006 * (j / 7) ** 4,
+          0.011,
+          0.061,
+          0.013,
+          angle,
+        );
+      }
+    }
+    add(ring, velvet, green ? '#22492f' : '#7f1e24', x + 0.063, 1.273, 1.086, 0.529, 1.615, 0.882);
+    add(ball, brass, gold, x + 0.063, 1.333, 1.106, 0.021, 0.021, 0.021);
+  }
+  // Stacked firewood in an iron cradle. Uneven end grain and a few radial
+  // splits break up the round faces of the birch logs closest to the viewer.
+  function firewood(x) {
+    contact(x, 0.762, 1.41, 1.31);
+    box(iron, x, 0.116, 0.74, 0.724, 0.021, 0.492);
+    for (const s of [-1, 1]) {
+      const u = x + s * 0.347;
+      for (const z of [0.537, 0.938]) {
+        box(iron, u, 0.277, z, 0.029, 0.554, 0.036);
+        add(ball, brass, gold, u, 0.557, z, 0.028, 0.028, 0.028);
+      }
+      add(post, brass, gold, u, 0.53, 0.734, 0.026, 0.411, 0.026, 0, pi / 2);
+    }
+    const cut = matte({
+      map: paint(128, 128, (c, w) => {
+        c.fillStyle = '#ebc598';
+        c.fillRect(0, 0, w, w);
+        c.translate(54, 69);
+        for (let i = 0; i < 23; i++) {
+          c.strokeStyle = i > 17 ? '#2815068f' : '#87563270';
+          c.lineWidth = i > 17 ? 7 : 0.8 + random();
+          c.beginPath();
+          c.ellipse(0, 0, 3.34 * i + 1, 3.06 * i + 1, -0.32, 0, tau);
+          c.stroke();
+        }
+        c.fillStyle = '#442918';
+        for (let i = 0; i < 9; i++) {
+          c.rotate(0.39 + random());
+          c.beginPath();
+          c.moveTo(random() * 47, 0);
+          c.lineTo(68, -2);
+          c.lineTo(68, 1);
+          c.fill();
+        }
+      }),
+    });
+    const end = new T.CircleGeometry(0.5, 12);
+    for (let row = 0; row < 4; row++) {
+      const n = 5 - row;
+      for (let i = 0; i < n; i++) {
+        const u = x + (i - (n - 1) / 2) * 0.13,
+          y = 0.193 + row * 0.114;
+        const z = 0.709 + random() * 0.103,
+          d = 0.121 + 0.027 * random();
+        add(post, wood, i % 3 ? '#654632' : '#ad8665', u, y, z, d, 0.566, d, 0, pi / 2);
+        add(end, cut, row > 1 ? '#dbb999' : '#bb977d', u, y, z + 0.284, d, d, 1, random() * tau);
+      }
+    }
   }
   function fireplace(x) {
     const stonework = ['#807e7c', '#76716e', '#847d76', '#9b9691', '#696668'];
     const mantel = room ? '#c6af8b' : '#d3a278';
     recess(x, 2.62, 4.66, 11);
     box('#392c24', x, 2.71, 0.217, 2.38, 5.42, 0.432);
-    box('#1b1412', x, 0.697, 0.511, 1.613, 0.984, 0.246);
+    box('#140e0b', x, 0.697, 0.511, 1.613, 0.984, 0.246);
+    if (!low) {
+      // Blackened firebricks laid in running bond behind the grate.
+      for (let row = 0; row < 8; row++) {
+        for (let j = 0; j < 6 + (row % 2); j++) {
+          const u = (j - 2.5 - (row % 2) / 2) * 0.264;
+          const half = Math.abs(u) > 0.7;
+          box(
+            ['#241813', '#301d15', '#2a1b15'][(row * 5 + j) % 3],
+            x + (half ? u * 0.9167 : u),
+            0.26 + row * 0.107,
+            0.638,
+            half ? 0.126 : 0.257,
+            0.098,
+            0.011,
+          );
+        }
+      }
+    }
     if (room) {
       add(cube, plaster, '#c4bca3', x, 3.313, 0.45, 2.47, 4.256, 0.11);
       add(wallFace, plaster, '#dcd1b8', x, 3.441, 0.508, 2.207, 3.91, 1);
@@ -1244,8 +1982,11 @@ function createRoom(scene, room, low) {
     }
     contact(x, 0.675, 4.32, 2.265);
     contact(x, 0.995, 3.797, 0.796);
-    add(cube, granite, room ? '#b7a07e' : '#57483f', x, 0.113, 0.55, 2.649, 0.192, 1.09);
-    box(iron, x, 0.149, 0.554, 2.646, 0.017, 1.105);
+    const slab = room ? '#b7a07e' : '#685447';
+    add(cube, granite, slab, x, 0.087, 0.568, 2.649, 0.173, 1.13);
+    for (let i = -2; i <= 2; i++) add(block, granite, slab, x + i * 0.536, 0.173, 0.6, 0.535, 0.073, 1.181);
+    box(iron, x, 0.126, 1.136, 2.646, 0.017, 0.024);
+    box('#1a1211', x, 0.211, 0.826, 1.535, 0.022, 0.418);
     const shelf = room ? box : beam;
     shelf(mantel, x, 1.421, 0.587, 2.83, 0.055, 0.895);
     shelf(mantel, x, 1.373, 0.561, 2.779, 0.047, 0.879);
@@ -1262,6 +2003,25 @@ function createRoom(scene, room, low) {
         for (const y of [0.286, 1.086]) beam(mantel, u, y, 0.786, 0.223, 0.162, 0.239);
       }
     garland(x);
+    if (!low) {
+      firewood(x - 1.894);
+      village(x);
+      for (let i = 0; i < 52; i++) {
+        const d = 0.014 + random() * 0.034;
+        add(
+          berry,
+          embers,
+          '#ffffff',
+          x + random() * 1.328 - 0.664,
+          0.236,
+          0.74 + random() * 0.254,
+          d,
+          d * 0.67,
+          d * 1.3,
+          random() * pi,
+        );
+      }
+    }
     add(plane, flames, 0xffffff, x, 0.644, 0.768, 1.565, 0.84, 1);
     for (let j = 0; j < 4; j++) {
       add(
@@ -1282,13 +2042,20 @@ function createRoom(scene, room, low) {
     }
     for (const y of [0.272, 0.467]) box(iron, x, y, 1, 1.327, 0.026, 0.044);
     for (const s of [-1, 1]) {
+      const u = x + s * 0.628;
+      add(post, brass, '#99703a', u, 0.431, 1.051, 0.046, 0.376, 0.046);
+      add(ball, brass, '#d19a4b', u, 0.626, 1.051, 0.052, 0.061, 0.052);
+      for (const y of [0.27, 0.494, 0.549]) add(post, brass, gold, u, y, 1.051, 0.079, 0.016, 0.079);
+      for (const leg of [-1, 1]) {
+        box(iron, u + leg * 0.043, 0.267, 1.051, 0.031, 0.133, 0.055, leg * 0.66);
+      }
       candle(x + s * 1.045, 1.442, 0.795, 0.349);
       candle(x + s * 0.862, 1.442, 0.818, 0.202);
     }
     stocking(x - 0.853, -0.188, 0.487);
     stocking(x - 0.477, -0.095, 0.438, true);
     stocking(x + 0.952, -0.242, 0.511);
-    wreath(x, 2.453, room ? 0.608 : 0.852);
+    wreath(x, 2.504, room ? 0.608 : 0.852);
   }
 
   const wallFace = new T.PlaneGeometry(1, 1, 18, 10);
@@ -1337,38 +2104,14 @@ function createRoom(scene, room, low) {
       beam('#c39167', 3 * s, 0.192, 0.075, 6, 0.039, 0.177);
       beam('#653e27', 3 * s, 0.023, 0.098, 6, 0.046, 0.201);
     }
-    if (i === 0) {
-      windowBay(-2.261, 3.817);
-      fireplace(2.422);
-      sofa(-2.291, 2.688, room ? '#935a4f' : '#ad704b');
-      table(-4.476);
-      bookcase(4.669, 1.445);
-      if (!room) beam(walnut, 0.782, height / 2, 0.112, height, 0.231, 0.216, pi / 2);
-    } else if (i === 2) {
-      windowBay(1.72, 4.1);
-      sofa(1.71, 2.937, room ? '#c49b66' : '#77332a');
-      table(-0.597);
-      bookcase(-3.241, 2.835);
-      sconce(4.871, 2.176);
-    } else {
-      const s = i === 1 ? 1 : -1;
-      if (i === 3) {
-        television(2.421);
-        picture(2.422, 2.637, 1.694, 1.186);
-        sconce(4.519, 2.227);
-      } else {
-        windowBay(-2.41, 3.48);
-        sofa(-2.391, 1.878, '#aa855f');
-      }
-      picture(s * 2.481, 2.443, 1.931, 1.507);
-      sofa(s * 2.443, 2.639, room ? '#806349' : '#2f5548');
-      table(s * 0.465);
-      sconce(s * 4.228, 2.23);
-      if (i === 3) sconce(0.649, 2.23);
-    }
+    furnish(room, i, { windowBay, fireplace, sofa, table, bookcase, sconce, television, picture });
+    if (i === 0 && !room) beam(walnut, 0.782, height / 2, 0.112, height, 0.231, 0.216, pi / 2);
   }
 
+  const bounce = bakes && roomLight(bakes, room);
+  if (bounce) textures.push(bounce.texture);
   for (const [mat, b] of batches) {
+    if (bounce && (mat.isMeshLambertMaterial || mat.isMeshStandardMaterial)) bounce.apply(mat);
     const geom = new T.BufferGeometry();
     for (const name of ['position', 'normal', 'uv', 'color'])
       geom.setAttribute(name, new T.Float32BufferAttribute(b[name], name === 'uv' ? 2 : 3));
@@ -1398,6 +2141,11 @@ function createRoom(scene, room, low) {
 
   return {
     group,
+    reflectLights(spill, height) {
+      glassTree.value = spill?.volume ?? null;
+      if (spill) glassExtent.value.copy(spill.extent).multiplyScalar(height / 2.44);
+      else glassExtent.value.setScalar(0);
+    },
     update(time, day, fire, brightness) {
       clock.value = time;
       daylight.value = day === 2 ? 1 : -day;
@@ -1406,12 +2154,14 @@ function createRoom(scene, room, low) {
       key.intensity = 0.06 + 2.26 * brightness + 0.39 * sun;
       rim.intensity = 0.42 + 2.03 * sun;
       hearth.intensity = fire ? 4.31 + 0.26 * Math.sin(time * 15) + 0.387 * Math.cos(time * 8.72) : 0;
+      bounce?.update(sun, brightness, hearth.intensity / 4.31);
       flames.visible = fire;
       embers.uniforms.burning.value = fire ? 1 : 0;
       const glow = 0.32 + brightness * 0.8;
       lightPool.color.setScalar(glow);
       bulb.color.setScalar(glow);
       shadeCloth.color.setScalar(glow);
+      parchment.color.setScalar(glow);
     },
     dispose() {
       scene.remove(group);

@@ -39,9 +39,13 @@
 <div id="rotate"><i data-icon="rotate"></i> Drag to rotate</div>
 <header id="hud">
   <button id="home" class="glass" aria-label="Tree setup" title="Tree setup"><i data-icon="tree"></i> <span>Evergreen</span></button>
+  <div id="movement" class="glass" role="group" aria-label="Movement" aria-keyshortcuts="M">
+    <button id="moveOrbit" aria-pressed="true" title="Circle the tree (M to switch)"><i data-icon="rotate"></i>Orbit</button>
+    <button id="moveWalk" aria-pressed="false" title="Walk and look freely (M to switch)"><i data-icon="walk"></i>Walk</button>
+  </div>
   <div class="row">
     <button id="snap" class="round" title="Photograph this view without the ladder (P)" aria-label="Photograph this view without the ladder"><i data-icon="camera"></i></button>
-    <button id="orbit" class="glass" title="Showcase orbit"><i data-icon="rotate"></i><span>Orbit</span></button>
+    <button id="orbit" class="glass" title="Start showcase (O)" aria-label="Showcase"><i data-icon="play"></i><span>Showcase</span></button>
     <button id="share" class="glass" title="Share your tree"><i data-icon="share"></i><span>Share</span></button>
     <button class="round" id="sound" title="Sound and music" aria-label="Sound and music"><i data-icon="mute"></i></button>
     <button class="round" id="settings" title="Room and graphics" aria-label="Room and graphics"><i data-icon="gear"></i></button>
@@ -75,7 +79,7 @@
   </div>
 </div>
 <div id="show" class="row glass">
-  <button id="pause" title="Pause orbit"><i data-icon="pause"></i></button>
+  <button id="pause" title="Pause showcase"><i data-icon="pause"></i></button>
   <button id="photo"><i data-icon="camera"></i> Photograph</button>
   <button id="edit"><i data-icon="tree"></i> Decorate</button>
 </div>
@@ -91,8 +95,12 @@
 <script type="application/octet-stream" id="hearth">@@hearth</script>
 <script>@@three</script>
 <script>
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
 'use strict';
+const bakedRooms = await decodeBakes(@@volumes).catch(error => {
+  console.warn('Using direct lighting because the room bake could not be loaded.',error);
+  return null;
+});
 @@script
 });
 </script>

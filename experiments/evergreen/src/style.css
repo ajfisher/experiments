@@ -28,7 +28,7 @@ body {
 [hidden],
 body:not([data-mode='setup']) :is(#setup, #rotate),
 body[data-mode='setup'] :is(#home, #orbit, #share),
-body:not([data-mode='play']) :is(#play, #snap),
+body:not([data-mode='play']) :is(#play, #snap, #movement),
 body:not([data-mode='orbit']) #show,
 body[data-mode='orbit'] :is(#home, #orbit) {
   display: none !important;
@@ -330,11 +330,36 @@ button[aria-pressed='true'] svg {
 #hud button {
   pointer-events: auto;
 }
-#hud .glass,
+#hud button.glass,
 #climb {
   border-radius: 28px;
   min-height: 44px;
   padding: 0 18px;
+}
+#movement {
+  display: flex;
+  margin-left: 10px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 28px;
+  pointer-events: auto;
+}
+#movement button {
+  transition: transform 0.16s;
+  min-height: 36px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 13px;
+  border-radius: 22px;
+}
+#movement button[aria-pressed='true'] {
+  background: var(--gold);
+  color: var(--ink);
+  border-color: transparent;
+  box-shadow: none;
+}
+#movement button[aria-pressed='true'] svg {
+  color: inherit;
 }
 #home {
   font-size: 25px;
@@ -713,6 +738,15 @@ input[type='checkbox'] {
     height: 78px;
   }
 }
+@media (max-width: 879px) and (min-width: 741px) {
+  #hud #home {
+    width: 44px;
+    padding: 0;
+  }
+  #home span {
+    display: none;
+  }
+}
 @media (max-width: 740px), (max-height: 580px) {
   #hud {
     top: max(10px, env(safe-area-inset-top));
@@ -720,7 +754,7 @@ input[type='checkbox'] {
     right: 10px;
   }
   .round,
-  #hud .glass,
+  #hud button.glass,
   #climb {
     width: 39px;
     height: 39px;
@@ -731,6 +765,11 @@ input[type='checkbox'] {
   #climb span,
   #tabs .icon {
     display: none;
+  }
+  #movement button {
+    min-height: 32px;
+    padding: 0 9px;
+    font-size: 12px;
   }
   #hud .row,
   .rail {
@@ -800,6 +839,20 @@ input[type='checkbox'] {
   #show button {
     padding: 0 8px;
     font-size: 13px;
+  }
+}
+@media (max-width: 520px) {
+  #movement {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 7px);
+    margin: 0;
+  }
+  #movement .icon {
+    display: none;
+  }
+  #movement button {
+    min-width: 55px;
   }
 }
 @media (max-height: 600px) and (orientation: landscape) {

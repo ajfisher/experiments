@@ -18,11 +18,12 @@ The slashless path works with the collection’s edge rewrite.
   Start bare or edit the preview. The grab bag replaces each ornament you use.
   The bag button changes collections mid-session. In settings you can resize
   the current tree, change rooms, adjust the lighting and switch the fire off.
-* With Ornaments, Lights or Tinsel selected, A/D, the left and right arrows,
-  sideways drags and the touch stick circle the tree. Drag vertically to tilt.
-  W/S or up/down moves closer or further away. Scroll to zoom and press C to
-  centre the tree. For free walking, select Toppers or Erase, or turn off
-  **Circle tree while decorating** in Settings.
+* **Orbit** is selected for every decorating tool by default. A/D, left
+  and right arrows, sideways drags and the touch stick circle the tree.
+  Drag vertically to tilt. W/S or up/down moves closer or further away.
+  Choose **Walk** to strafe with A/D, move with W/S and drag to look.
+  The arrows and stick work in both modes. M switches modes, even mid-strand.
+  Changing tools keeps your choice. Scroll to zoom and press C to centre.
 * Click or tap a branch to hang a decoration. Click the ladder, use its
   button or press L to climb or descend. The ladder follows you as you
   circle. Use H or **Put ladder away** in Settings to stow it. H brings
@@ -35,8 +36,8 @@ The slashless path works with the collection’s edge rewrite.
   switches for ambience and music. Both start muted.
 * Use the camera button or P to save a clean JPEG of your current view,
   including from the ladder. The picture excludes the ladder, its shadow
-  and the controls. O starts a slow showcase orbit with pause and photo
-  buttons.
+  and the controls. O starts a separate **Showcase** tour with pause and
+  photo buttons.
 * Bookmark the URL or use Share after finishing a strand. The versioned
   fragment holds room settings and up to 400 attachments, including up to
   80 pins on any strand. No account or server storage is required. Share
@@ -55,6 +56,17 @@ branches from the bulbs, plus soft shadows near baubles. It follows strand
 colour and animation without adding a scene light per bulb. Low detail
 uses a single representative bulb light. A tapered surface approximates the
 branch tips for picking. Decorations scale with the tree.
+The build also bakes light into an 80 × 36 × 80 grid for each room.
+`bake.cjs` and the renderer share furniture positions in `src/layout.js`.
+The bake traces light through simplified, fixed furniture and architecture
+with two diffuse bounces. The three channels represent windows, electric
+lights and fire. Scaling them separately preserves dusk, daylight, dimming
+and the flickering hearth. The fourth channel measures how enclosed each
+point is. The compressed grids ship inside the HTML. Only High on WebGL 2
+with DecompressionStream samples this lighting and reflects the tree lights
+in the windows. Moving decorations and the ladder use their own real-time
+lighting and shadows.
+
 Automatic graphics reduces render resolution under sustained load, then
 reduces foliage, lights and shadow detail. High and Low override it.
 
@@ -65,8 +77,9 @@ intercept hosted requests locally, exercise both path forms and run the
 portable file offline. Set `EVERGREEN_PREVIEWS=1` to keep captures in the
 ignored project build directory. Set `AJF_HANDLERS` to exercise the local
 edge handlers. From the project directory, `make test-hash`,
-`make test-light` and `make test-circle` run focused model checks.
-After `make dist portable`, use `make circle` for movement and sound,
+`make test-light`, `make test-circle` and `make test-bake` run focused checks.
+After `make dist portable`, use `make movement` for Orbit and Walk,
+`make circle` for strand controls and sound,
 `make photo` for ornament placement and ladder-free photography, and
 `make placement` for a single placement check.
 

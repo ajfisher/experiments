@@ -18,6 +18,7 @@ const paths = {
   top: 'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z',
   share: 'M12 15V2m-5 5 5-5 5 5M6 10H3v11h18V10h-3',
   rotate: 'M10 7C4 7 2 10 2 12c0 3 4 5 10 5s10-2 10-5c0-2-2-4-5-4M7 4l4 3-4 4',
+  walk: 'M16 4a2 2 0 1 0-4 0 2 2 0 1 0 4 0M5 12l2-4 5-1 3 4 4 1M12 7l-2 7 5 3 1 5M10 14l-2 5-4 2',
   close: 'M5 5l14 14M5 19 19 5',
   centre: 'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
   undo: 'M3 11h11c6 0 7 3 7 8M9 5l-6 6 6 6',
@@ -171,10 +172,7 @@ $('settings').onclick = () => {
     scene.setQuality(quality);
   });
   if (mode === 'play') {
-    field('Circle tree while decorating', 'switch', circleEnabled, (value) => {
-      circleEnabled = value;
-      tray();
-    });
+    field('Circle tree while decorating', 'switch', circleEnabled, setMovement);
     button(
       content,
       icon('ladder') + (scene.stowed ? ' Bring ladder back' : ' Put ladder away'),
@@ -194,11 +192,11 @@ $('help').onclick = () => {
   panel('How to play');
   content.innerHTML =
     '<p>Choose a room, height and collection. Start with a bare fir or edit the preview.</p>' +
-    '<p><strong>Circle the tree</strong> with Ornaments, Lights or Tinsel selected. Swipe or drag sideways, use A/D, left and right arrows or the stick. Tilt by dragging vertically. W/S moves in or out. Scroll to zoom and press C to centre.</p>' +
-    '<p><strong>Walk freely</strong> with WASD or the arrows and drag to look. Select Toppers or Erase, or turn off Circle tree while decorating in Settings.</p>' +
+    '<p><strong>Orbit</strong> keeps the tree in view while you decorate. Swipe or drag sideways, use A/D, the left and right arrows or the stick. Drag vertically to tilt. W/S moves in or out. Scroll to zoom and press C to centre.</p>' +
+    '<p>Choose <strong>Walk</strong> to explore the room with WASD, the arrows or the stick. A/D steps sideways. Drag to look around. Switch between Orbit and Walk with M, even while hanging a strand.</p>' +
     '<p><strong>Hang</strong> an ornament by clicking or tapping a branch. For lights and tinsel, pick two or more branches, then finish the strand. Open Light settings to change any strand.</p>' +
     '<p><strong>Climb</strong> with L or the ladder button to reach high branches. The ladder follows you as you circle. Use L again to descend. Press H or use Settings to put the ladder away or bring it back. Select a topper and click the treetop.</p>' +
-    '<p><strong>Edit</strong> with Z to undo, Y to redo or E to erase. Use the camera button or P for a ladder-free photograph from this exact spot. Orbit slowly tours the tree. Your tree travels in the link. Bookmark it to return.</p>';
+    '<p><strong>Edit</strong> with Z to undo, Y to redo or E to erase. Use the camera button or P for a ladder-free photograph from this exact spot. Showcase (O) slowly tours the tree. Your tree travels in the link. Bookmark it to return.</p>';
 };
 function swatches(index) {
   const colors = [
@@ -415,11 +413,18 @@ function hint(message, stay = false) {
   $('hint').hidden = false;
   if (!stay) hintTimer = setTimeout(() => ($('hint').hidden = true), 4800);
 }
-const circling = () => circleEnabled && !erase && tab !== 'top';
+function setMovement(orbit) {
+  circleEnabled = orbit;
+  tray();
+}
+$('moveOrbit').onclick = () => setMovement(true);
+$('moveWalk').onclick = () => setMovement(false);
 function tray() {
   if (mode !== 'play') return;
   hideAim();
-  scene.circleTree(circling());
+  scene.circleTree(circleEnabled);
+  pressed($('moveOrbit'), circleEnabled);
+  pressed($('moveWalk'), !circleEnabled);
   $('undo').disabled = !undo.length && !pending;
   $('redo').disabled = !redo.length || !!pending;
   $('strand').hidden = !pending;
@@ -494,19 +499,17 @@ function tray() {
     );
   if (tab === 'light')
     button(options, icon('sliders') + ' Settings', lightSettings, 'options', 'Light settings');
-  if (erase) hint('Click an ornament or strand to remove it', true);
-  else if (circling()) {
-    const touch = matchMedia('(pointer:coarse)').matches;
-    const verb = tab === 'ornament' ? 'hang' : 'pin';
-    const action = touch ? 'Swipe to circle · Tap to ' : 'A/D or drag to circle · Click to ';
-    hint(action + verb, !!pending);
-  } else if (tab === 'top') hint('Click the top of the tree');
-  else
-    hint(
-      details(selection)[0] +
-        (tab === 'ornament' ? ' · Select a branch to hang' : ' · Select branches to pin'),
-      !!pending,
-    );
+  const touch = matchMedia('(pointer:coarse)').matches;
+  const click = touch ? 'Tap' : 'Click';
+  if (erase) hint(click + ' a decoration to remove it', true);
+  else if (tab === 'top') hint(click + ' the top of the tree');
+  else if (scene.climbed && !circleEnabled) hint('Drag to look · Descend to walk');
+  else {
+    const orbit = touch ? 'Swipe to circle' : 'A/D or drag to circle';
+    const walk = touch ? 'Stick to move · Drag to look' : 'WASD to move · Drag to look';
+    const motion = circleEnabled ? orbit : walk;
+    hint(motion + ' · ' + click + (tab === 'ornament' ? ' to hang' : ' to pin'), !!pending);
+  }
 }
 function lightSettings() {
   panel('Light settings');
@@ -584,16 +587,10 @@ function show(next) {
   syncSound();
   $('back').hidden = !state;
   $('pause').innerHTML = icon('pause');
-  $('pause').title = 'Pause orbit';
+  $('pause').title = 'Pause showcase';
   if (mode === 'play') {
     tray();
     scene.resize();
-    if (!circling())
-      hint(
-        matchMedia('(pointer:coarse)').matches
-          ? 'Drag to look · Use the stick to move · Tap to hang'
-          : 'WASD to move · Drag to look · Click to hang',
-      );
   }
 }
 function start(keep) {
@@ -620,7 +617,7 @@ $('orbit').onclick = () => {
 $('pause').onclick = () => {
   scene.pause(!scene.paused);
   $('pause').innerHTML = icon(scene.paused ? 'play' : 'pause');
-  $('pause').title = scene.paused ? 'Resume orbit' : 'Pause orbit';
+  $('pause').title = scene.paused ? 'Resume showcase' : 'Pause showcase';
 };
 $('edit').onclick = () => show('play');
 $('snap').onclick = $('photo').onclick = () => {
@@ -694,7 +691,7 @@ $('climb').onclick = () => {
   const up = scene.climb();
   audio.play('ladder');
   tray();
-  if (!circling()) hint(up ? 'On the ladder · L to descend' : 'Back on the floor');
+  if (!circleEnabled) hint(up ? 'On the ladder · L to descend' : 'Back on the floor');
 };
 const outOfReach = (hit) => !scene.climbed && D.sizes[state.size] * (tab === 'top' ? 1 : hit[1] / 255) > 2.06;
 function place(x, y) {
@@ -809,7 +806,8 @@ canvas.onpointermove = (e) => {
     dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 5) return;
   // A sideways swipe should stay level even if the thumb arcs a little.
-  if (!drag.moved && circling() && e.pointerType === 'touch') drag.level = Math.abs(dx) > Math.abs(dy) * 2;
+  if (!drag.moved && mode === 'play' && circleEnabled && e.pointerType === 'touch')
+    drag.level = Math.abs(dx) > Math.abs(dy) * 2;
   drag.moved = true;
   drag.x = e.clientX;
   drag.y = e.clientY;
@@ -841,7 +839,7 @@ stick.onpointermove = (e) => {
     .divideScalar(28)
     .clampLength(0, 1);
   // Absorb the slight vertical drift of a thumb pushing sideways.
-  if (circling() && Math.abs(scene.stick.y) < Math.abs(scene.stick.x) * 0.3) scene.stick.y = 0;
+  if (circleEnabled && Math.abs(scene.stick.y) < Math.abs(scene.stick.x) * 0.3) scene.stick.y = 0;
   stick.firstElementChild.style.transform =
     'translate(' + scene.stick.x * 23 + 'px,' + scene.stick.y * 23 + 'px)';
 };
@@ -857,7 +855,7 @@ window.onkeydown = (e) => {
   if (mode !== 'play') return;
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown'].includes(e.code)) {
     e.preventDefault();
-    if (scene.climbed && !circling()) {
+    if (scene.climbed && !circleEnabled) {
       hint('Descend the ladder to walk · L');
       return;
     }
@@ -865,6 +863,7 @@ window.onkeydown = (e) => {
     return;
   }
   if (e.repeat) return;
+  if (e.code === 'KeyM') return setMovement(!circleEnabled);
   if (e.code === 'KeyH') return toggleLadder();
   if (e.code === 'KeyP') return $('snap').click();
   if (e.code === 'Escape') {
@@ -872,7 +871,7 @@ window.onkeydown = (e) => {
     else if (erase) $('erase').click();
     else if (scene.climbed) $('climb').click();
   }
-  if (e.code === 'Enter' && pending) {
+  if (e.code === 'Enter' && pending && !$('movement').contains(document.activeElement)) {
     e.preventDefault();
     $('finish').click();
   }

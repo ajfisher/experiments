@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { packLighting, width, height } = require('./bake.cjs');
 const { description } = require('./experiment.json');
 const read = (file) => fs.readFileSync(file, 'utf8');
 const portable = process.argv.includes('--portable');
@@ -27,7 +28,20 @@ const css =
   font('vendor/cormorant', 'Cormorant', '600') +
   font('../../gallery/fonts/schibsted-grotesk-latin-wght-normal', 'Schibsted', '400 900') +
   read('src/style.css');
-const script = ['design', 'fir', 'rooms', 'decor', 'ladder', 'illumination', 'lens', 'world', 'audio', 'ui']
+const script = [
+  'design',
+  'fir',
+  'layout',
+  'bounce',
+  'rooms',
+  'decor',
+  'ladder',
+  'illumination',
+  'lens',
+  'world',
+  'audio',
+  'ui',
+]
   .map((name) => read('src/' + name + '.js'))
   .join('\n');
 const three = read('vendor/three.min.js');
@@ -45,6 +59,7 @@ const licences = [
   .replaceAll('<', '&lt;');
 const media = (name) => fs.readFileSync('vendor/' + name).toString('base64');
 const fields = {
+  volumes: JSON.stringify({ width, height, rooms: check ? [] : [0, 1].map(packLighting) }),
   licences,
   css,
   three,

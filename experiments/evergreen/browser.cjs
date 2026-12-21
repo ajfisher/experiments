@@ -27,7 +27,7 @@ async function run() {
       errors.push(e.message);
     });
     page.on('console', (msg) => {
-      if (msg.type() === 'error') {
+      if (msg.type() === 'error' || msg.text().includes('room bake could not be loaded')) {
         console.error(msg.text());
         errors.push(msg.text());
       }
@@ -63,6 +63,10 @@ async function run() {
         headers: Object.fromEntries(Object.entries(response.headers).map(([k, v]) => [k, v[0].value])),
       });
     });
+    async function visit(url) {
+      await page.goto(url);
+      await page.waitForSelector('#loading', { state: 'hidden' });
+    }
     const click = (sel) => page.locator(sel).click();
     const save = async (name) => {
       await page.evaluate(() => document.fonts.ready);
@@ -102,7 +106,7 @@ async function run() {
     async function ornamentPhoto() {
       // Use the saved tree directly so the test starts in the default tool.
       const tree = { ...D.defaults(), size: 2, pieces: D.example(0) };
-      await page.goto(portable + D.encode(tree));
+      await visit(portable + D.encode(tree));
       await page.waitForSelector('#snap');
       const place = () => page.mouse.click(720, 405);
       await place();
@@ -170,8 +174,88 @@ async function run() {
       assert.deepEqual(errors, []);
     }
     if (process.argv.includes('--photo')) return await ornamentPhoto();
+    async function movement() {
+      const hash = D.encode(D.defaults());
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await visit(origin + base + hash);
+      await page.waitForSelector('#movement');
+      const checkMode = async (orbit) => {
+        assert.equal(await page.getAttribute('#moveOrbit', 'aria-pressed'), String(orbit));
+        assert.equal(await page.getAttribute('#moveWalk', 'aria-pressed'), String(!orbit));
+        const active = await page.evaluate(() => {
+          const [on, off] = ['true', 'false'].map((value) =>
+            document.querySelector('#movement [aria-pressed="' + value + '"]'),
+          );
+          return getComputedStyle(on).backgroundColor !== getComputedStyle(off).backgroundColor;
+        });
+        assert.ok(active, 'The active movement mode must be visually distinct');
+        assert.equal(await page.evaluate(() => location.hash), hash);
+      };
+      await checkMode(true);
+      await click('#tabs button:last-child');
+      await checkMode(true);
+      await click('#erase');
+      await checkMode(true);
+      await click('#moveWalk');
+      await click('#tabs button:nth-child(2)');
+      await page.keyboard.press('h');
+      await click('#orbit');
+      assert.ok(await page.isHidden('#movement'));
+      await click('#edit');
+      await checkMode(false);
+      await click('#settings');
+      const orbitSetting = page.getByRole('checkbox', { name: 'Circle tree while decorating' });
+      assert.ok(!(await orbitSetting.isChecked()));
+      await orbitSetting.check();
+      await click('#close');
+      await checkMode(true);
+
+      // Use the position of a pin to distinguish a free pan from circling.
+      await page.mouse.click(720, 389);
+      const anchor = page.locator('#anchor');
+      const start = (await anchor.boundingBox()).x;
+      await page.locator('#moveWalk').press('Enter');
+      await checkMode(false);
+      await save('walk');
+      await page.mouse.move(720, 390);
+      await page.mouse.down();
+      await page.mouse.move(635, 390);
+      await page.mouse.up();
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      assert.ok((await anchor.boundingBox()).x > start + 180, 'Walk lets the tree move off centre');
+      await page.keyboard.press('m');
+      await checkMode(true);
+      await page.waitForFunction(
+        (x) => Math.abs(document.querySelector('#anchor').getBoundingClientRect().x - x) < 6,
+        start,
+      );
+      await page.keyboard.press('m');
+      await page.keyboard.down('d');
+      await page.waitForFunction(
+        (x) => document.querySelector('#anchor').getBoundingClientRect().x < x - 55,
+        start,
+      );
+      await page.keyboard.up('d');
+      await checkMode(false);
+      console.log('Switched between walking, strafing and circling with a strand in progress');
+      for (const [width, height] of [
+        [390, 844],
+        [844, 390],
+        [320, 568],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await page.tap('#moveOrbit');
+        await checkMode(true);
+        await page.tap('#moveWalk');
+        await checkMode(false);
+        assert.equal(await page.textContent('#anchors'), '1 pinned');
+        assert.ok(await page.isVisible('#strand'));
+      }
+      await save('walk-phone');
+    }
+    if (process.argv.includes('--movement')) return await movement();
     async function circleTree() {
-      await page.goto(origin + base + D.encode({ ...D.defaults(), pieces: [] }));
+      await visit(origin + base + D.encode({ ...D.defaults(), pieces: [] }));
       await fireSound();
       await click('#tabs button:nth-child(2)');
       const pin = () => page.mouse.click(720, 389);
@@ -206,7 +290,7 @@ async function run() {
       console.log('Walked and climbed while pinning lights', points);
 
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(portable + D.encode({ ...D.defaults(), pieces: [] }));
+      await visit(portable + D.encode({ ...D.defaults(), pieces: [] }));
       await fireSound();
       await page.tap('#tabs button:nth-child(3)');
       const cdp = await page.context().newCDPSession(page);
@@ -271,7 +355,7 @@ async function run() {
     if (process.argv.includes('--circle')) return await circleTree();
     if (process.argv.includes('--resize')) {
       const tree = { ...D.defaults(), size: 2, pieces: D.example(0) };
-      await page.goto(origin + base + D.encode(tree));
+      await visit(origin + base + D.encode(tree));
       await click('#settings');
       await resizeTree();
       assert.deepEqual(errors, []);
@@ -279,7 +363,7 @@ async function run() {
     }
     if (process.argv.includes('--placement')) {
       const designUnderTest = { ...D.defaults(), room: 1, size: 2, theme: 2 };
-      await page.goto(origin + base + D.encode(designUnderTest));
+      await visit(origin + base + D.encode(designUnderTest));
       await page.waitForSelector('#dock');
       await placeBall();
       return;
@@ -290,7 +374,7 @@ async function run() {
       console.log('Placed ornament', current.pieces[0]);
       assert.equal(current.pieces.length, 1, await page.textContent('#toast'));
     }
-    await page.goto(origin + base.slice(0, -1));
+    await visit(origin + base.slice(0, -1));
     await save('lodge');
     assert.ok(await page.isHidden('#loading'));
     if (previewOnly) return;
@@ -362,16 +446,17 @@ async function run() {
     await click('#share');
     const hash = new URL(await page.inputValue('#content input')).hash;
     assert.deepEqual(D.decode(hash), await design());
-    await page.goto(origin + base + hash);
+    await visit(origin + base + hash);
     assert.equal(await page.getAttribute('body', 'data-mode'), 'play');
     assert.deepEqual(await design(), D.decode(hash));
     await save('restored');
     await ornamentPhoto();
     await circleTree();
+    await movement();
     await page.unrouteAll();
     await page.context().setOffline(true);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(portable);
+    await visit(portable);
     await save('phone');
     await page.tap('#keep');
     await save('touch');

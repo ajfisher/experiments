@@ -84,7 +84,7 @@ function world(canvas, onQuality) {
     if (force || oldRoom !== data.room) {
       room?.dispose();
       oldRoom = data.room;
-      room = createRoom(scene, data.room, low);
+      room = createRoom(scene, data.room, low, !low && renderer.capabilities.isWebGL2 ? bakedRooms : null);
       probeDay = undefined;
     }
     if (data.day !== probeDay || data.fire !== probeFire || data.brightness !== probeBrightness) {
@@ -94,6 +94,7 @@ function world(canvas, onQuality) {
       reflections?.dispose();
       scene.environment = null;
       room.update(time, data.day, data.fire, data.brightness / 100);
+      room.reflectLights(null);
       reflections = reflect();
       scene.environment = reflections.texture;
     }
@@ -104,6 +105,7 @@ function world(canvas, onQuality) {
       fir = createFir(scene, height, low);
       spill = !low && renderer.capabilities.isWebGL2 ? illuminateBranches(fir.foliage) : null;
     }
+    room.reflectLights(spill, height);
     renderer.shadowMap.enabled = !low;
     renderer.shadowMap.needsUpdate = true;
     onQuality(low);
@@ -387,7 +389,7 @@ function world(canvas, onQuality) {
     decor.update(time, canvas.height, time - startSwing);
     spill?.update();
     renderer.render(scene, camera);
-    if (!low) lens.expose(camera, height);
+    if (!low) lens.expose(camera, height, mode === 'play' && !circling);
   }
   function tick(now) {
     const delta = (now - last) / 1000;

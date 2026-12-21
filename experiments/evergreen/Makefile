@@ -23,7 +23,11 @@ test-hash:
 test-design:
 	$(guard) focused node --test design.test.cjs
 
-test: test-design
+.PHONY: test-bake
+test-bake:
+	$(guard) focused node --test bake.test.cjs
+
+test: test-design test-bake
 	$(guard) focused node --check browser.cjs
 	$(guard) focused node build.cjs --check
 
@@ -37,6 +41,6 @@ browser:
 preview: dist
 	$(guard) build node browser.cjs --preview
 
-.PHONY: placement resize circle photo
-placement resize circle photo:
+.PHONY: placement resize circle photo movement
+placement resize circle photo movement:
 	$(guard) focused node browser.cjs --$@
