@@ -1,11 +1,12 @@
 {
   "slug": "evergreen",
   "title": "Evergreen",
-  "description": "Trim a Christmas tree in a snowy lodge or a townhouse. Hang glass ornaments, drape twinkling lights and share your tree in a link.",
+  "description": "Hang glass baubles, drape fairy lights and send someone a Christmas tree they can finish decorating.",
   "date": "2026-12-18",
   "type": "interactive",
   "tags": ["games", "visuals", "sound"],
-  "status": "draft",
+  "thumbnail": "share.jpg",
+  "status": "published",
   "featured": false,
   "timeline": false
 }

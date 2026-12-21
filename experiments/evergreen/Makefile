@@ -28,6 +28,7 @@ test-bake:
 	$(guard) focused node --test bake.test.cjs
 
 test: test-design test-bake
+	$(guard) focused node --check card.cjs
 	$(guard) focused node --check browser.cjs
 	$(guard) focused node build.cjs --check
 
@@ -36,6 +37,10 @@ check-dist: dist portable browser
 .PHONY: browser
 browser:
 	$(guard) build node browser.cjs
+
+.PHONY: card
+card: portable
+	$(guard) focused node card.cjs
 
 .PHONY: preview
 preview: dist

@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const D = require('./src/design.js');
+const { thumbnail, description } = require('./experiment.json');
 const origin = 'https://experiments.ajf.io';
 const base = '/evergreen/';
 const root = process.env.EXPERIMENT_OUTPUT || 'dist';
@@ -53,13 +54,14 @@ async function run() {
       if (rewrite) await rewrite(event);
       else if ([base, base.slice(0, -1)].includes(request.uri)) request.uri = base + 'index.html';
       if (secure) await secure(event);
-      if (url.origin !== origin || !/^\/evergreen\/[\w.-]+\.(html|woff2)$/.test(request.uri)) {
+      const card = request.uri === base + thumbnail;
+      if (url.origin !== origin || (!card && !/^\/evergreen\/[\w.-]+\.(html|woff2)$/.test(request.uri))) {
         errors.push(url.href);
         return route.abort();
       }
       await route.fulfill({
         path: path.join(root, request.uri.slice(base.length)),
-        contentType: request.uri.endsWith('.woff2') ? 'font/woff2' : 'text/html',
+        contentType: card ? 'image/jpeg' : request.uri.endsWith('.woff2') ? 'font/woff2' : 'text/html',
         headers: Object.fromEntries(Object.entries(response.headers).map(([k, v]) => [k, v[0].value])),
       });
     });
@@ -375,6 +377,28 @@ async function run() {
       assert.equal(current.pieces.length, 1, await page.textContent('#toast'));
     }
     await visit(origin + base.slice(0, -1));
+    const canonical = origin + base;
+    assert.equal(await page.getAttribute('link[rel=canonical]', 'href'), canonical);
+    const meta = (key) =>
+      page.getAttribute('meta[property="' + key + '"],meta[name="' + key + '"]', 'content');
+    assert.equal(await meta('og:url'), canonical);
+    assert.equal(await meta('twitter:card'), 'summary_large_image');
+    for (const family of ['og', 'twitter']) {
+      assert.equal(await meta(family + ':image'), canonical + thumbnail);
+      assert.equal(await meta(family + ':title'), await page.title());
+      assert.equal(await meta(family + ':description'), description);
+      assert.ok(await meta(family + ':image:alt'));
+    }
+    const dimensions = await page.evaluate(async (url) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }, canonical + thumbnail);
+    assert.deepEqual(dimensions, [1200, 630]);
+    assert.equal(await meta('og:image:width'), String(dimensions[0]));
+    assert.equal(await meta('og:image:height'), String(dimensions[1]));
+    console.log('Verified link preview and hosted artwork', dimensions);
     await save('lodge');
     assert.ok(await page.isHidden('#loading'));
     if (previewOnly) return;

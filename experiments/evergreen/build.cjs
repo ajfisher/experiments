@@ -1,7 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { packLighting, width, height } = require('./bake.cjs');
-const { description } = require('./experiment.json');
+const { slug, description, thumbnail } = require('./experiment.json');
+const url = 'https://experiments.ajf.io/' + slug + '/';
 const read = (file) => fs.readFileSync(file, 'utf8');
 const portable = process.argv.includes('--portable');
 const check = process.argv.includes('--check');
@@ -64,7 +65,10 @@ const fields = {
   css,
   three,
   script,
-  description,
+  description: description.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;'),
+  url,
+  image: url + thumbnail,
+  alt: 'Evergreen. A fir dressed in red and gold glows beside a stone fireplace in a snowy lodge.',
   wood: media('wood.webp'),
   snow: media('snow.webp'),
   hearth: media('hearth.mp3'),
@@ -75,6 +79,7 @@ const page = read('src/index.html').replace(/@@([a-z]+)/g, (_, key) => {
 });
 if (!check) {
   const output = path.join(dir, portable ? 'Evergreen.html' : 'index.html');
+  if (!portable) fs.copyFileSync(path.join('src', thumbnail), path.join(dir, thumbnail));
   fs.writeFileSync(output, page);
   console.log('Built', output);
 }

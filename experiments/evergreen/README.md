@@ -1,6 +1,6 @@
 # Evergreen
 
-A first-person WebGL Christmas tree decorator. The project is a draft.
+[Evergreen](https://experiments.ajf.io/evergreen/) is a first-person WebGL Christmas tree decorator.
 The rooms, tree and decorations render locally. Bundled textures, music and
 fireplace audio work offline.
 
@@ -82,6 +82,13 @@ After `make dist portable`, use `make movement` for Orbit and Walk,
 `make circle` for strand controls and sound,
 `make photo` for ornament placement and ladder-free photography, and
 `make placement` for a single placement check.
+
+## Gallery artwork
+
+The hosted build copies `src/share.jpg` for the gallery and link previews.
+Run `make card` in this directory with Chrome and Playwright available to
+recreate it from the offline renderer, title lettering and gold sprig.
+The regular build uses the checked-in artwork without launching a browser.
 
 ## Credits
 
