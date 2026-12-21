@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evergreen · Christmas tree simulator</title>
+<meta name="description" content="@@description">
+<meta name="author" content="AJ Fisher">
+<link rel="canonical" href="@@url">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Experiments by AJ Fisher">
+<meta property="og:locale" content="en_AU">
+<meta property="og:url" content="@@url">
+<meta property="og:title" content="Evergreen · Christmas tree simulator">
+<meta property="og:description" content="@@description">
+<meta property="og:image" content="@@image">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="@@alt">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Evergreen · Christmas tree simulator">
+<meta name="twitter:description" content="@@description">
+<meta name="twitter:image" content="@@image">
+<meta name="twitter:image:alt" content="@@alt">
+<meta name="theme-color" content="#102320">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23102320'/%3E%3Cpath fill='%23efcd8d' d='M16 2 7 15h4l-6 9h10v5h2v-5h10l-6-9h4Z'/%3E%3C/svg%3E">
+<style>@@css</style>
+</head>
+<body data-mode="setup">
+<canvas id="view" aria-label="3D Christmas tree. Drag to look around. Click a branch to decorate."></canvas>
+<div id="shade"></div>
+<main id="setup">
+  <div class="mast">
+    <svg class="sprig" viewBox="0 0 192 46" aria-hidden="true">
+      <g id="twig" stroke="currentColor" stroke-linecap="round" stroke-width="1.3" fill="none">
+        <path d="M78 34Q47 16 12 27m49-1Q52 15 45 13m7 11L33 14m8 9-20-6m7 7L7 22m56 6L47 32m5-7L31 32m10-9L20 31m6-6L5 29M71 31l-6-9m7 9-10 5"/>
+        <circle cx="61" cy="15" r="2" fill="currentColor"/><circle cx="68" cy="19" r="1.6" fill="currentColor"/>
+      </g>
+      <use href="#twig" transform="translate(192 0) scale(-1 1)"/>
+      <path fill="currentColor" d="M96 0C99 18 99 19 112 22C99 25 99 26 96 44C93 26 93 25 80 22C93 19 93 18 96 0M79 5l1.7 4.4 4.3 1.5-4.3 1.5L79 17l-1.5-4.6L73 11l4.5-1.6ZM113 6l1.2 3.8 4 1.2-4 1.3L113 16l-1.3-3.7L108 11l3.7-1.2Z"/>
+    </svg>
+    <h1>Evergreen</h1>
+    <p class="kicker">Christmas tree simulator</p>
+  </div>
+  <div class="setup-fields">
+    <fieldset><legend>Room</legend><div class="choices" id="rooms"></div></fieldset>
+    <fieldset><legend>Tree height</legend><div class="choices" id="sizes"></div></fieldset>
+    <fieldset><legend>Decoration collection</legend>
+      <button id="collection" class="wide" aria-haspopup="dialog"></button>
+    </fieldset>
+    <button class="primary wide" id="start">Start decorating <i data-icon="right"></i></button>
+    <button id="keep"><i data-icon="sparkle"></i> Edit preview tree</button>
+    <button id="back" hidden>Return to my tree</button>
+  </div>
+</main>
+<div id="rotate"><i data-icon="rotate"></i> Drag to rotate</div>
+<header id="hud">
+  <button id="home" class="glass" aria-label="Tree setup" title="Tree setup"><i data-icon="tree"></i> <span>Evergreen</span></button>
+  <div id="movement" class="glass" role="group" aria-label="Movement" aria-keyshortcuts="M">
+    <button id="moveOrbit" aria-pressed="true" title="Circle the tree (M to switch)"><i data-icon="rotate"></i>Orbit</button>
+    <button id="moveWalk" aria-pressed="false" title="Walk and look freely (M to switch)"><i data-icon="walk"></i>Walk</button>
+  </div>
+  <div class="row">
+    <button id="snap" class="round" title="Photograph this view without the ladder (P)" aria-label="Photograph this view without the ladder"><i data-icon="camera"></i></button>
+    <button id="orbit" class="glass" title="Start showcase (O)" aria-label="Showcase"><i data-icon="play"></i><span>Showcase</span></button>
+    <button id="share" class="glass" title="Share your tree"><i data-icon="share"></i><span>Share</span></button>
+    <button class="round" id="sound" title="Sound and music" aria-label="Sound and music"><i data-icon="mute"></i></button>
+    <button class="round" id="settings" title="Room and graphics" aria-label="Room and graphics"><i data-icon="gear"></i></button>
+    <button class="round" id="help" title="How to play" aria-label="How to play"><i data-icon="help"></i></button>
+  </div>
+</header>
+<div id="play">
+  <svg id="aim" hidden aria-hidden="true"><path/><circle r="6"/></svg>
+  <div id="anchor" hidden></div>
+  <div id="stick"><div></div></div>
+  <div id="tray">
+    <div id="hint"></div>
+    <div class="rail">
+      <button class="round" id="undo" title="Undo (Z)" aria-label="Undo"><i data-icon="undo"></i></button>
+      <button class="round" id="redo" title="Redo (Y)" aria-label="Redo"><i data-icon="redo"></i></button>
+      <button class="round" id="erase" title="Remove a decoration (E)" aria-label="Remove a decoration"><i data-icon="erase"></i></button>
+    </div>
+    <section id="dock" class="glass">
+      <div id="tabs" class="row"></div>
+      <div id="palette" class="row"></div>
+      <div id="strand" hidden>
+        <button id="cancel" title="Discard strand">Cancel</button>
+        <span id="anchors"></span>
+        <button id="finish">Finish strand</button>
+      </div>
+    </section>
+    <div class="rail">
+      <button id="climb" class="glass" title="Climb or descend (L)"><i data-icon="ladder"></i><span>Ladder</span></button>
+      <button id="centre" class="round" title="Centre tree (C)" aria-label="Centre tree"><i data-icon="centre"></i></button>
+    </div>
+  </div>
+</div>
+<div id="show" class="row glass">
+  <button id="pause" title="Pause showcase"><i data-icon="pause"></i></button>
+  <button id="photo"><i data-icon="camera"></i> Photograph</button>
+  <button id="edit"><i data-icon="tree"></i> Decorate</button>
+</div>
+<dialog id="panel" class="glass" aria-labelledby="title">
+  <header><h2 id="title"></h2><button id="close" aria-label="Close"><i data-icon="close"></i></button></header>
+  <div id="content"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<div id="loading">Lighting the lodge…</div>
+<template id="licences">@@licences</template>
+<img hidden alt="" id="wood" src="data:image/webp;base64,@@wood">
+<img hidden alt="" id="snow" src="data:image/webp;base64,@@snow">
+<script type="application/octet-stream" id="hearth">@@hearth</script>
+<script>@@three</script>
+<script>
+window.addEventListener('load', async () => {
+'use strict';
+const bakedRooms = await decodeBakes(@@volumes).catch(error => {
+  console.warn('Using direct lighting because the room bake could not be loaded.',error);
+  return null;
+});
+@@script
+});
+</script>
+</body>
+</html>
