@@ -1,6 +1,6 @@
 // One mesh per kind of surface, including for long strings of lamps. Keep the
 // design in tree coordinates, so it can move rooms or grow without resampling.
-function createDecor(scene, height, low, pieces) {
+function createDecor(scene, height, low, pieces, { model = false } = {}) {
   const T = THREE,
     V = T.Vector3,
     D = Design,
@@ -8,7 +8,7 @@ function createDecor(scene, height, low, pieces) {
     scale = height / 2.44;
   const root = new T.Group();
   root.scale.setScalar(scale);
-  scene.add(root);
+  if (!model) scene.add(root);
   // Slightly uneven silvering beneath a smooth layer of coloured glass.
   function silvering() {
     let seed = 8;
@@ -386,6 +386,9 @@ function createDecor(scene, height, low, pieces) {
   ribbon.computeVertexNormals();
   const local = new T.Object3D(),
     pivot = new T.Object3D();
+  // Keep each decoration's local parts together for 3D editors. The game
+  // instead batches them by surface and geometry for instanced drawing.
+  const objects = model ? [] : null;
   let swing,
     current,
     parent = null;
@@ -394,6 +397,11 @@ function createDecor(scene, height, low, pieces) {
     local.scale.set(w, h, d);
     local.rotation.set(rx, ry, rz);
     local.updateMatrix();
+    if (model) {
+      const entry = { geometry, material, tint: new T.Color(tint), matrix: local.matrix.clone() };
+      objects.at(-1).parts.push(entry);
+      return entry;
+    }
     if (!batches.has(geometry)) batches.set(geometry, new Map());
     const kinds = batches.get(geometry);
     if (!kinds.has(material)) kinds.set(material, []);
@@ -654,11 +662,18 @@ function createDecor(scene, height, low, pieces) {
   const animated = [];
   for (const p of pieces) {
     current = p;
+    if (model) objects.push({ piece: p, parts: [] });
     if (p.points) string(p);
     else {
       if (p === pieces.at(-1) && p.type === 'ornament') swing = p;
       ornament(p);
+      if (model) objects.at(-1).matrix = pivot.matrix.clone();
     }
+  }
+  if (model) {
+    // Store the selected brightness without freezing a twinkle mid-cycle.
+    for (const lamp of lamps) lamp.entry.tint.copy(lamp.color).multiplyScalar(lamp.p.power / 100);
+    return objects;
   }
   for (const [geometry, kinds] of batches)
     for (const [material, parts] of kinds) {

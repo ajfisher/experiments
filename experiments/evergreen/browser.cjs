@@ -81,6 +81,77 @@ async function run() {
     };
     // Read in the page. Playwright's URL-change event can lag a synchronous replaceState.
     const design = async () => D.decode(await page.evaluate(() => location.hash));
+    async function exportModel(name) {
+      await click('#share');
+      const before = await design();
+      const link = await page.inputValue('#content input');
+      assert.deepEqual(D.decode(new URL(link, origin).hash), before);
+      const button = page.getByRole('button', { name: 'Download 3D tree (.glb)' });
+      const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
+      assert.equal(file.suggestedFilename(), 'Evergreen.glb');
+      const data = fs.readFileSync(await file.path());
+      assert.equal(data.toString('ascii', 0, 4), 'glTF');
+      assert.equal(data.readUInt32LE(8), data.length);
+      const doc = JSON.parse(data.toString('utf8', 20, 20 + data.readUInt32LE(12)));
+      assert.equal(doc.asset.version, '2.0');
+      assert.ok(doc.images.length && doc.images.every((img) => img.mimeType === 'image/png' && !img.uri));
+      assert.equal(doc.buffers.length, 1);
+      assert.ok(!doc.buffers[0].uri);
+      assert.ok(!doc.cameras && !doc.animations);
+      const node = (name) => doc.nodes.find((n) => n.name === name);
+      assert.ok(node('Fraser fir • needle sprays'));
+      assert.ok(!node('Printed wrapping paper'));
+      assert.equal(node('Fraser fir').matrix[0], [0.5, 1, 1.5][before.size]);
+      assert.equal(node('Decorations')?.children.length ?? 0, before.pieces.length);
+      if (before.pieces.length) {
+        assert.equal(node('Decorations').scale[0], node('Fraser fir').matrix[0]);
+        for (const [i, id] of node('Decorations').children.entries()) {
+          const piece = before.pieces[i],
+            item = doc.nodes[id];
+          assert.ok(item.children.length);
+          if (piece.type === 'ornament') {
+            const [x, y, z] = item.matrix.slice(12, 15);
+            const angle = D.angle(piece.at);
+            assert.ok(Math.abs(x * Math.cos(angle) - z * Math.sin(angle)) < 1e-6);
+            assert.ok(x * Math.sin(angle) + z * Math.cos(angle) > 0);
+            assert.ok(Math.abs(y - ((piece.at[1] / 255 - 0.043) * 2.44 + 0.105)) < 1e-6);
+          } else if (piece.type === 'light') {
+            const lamps = item.children
+              .map((child) => {
+                const primitive = doc.meshes[doc.nodes[child].mesh].primitives[0];
+                return doc.materials[primitive.material].emissiveFactor;
+              })
+              .filter(Boolean);
+            assert.ok(lamps.length);
+            const rgb = D.lights[piece.palette][1][0].slice(1).match(/../g);
+            for (const [channel, hex] of rgb.entries()) {
+              const n = parseInt(hex, 16) / 255;
+              const linear = n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+              assert.ok(Math.abs(lamps[0][channel] - (linear * piece.power) / 100) < 1e-6);
+            }
+          }
+        }
+      }
+      assert.deepEqual(await design(), before);
+      assert.equal(await page.inputValue('#content input'), link);
+      assert.ok(await button.isEnabled());
+      assert.match(await page.textContent('#exportStatus'), /Evergreen\.glb/);
+      if (process.env.EVERGREEN_PREVIEWS) {
+        fs.mkdirSync('build', { recursive: true });
+        await file.saveAs('build/' + name + '.glb');
+        await save(name);
+      }
+      console.log(
+        name,
+        before.pieces.length,
+        'decorations,',
+        doc.nodes.length,
+        'nodes,',
+        data.length,
+        'bytes',
+      );
+      await click('#close');
+    }
     async function resizeTree() {
       const originalPieces = (await design()).pieces;
       // The label also contains the option text. Match its caption, then the nested control.
@@ -354,6 +425,35 @@ async function run() {
       await cdp.detach();
       assert.deepEqual(errors, []);
     }
+    if (process.argv.includes('--glb')) {
+      await visit(origin + base.slice(0, -1));
+      await click('#keep');
+      await exportModel('traditional');
+      await visit(origin + base + D.encode({ ...D.defaults(), size: 0 }));
+      await exportModel('bare-tree');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.context().setOffline(true);
+      const pieces = D.ornaments.map((_, item) => ({
+        type: 'ornament',
+        item,
+        at: D.anchor(item * 2.4, 0.21 + item * 0.022),
+      }));
+      for (let i = 0; i < 4; i++) {
+        const points = [
+          D.anchor(-1, 0.3 + i * 0.15),
+          D.anchor(0.2, 0.37 + i * 0.15),
+          D.anchor(1, 0.31 + i * 0.15),
+        ];
+        pieces.push({ ...D.strand(i), style: i, power: i * 30, points });
+        pieces.push({ type: 'tinsel', style: i, points });
+      }
+      pieces.push({ type: 'top', item: 1 });
+      await visit(portable + D.encode({ ...D.defaults(), size: 2, pieces }));
+      await click('#orbit');
+      await exportModel('all-ornaments');
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.argv.includes('--circle')) return await circleTree();
     if (process.argv.includes('--resize')) {
       const tree = { ...D.defaults(), size: 2, pieces: D.example(0) };
@@ -474,6 +574,7 @@ async function run() {
     assert.equal(await page.getAttribute('body', 'data-mode'), 'play');
     assert.deepEqual(await design(), D.decode(hash));
     await save('restored');
+    await exportModel('restored-tree');
     await ornamentPhoto();
     await circleTree();
     await movement();
@@ -484,6 +585,7 @@ async function run() {
     await save('phone');
     await page.tap('#keep');
     await save('touch');
+    await exportModel('offline-tree');
     const undo = await page.locator('#undo').boundingBox(),
       ladder = await page.locator('#climb').boundingBox();
     assert.ok(undo.x + undo.width < ladder.x, 'Touch tool rails must be separate');
