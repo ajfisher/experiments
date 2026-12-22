@@ -575,9 +575,21 @@ input[type='checkbox'] {
   color: var(--ink);
   margin-top: 13px;
 }
+#content input[type='text'] + .primary {
+  margin-top: 0;
+}
+#content .primary + .wide {
+  margin-top: 9px;
+}
 #content p {
   color: #eee3cd;
   margin: 10px 0;
+}
+#content #exportStatus {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  min-height: 4.3em;
 }
 #content strong {
   color: var(--gold);

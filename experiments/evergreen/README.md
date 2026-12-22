@@ -46,6 +46,20 @@ The slashless path works with the collection’s edge rewrite.
   graphics, movement mode, ladder position, unfinished strands and undo history
   stay local to the session.
 
+## Download a 3D tree
+
+While decorating or in Showcase, open **Share** and choose **Download 3D tree (.glb)**.
+The browser creates `Evergreen.glb`, a self-contained binary glTF 2.0 file,
+in either the hosted or offline edition. Import it into a glTF viewer or 3D editor.
+The model uses metres and includes the fir, stand, skirt, ornaments, topper,
+lights and tinsel. Each decoration or strand has its own named group.
+The room, gift boxes, ladder and camera stay out of the model.
+
+The export uses the compact needle sprays at every graphics setting. The bulbs
+keep their colours and brightness as steady emissive materials. Reflections,
+lighting and glow depend on the viewer. Keep the share link or code to continue
+decorating with animated lights in Evergreen.
+
 ## Rendering and checks
 
 The renderer uses a procedural fir, instanced decorations and cached shadows.
@@ -81,7 +95,10 @@ edge handlers. From the project directory, `make test-hash`,
 After `make dist portable`, use `make movement` for Orbit and Walk,
 `make circle` for strand controls and sound,
 `make photo` for ornament placement and ladder-free photography, and
-`make placement` for a single placement check.
+`make placement` for a single placement check. `make test-glb` tests the
+binary writer. After building both editions, `make glb` tests downloads for
+all three heights, including an offline model with every ornament type.
+Set `EVERGREEN_PREVIEWS=1` to keep the models in `build/` for inspection.
 
 ## Gallery artwork
 

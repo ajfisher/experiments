@@ -17,6 +17,7 @@ const paths = {
   tinsel: 'M2 5q10 20 20 0M4 8l-2 5m4-2-1 6m4-3-1 5m4-4v5m3-6 1 5m2-8 1 6m1-9 2 5',
   top: 'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z',
   share: 'M12 15V2m-5 5 5-5 5 5M6 10H3v11h18V10h-3',
+  download: 'M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6',
   rotate: 'M10 7C4 7 2 10 2 12c0 3 4 5 10 5s10-2 10-5c0-2-2-4-5-4M7 4l4 3-4 4',
   walk: 'M16 4a2 2 0 1 0-4 0 2 2 0 1 0 4 0M5 12l2-4 5-1 3 4 4 1M12 7l-2 7 5 3 1 5M10 14l-2 5-4 2',
   close: 'M5 5l14 14M5 19 19 5',
@@ -196,7 +197,8 @@ $('help').onclick = () => {
     '<p>Choose <strong>Walk</strong> to explore the room with WASD, the arrows or the stick. A/D steps sideways. Drag to look around. Switch between Orbit and Walk with M, even while hanging a strand.</p>' +
     '<p><strong>Hang</strong> an ornament by clicking or tapping a branch. For lights and tinsel, pick two or more branches, then finish the strand. Open Light settings to change any strand.</p>' +
     '<p><strong>Climb</strong> with L or the ladder button to reach high branches. The ladder follows you as you circle. Use L again to descend. Press H or use Settings to put the ladder away or bring it back. Select a topper and click the treetop.</p>' +
-    '<p><strong>Edit</strong> with Z to undo, Y to redo or E to erase. Use the camera button or P for a ladder-free photograph from this exact spot. Showcase (O) slowly tours the tree. Your tree travels in the link. Bookmark it to return.</p>';
+    '<p><strong>Edit</strong> with Z to undo, Y to redo or E to erase. Use the camera button or P for a ladder-free photograph from this exact spot. Showcase (O) slowly tours the tree.</p>' +
+    '<p><strong>Share</strong> a link or code to keep decorating, or download the tree as a 3D model for another app.</p>';
 };
 function swatches(index) {
   const colors = [
@@ -626,6 +628,41 @@ $('snap').onclick = $('photo').onclick = () => {
   a.download = 'Evergreen.jpg';
   a.click();
 };
+// Reuse the controls so reopening Share cannot start a second export while the first is busy.
+const treeExport = document.createElement('div');
+const exportStatus = document.createElement('p');
+exportStatus.id = 'exportStatus';
+exportStatus.setAttribute('role', 'status');
+treeExport.append(exportStatus);
+const exportButton = button(
+  treeExport,
+  icon('download', 18) + ' Download 3D tree (.glb)',
+  async () => {
+    exportButton.disabled = true;
+    exportButton.setAttribute('aria-busy', 'true');
+    exportStatus.textContent = 'Preparing your 3D tree…';
+    try {
+      const blob = await exportTreeGLB(state);
+      const a = document.createElement('a');
+      a.download = 'Evergreen.glb';
+      const url = URL.createObjectURL(blob);
+      // Give the browser time to start reading the file before releasing it.
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      a.href = url;
+      a.click();
+      exportStatus.textContent = 'Your 3D tree is ready as Evergreen.glb.';
+    } catch (error) {
+      console.warn('Tree export failed', error);
+      exportStatus.textContent = 'Couldn’t save the 3D tree. Try again or copy your design above.';
+    } finally {
+      exportButton.disabled = false;
+      exportButton.removeAttribute('aria-busy');
+    }
+  },
+  'wide',
+);
+exportButton.id = 'exportTree';
+exportButton.setAttribute('aria-describedby', exportStatus.id);
 $('share').onclick = () => {
   if (mode === 'play') finish();
   panel('Share your tree');
@@ -676,6 +713,9 @@ $('share').onclick = () => {
       },
       'wide',
     );
+  if (!exportButton.disabled)
+    exportStatus.textContent = 'Save a static glTF model of your decorated tree without the room or ladder.';
+  content.append(treeExport);
 };
 $('centre').onclick = () => {
   scene.reset();

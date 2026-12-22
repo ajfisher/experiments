@@ -36,6 +36,7 @@ const script = [
   'bounce',
   'rooms',
   'decor',
+  'glb',
   'ladder',
   'illumination',
   'lens',

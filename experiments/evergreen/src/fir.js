@@ -6,7 +6,7 @@ function firRadius(y, height) {
   return 0.34 * height * Math.pow(depth, 0.91);
 }
 
-function createFir(scene, height, low) {
+function createFir(scene, height, low, { treeOnly = false } = {}) {
   const V = THREE.Vector3;
   const up = new V(0, 1, 0);
   const tau = Math.PI * 2;
@@ -378,6 +378,12 @@ function createFir(scene, height, low) {
   }
   cloth.finish();
 
+  // Finish the brass rims before the shared trim batch gains ribbons and gifts.
+  if (treeOnly) {
+    trim.finish();
+    return { root, foliage, dispose };
+  }
+
   // Soft occlusion on the rug and under the parcels also works without shadows.
   const shade = texture(128, 128, (ctx) => {
     const blur = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -600,16 +606,14 @@ function createFir(scene, height, low) {
   paper.finish();
   trim.finish();
 
-  return {
-    foliage,
-    dispose() {
-      scene.remove(root);
-      for (const geometry of new Set(root.children.map((mesh) => mesh.geometry))) geometry.dispose();
-      for (const material of new Set(root.children.map((mesh) => mesh.material))) {
-        material.map?.dispose();
-        material.normalMap?.dispose();
-        material.dispose();
-      }
-    },
-  };
+  return { root, foliage, dispose };
+  function dispose() {
+    scene.remove(root);
+    for (const geometry of new Set(root.children.map((mesh) => mesh.geometry))) geometry.dispose();
+    for (const material of new Set(root.children.map((mesh) => mesh.material))) {
+      material.map?.dispose();
+      material.normalMap?.dispose();
+      material.dispose();
+    }
+  }
 }
