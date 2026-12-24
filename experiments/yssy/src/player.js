@@ -1142,9 +1142,13 @@ export class Player {
         }
         {
           const f = (this._f ||= new V3()).set(0, 0, -1).applyQuaternion(Q),
-            l = Math.hypot(f.x, f.z) || 1;
-          P.x += (f.x / l) * 4.8;
-          P.z += (f.z / l) * 4.8;
+            l = Math.hypot(f.x, f.z) || 1,
+            // Look around from inside the cab. A window post can hide a whole
+            // aircraft when zoomed in, so follow flights from outside the
+            // glass and clear of the 7.4 m roof.
+            r = p ? 7.6 : 4.8;
+          P.x += (f.x / l) * r;
+          P.z += (f.z / l) * r;
         }
         sm = 0.12;
       }

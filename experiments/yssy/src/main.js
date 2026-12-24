@@ -15,7 +15,7 @@ import { Sfx } from './audio.js';
 import { UI, sydOffset } from './ui.js';
 import { TYPES } from './planes.js';
 import { toWorld, feedsReady } from './geo.js';
-import { flightLabel, weatherOf } from './feed.js';
+import { flightLabel, watchWeather } from './feed.js';
 import { profile } from './graphics.js';
 const $ = (s) => document.querySelector(s),
   intro = $('#intro'),
@@ -526,27 +526,19 @@ async function boot() {
   player.onRunway = () => app.jet();
   // Weather remains controllable if the optional report is unavailable. A
   // timeout or missing feed must never hold up the first frame.
-  let weatherDue = 0;
-  const liveWeather = async () => {
-    if (document.hidden || Date.now() < weatherDue) return;
-    weatherDue = Date.now() + 240000;
-    let report = null;
-    try {
-      const response = await fetch('/yssy/api/weather', { redirect: 'error', signal: AbortSignal.timeout(6000) });
-      if (response.ok) report = weatherOf(await response.json(), Date.now());
-    } catch {
-      /* Use simulated conditions until the next report. */
-    }
-    app.metar = report;
-    if (opt.wx === 'live') app.weather('live');
-  };
+  const liveWeather = watchWeather(
+    (report) => {
+      app.metar = report;
+      if (opt.wx === 'live') app.weather('live');
+    },
+    () => document.hidden,
+  );
   app.weather('live');
   const ui = (app.ui = new UI(app));
   feedsReady.then((enabled) => {
     if (enabled) {
       flights.enableLookups();
       liveWeather();
-      setInterval(liveWeather, 240000);
       document.addEventListener('visibilitychange', liveWeather);
     } else {
       if (opt.wx === 'live') app.weather('clear');

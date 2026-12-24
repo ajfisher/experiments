@@ -243,12 +243,16 @@ export function routeOf(data, callsign) {
   };
 }
 
+function currentReport(m, now) {
+  const age = now - m.obsTime * 1000;
+  return age <= 7200000 && age >= -600000;
+}
+
 // Ignore old, incomplete or unrelated reports. Only pass known fields to Sky.
 export function weatherOf(data, now) {
   const m = data?.[0];
   if (m?.icaoId !== 'YSSY' || !Number.isFinite(m.temp) || !Number.isFinite(m.obsTime)) return null;
-  const age = now - m.obsTime * 1000;
-  if (age > 7200000 || age < -600000) return null;
+  if (!currentReport(m, now)) return null;
   return {
     obsTime: m.obsTime,
     rawOb: text(m.rawOb),
@@ -264,5 +268,43 @@ export function weatherOf(data, now) {
           .filter((c) => /^(FEW|SCT|BKN|OVC|VV)$/.test(text(c?.cover)))
           .map((c) => ({ cover: text(c.cover), base: number(c.base) }))
       : [],
+  };
+}
+
+// Check the airport report every four minutes while the page is visible. Retry
+// a slow or failed reply after 20 seconds, backing off to a minute. Keep the
+// last report while it is current so one failure does not replace real weather.
+export function watchWeather(show, hidden, request = fetch) {
+  let report = null,
+    retry = 10000,
+    due = 0,
+    busy = false,
+    timer;
+  return async function check() {
+    clearTimeout(timer);
+    if (busy || hidden()) return;
+    if (Date.now() >= due) {
+      busy = true;
+      let next = null,
+        retryAfter;
+      try {
+        next = weatherOf(await metadata('/yssy/api/weather', request), Date.now());
+      } catch (error) {
+        retryAfter = error.retryAfter;
+      }
+      const now = Date.now();
+      if (next) {
+        report = next;
+        retry = 10000;
+        due = now + 240000;
+      } else {
+        if (report && !currentReport(report, now)) report = null;
+        retry = retryDelay(retry, retryAfter, now);
+        due = now + retry;
+      }
+      busy = false;
+      show(report);
+    }
+    if (!hidden()) timer = setTimeout(check, Math.max(0, due - Date.now()));
   };
 }
