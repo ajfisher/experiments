@@ -43,10 +43,18 @@ The production page runs in the browser. All requests use the same origin. The l
 
 - `/yssy/api/aircraft` supplies the fixed 45 nautical mile Sydney snapshot from [adsb.fi](https://adsb.fi/). The worker polls every three seconds while visible. CloudFront shares responses for three seconds at each edge. Polling pauses in hidden tabs and backs off on errors. Old or invalid responses cannot mark the feed as live.
 - Playback buffers towards a 30 second delay by default. Positions are interpolated and taxiing aircraft follow the airfield graph. Parked aircraft last heard on the ground can persist in this browser for up to ten hours. Some empty stands have simulated aircraft that you can hide in Settings.
+- Flight labels fall back to registration and then the six-character ICAO address. The flight card distinguishes reported types from stand-in models. The viewer remembers missing routes for the session and missing types for an hour. Temporary lookup failures slow the optional requests independently of the position feed.
 - The base map uses four indexed JPEG packs containing 525 tiles derived from the 2021 ESA WorldCover Sentinel-2 composite at zooms 11 to 14. Runways and taxiways use procedural surfaces.
+- The flight feed reaches beyond the mapped area. Ground fades into the atmosphere near the boundary. When following a distant flight, the radar zooms out to keep YSSY in view.
 - When `/yssy/api/capabilities` reports version 1, the viewer can request bounded NSW aerial detail at `/yssy/api/tile/z/y/x`, weather at `/yssy/api/weather` and aircraft details at `/yssy/api/type/hex` and `/yssy/api/callsign/flight`. Roofs and terrain share a queue that starts at most eight close-up requests per second. These feeds are optional. A missing service leaves the satellite base, simulated weather and the aircraft reports usable.
 
 See [data sources, licences and modifications](src/credits.html) for the map, elevation and imagery credits. The adapted OpenStreetMap database is distributed under the ODbL. For the data files use the version and filenames from [assets.json](assets.json) at `https://experiments.ajf.io/static/yssy/<version>/<filename>`. Models and paint schemes are approximations.
+
+## Aircraft and sound
+
+Qantas, Virgin Australia and Jetstar have hand-drawn canvas markings for the fin, fuselage and jet engine housings. Near and distant models share the fin and engine textures.
+
+Starting the simulation loads a single eight-second turbofan loop (about 95 KiB). Larger jets blend it with the existing procedural sound. Fan speed, listening angle, relative motion, distance and cabin filtering shape what you hear. If the sample fails to load or decode, the procedural engine still works. Press **V** to mute or unmute.
 
 ## Validation
 

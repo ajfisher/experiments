@@ -7,6 +7,10 @@ const nearAirport = (a) =>
   Math.abs(a.lat + 33.9461) < 0.03 &&
   Math.abs(a.lon - 151.1772) < 0.03;
 const text = (value) => (typeof value === 'string' ? value.trim().slice(0, 100) : '');
+const identity = (value) => {
+  const field = text(value);
+  return /^(?:-+|\?+|N\/A|NONE|NULL|UNKNOWN)$/i.test(field) ? '' : field;
+};
 const clean = (value) =>
   text(value)
     .replace(/[^A-Za-z0-9 -]/g, '')
@@ -15,6 +19,30 @@ const number = (value) => (Number.isFinite(value) ? value : null);
 const direction = (value) => (Number.isFinite(value) && value >= 0 && value <= 360 ? value : null);
 const hexOk = (value) => typeof value === 'string' && /^[0-9a-f]{6}$/i.test(value);
 export const callsignOk = (value) => typeof value === 'string' && /^[A-Z]{3}[0-9A-Z]{1,5}$/.test(value);
+export const isVeh = (a) =>
+  ['GND', 'SERV', 'EMER'].includes(a.type) || /^C[1-3]$/.test(a.cat) || (!a.type && !!a.gnd && /^7cf[04]/.test(a.hex)); // Australian airport vehicle addresses
+
+export const flightLabel = (a) => a.cs || a.reg || a.hex.toUpperCase();
+
+// A transponder can broadcast a registration or ground vehicle name in the
+// flight field. Neither identifies a scheduled route.
+export function routeCallsign(a) {
+  if (!a || a.parked || isVeh(a) || !callsignOk(a.cs) || !/\d/.test(a.cs)) return null;
+  return a.cs === a.reg?.replace(/[- ]/g, '').toUpperCase() ? null : a.cs;
+}
+
+// A missing record is a normal result. Temporary service failures should
+// slow down optional requests without interrupting the position feed.
+export async function metadata(url, request = fetch) {
+  const response = await request(url, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+  if (response.status === 404 || response.status === 204) return null;
+  if (!response.ok) {
+    const error = new Error('HTTP ' + response.status);
+    error.retryAfter = response.headers.get('Retry-After');
+    throw error;
+  }
+  return response.json();
+}
 
 export function stamp(data) {
   const t = data?.now;
@@ -46,13 +74,14 @@ function report(o, now, src) {
     return null;
   const age = o.seen_pos ?? o.seen ?? 0;
   if (!Number.isFinite(age) || age < 0 || age > 90) return null;
+  const callsign = identity(o.flight).toUpperCase();
   return {
     hex: o.hex.toLowerCase(),
-    cs: clean(o.flight),
-    reg: text(o.r),
-    type: text(o.t),
-    desc: text(o.desc),
-    op: text(o.ownOp),
+    cs: /^[A-Z0-9 -]{1,8}$/.test(callsign) ? callsign : '',
+    reg: identity(o.r).toUpperCase(),
+    type: identity(o.t).toUpperCase(),
+    desc: identity(o.desc),
+    op: identity(o.ownOp),
     cat: clean(o.category).toUpperCase(),
     lat: o.lat,
     lon: o.lon,
@@ -79,7 +108,8 @@ export class Feed {
   constructor(parked = []) {
     this.fleet = new Map();
     this.hist = new Map();
-    this.tried = new Set();
+    this.missingTypes = new Map();
+    this.lookupAfter = 0;
     this.parked = new Map();
     // A damaged local cache must never prevent the live feed starting.
     if (!Array.isArray(parked)) return;
@@ -146,8 +176,8 @@ export class Feed {
       if (ground && (a.gs || 0) < 8) this.parked.set(hex, { ...a, parked: 1 });
       this.fleet.delete(hex);
       this.hist.delete(hex);
-      this.tried.delete(hex);
     }
+    for (const [hex, until] of this.missingTypes) if (until <= now) this.missingTypes.delete(hex);
     for (const [hex, a] of this.parked) {
       if (now - a.t > 36e6 || a.t > now || this.fleet.has(hex)) this.parked.delete(hex);
     }
@@ -155,17 +185,28 @@ export class Feed {
 
   // Attempt at most one missing type per poll. Movement updates can replace the
   // current record while the lookup is in flight.
-  async fill(get) {
-    for (const { hex, type } of this.fleet.values()) {
-      if (type || this.tried.has(hex)) continue;
-      this.tried.add(hex);
-      const x = (await get(hex))?.response?.aircraft;
-      const a = this.fleet.get(hex);
-      if (x && a && !a.type) {
-        a.type = text(x.icao_type);
-        a.reg ||= text(x.registration);
-        a.op ||= text(x.registered_owner);
-        a.desc ||= text(x.type);
+  async fill(get, now = Date.now()) {
+    if (this.lookupBusy || now < this.lookupAfter) return;
+    for (const report of this.fleet.values()) {
+      const { hex } = report;
+      if (report.type || isVeh(report) || this.missingTypes.has(hex)) continue;
+      this.lookupBusy = true;
+      try {
+        const x = (await get(hex))?.response?.aircraft;
+        const a = this.fleet.get(hex);
+        const matches = x && (!x.mode_s || text(x.mode_s).toLowerCase() === hex);
+        if (matches && a && !a.type) {
+          a.type = identity(x.icao_type).toUpperCase();
+          a.reg ||= identity(x.registration).toUpperCase();
+          a.op ||= identity(x.registered_owner);
+          a.desc ||= identity(x.type);
+        }
+        // A temporary loss of coverage must not requeue a known miss.
+        if (!matches || !identity(x.icao_type)) this.missingTypes.set(hex, now + 3600000);
+      } catch (error) {
+        this.lookupAfter = now + retryDelay(30000, error.retryAfter, now);
+      } finally {
+        this.lookupBusy = false;
       }
       return;
     }
@@ -183,15 +224,22 @@ export class Feed {
   }
 }
 
-export function routeOf(data) {
+export function routeOf(data, callsign) {
   const route = data?.response?.flightroute;
   if (!route?.origin || !route.destination) return null;
-  const airport = (a) => ({ c: text(a.iata_code), n: text(a.municipality) });
+  if (callsign && route.callsign_icao && text(route.callsign_icao).toUpperCase() !== callsign) return null;
+  const airport = (a) => ({
+    c: (identity(a.iata_code) || identity(a.icao_code)).toUpperCase(),
+    n: identity(a.municipality) || identity(a.name),
+  });
+  const from = airport(route.origin);
+  const to = airport(route.destination);
+  if (!from.c || !to.c) return null;
   return {
-    al: text(route.airline?.name),
-    no: text(route.callsign_iata),
-    from: airport(route.origin),
-    to: airport(route.destination),
+    al: identity(route.airline?.name),
+    no: identity(route.callsign_iata),
+    from,
+    to,
   };
 }
 

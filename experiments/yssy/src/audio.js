@@ -1,6 +1,6 @@
 import { TYPES } from './planes.js';
 import { EngineSound, engineOf, fanSpeed, limiter } from './engines.js';
-// Everything is synthesised: filtered noise and oscillators, with distance loss, air absorption, panning and Doppler.
+// The airliner sample and procedural voices share the spatial mix and master volume.
 const C = 343,
   clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export class Sfx {
@@ -78,6 +78,7 @@ export class Sfx {
     // aircraft voices
     this.es = new EngineSound(x);
     this.jets = Array.from({ length: 7 }, () => this.es.voice(this.master));
+    this.es.loadTurbofan(this.jets);
     this.own = this.es.voice(this.master);
     {
       const o = (this.car = { out: gain(0, this.master) }),

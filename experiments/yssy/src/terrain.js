@@ -34,6 +34,14 @@ const idx = (() => {
   return new THREE.BufferAttribute(new Uint16Array(a), 1);
 })();
 const GLSL_SURF = /* glsl */ `
+uniform vec4 uFootprint;
+// Round off the rectangular footprint. Keep the ground under a low-flying
+// jet clear all the way out to its 30 km turn-around, even on the short side.
+float horizonFade() {
+  float edge = length((vWP.xz - uFootprint.xy) * uFootprint.zw);
+  float distant = smoothstep(500., 8000., length(vViewPosition));
+  return smoothstep(mix(.95, .62, distant), mix(.99, .97, distant), edge);
+}
 uniform vec4 uRwA[3]; uniform vec4 uRwB[3]; uniform vec4 uMo[16]; uniform float uMw[16]; uniform int uMn; varying float vRH; vec3 gN; float gR; float gWater; float gEm;
 float aaS(float d){ float w=max(fwidth(d)*.75,.004); return smoothstep(w,-w,d); }
 float ln(float d,float c,float hw){ float w=max(fwidth(d)*.75,.004); float a=smoothstep(-hw-w,-hw+w,d-c)*smoothstep(hw+w,hw-w,d-c); return a*min(1.,2.*hw/max(w*1.2,2.*hw)); }
@@ -150,6 +158,13 @@ export class Terrain {
     this.roots = [];
     for (let i = -2; i <= 2; i++)
       for (let j = -2; j <= 2; j++) this.roots.push(this.node(RZ, tx + i, ty + j, null));
+    // The airport sits off centre in its tile. Use the actual bounds of the
+    // base mosaic so the fade finishes inside every edge, including the skirts.
+    const { x0, z0 } = this.roots[0];
+    const { x1, z1 } = this.roots.at(-1);
+    U.uFootprint = {
+      value: new THREE.Vector4((x0 + x1) / 2, (z0 + z1) / 2, 2 / (x1 - x0), 2 / (z1 - z0)),
+    };
     this.pool = [];
   }
   mat() {
@@ -179,6 +194,15 @@ export class Terrain {
           .replace(
             '#include <lights_fragment_end>',
             '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse+=material.diffuseColor*lampIrr(vWP,vec3(0.,1.,0.))*(1.-gWater);',
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `#include <opaque_fragment>
+            // Reserve negative alpha in the floating-point scene target for
+            // terrain only. Premultiply here so its edge cannot leak into bloom.
+            float fade = horizonFade();
+            if (fade >= 1.) discard;
+            if (fade > 0.) gl_FragColor = vec4(gl_FragColor.rgb * (1. - fade), -fade);`,
           );
       },
       this.U,

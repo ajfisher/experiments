@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { isVeh } from './feed.js';
 import { toWorld } from './geo.js';
 import { profile } from './graphics.js';
 import { world, groundH, sdf, G_U, lampPatch, WP_V, rng } from './world.js';
 import { TYPES, resolveType, airframe } from './planes.js';
-import { AIR, airlineFor, liveryMats, regDecal } from './liveries.js';
+import { AIR, airlineFor, carrierCode, liveryMats, regDecal } from './liveries.js';
 import { disposeVehicle, makeHeli, makeVehicle } from './vehicles.js';
 import { LAYER_BIG } from './engine.js';
 import { TaxiGraph, Track, step, antenna } from './track.js';
@@ -321,12 +322,6 @@ const TYPICAL = {
   KAL: 'B77W',
   AAR: 'A359',
 }; // fallback when a transponder sends no usable type
-export const isVeh = (a) =>
-  a.type === 'GND' ||
-  a.type === 'SERV' ||
-  a.type === 'EMER' ||
-  /^C[1-3]$/.test(a.cat || '') ||
-  (!a.type && !!a.gnd && /^7cf[04]/.test(a.hex)); // 7CF0xx/7CF4xx: Australian airport vehicle addresses
 // Begin buffering before the world has loaded. The worker needs no Three.js
 // dependencies and only publishes positions after Fleet can consume them.
 export function startFlights() {
@@ -467,6 +462,12 @@ export class Fleet {
       }
       if (!old) {
         this.identify(p, a);
+        // Track drops duplicate fixes. A stationary aircraft can still gain
+        // its registration or callsign without broadcasting a new position.
+        const last = p.tr?.last?.a;
+        if (last?.t === a.t) {
+          for (const key of ['cs', 'reg', 'type', 'op', 'desc', 'cat']) last[key] ||= a[key];
+        }
         p.gone = false;
       }
       p.tr ||= new Track(this.env, isVeh(a));
@@ -511,13 +512,15 @@ export class Fleet {
     p.model.g.rotation.order = 'YXZ';
   }
   identify(p, a) {
-    const id = a.type + '|' + airlineFor(a.cs, a.op) + '|' + a.reg;
+    const air = airlineFor(a.cs, a.op);
+    const id = [a.type, a.cat, air, a.reg, isVeh(a)].join('|');
     if (id !== p.id) {
       p.id = id;
       const [t, ex] = isVeh(a) ? ['VEH', 'near'] : resolveType(a.type, a.cat);
-      p.type = (ex === false && TYPICAL[airlineFor(a.cs, a.op)]) || t;
+      // A reported category is better evidence than an airline's usual fleet.
+      p.type = (ex === false && !a.cat && TYPICAL[air]) || t;
       p.exact = ex;
-      p.air = airlineFor(a.cs, a.op);
+      p.air = air;
       p.model?.dispose();
       p.model = null;
       const G = TYPES[p.type] ? airframe(p.type) : null;
@@ -532,8 +535,12 @@ export class Fleet {
               }
             : { n: 2, m: 1 };
     }
-    p.name = p.type === 'VEH' ? 'Airport vehicle' : a.type ? TYPES[p.type]?.n || a.desc || a.type : 'Type unknown';
-    p.airName = p.air ? AIR[p.air].n : a.op || '';
+    // A substitute model or paint scheme is never evidence of identity.
+    if (p.type === 'VEH') p.name = 'Airport vehicle';
+    else if (p.exact === true) p.name = TYPES[p.type].n;
+    else p.name = a.desc || a.type || (p.type === 'HELI' ? 'Helicopter' : 'Type unknown');
+    const operator = p.type === 'VEH' ? null : carrierCode(a.cs);
+    p.airName = AIR[operator]?.n || a.op || '';
   }
   stand(x, z, R = 45) {
     let b = R,
@@ -638,8 +645,7 @@ export class Fleet {
       const heavy = !/^(C172|C208|BE20|PC12|SW4)$/.test(p.type);
       let pi = onG
         ? 0
-        : fpa +
-          (gkt < 260 ? (1 - Math.min(1, Math.max(0, (gkt - 130) / 130))) * (heavy ? 5.6 : 2.5) + 1.6 : 2) * D2R;
+        : fpa + (gkt < 260 ? (1 - Math.min(1, Math.max(0, (gkt - 130) / 130))) * (heavy ? 5.6 : 2.5) + 1.6 : 2) * D2R;
       if (!onG && agl < 16 && (p.vs || 0) < 0) pi += 2.2 * D2R;
       if (onG && p.gs > 45 && tr.nextFlip(pt) - pt < 2600 && p.gnd) pi = 7 * D2R;
       /* the next report is airborne: rotate */ if (p.type === 'VEH') {
@@ -849,8 +855,7 @@ export class Fleet {
     for (const s of this.scenery)
       s.hide = live.some(
         (p) =>
-          Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) <
-          s.r + (p.type === 'VEH' ? 2 : TYPES[p.type]?.b || 20) / 2,
+          Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) < s.r + (p.type === 'VEH' ? 2 : TYPES[p.type]?.b || 20) / 2,
       );
   }
   // ---- aircraft lights (one draw call for the whole fleet)

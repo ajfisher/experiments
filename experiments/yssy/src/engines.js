@@ -1,4 +1,4 @@
-// Aircraft engine sound, synthesised from what makes the noise in a real engine.
+// Aircraft engine sound. A shared turbofan loop adds texture to the procedural layers.
 //   roar    turbulent exhaust: low, tearing, loudest about 40 degrees off the tail, rises very steeply with thrust
 //   buzz    shock waves off the fan tips at high power: a growl at multiples of shaft speed, heard ahead of the wing
 //   fan     blade-passing tone (blades x shaft speed) inside a band of noise, plus a high core whine at idle
@@ -181,6 +181,28 @@ export class EngineSound {
       })(),
     };
   }
+  // Decode once after the user starts audio. Each slot keeps its own loop phase
+  // through aircraft changes, upstream of the reflections and cabin filtering.
+  async loadTurbofan(voices) {
+    try {
+      const response = await fetch(new URL('./turbofan.mp3', import.meta.url));
+      if (!response.ok) return;
+      const buffer = await this.x.decodeAudioData(await response.arrayBuffer());
+      for (const voice of voices) {
+        const source = this.x.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        const mix = this.x.createGain();
+        mix.gain.value = 0;
+        source.connect(mix);
+        mix.connect(voice.bus);
+        source.start(0, Math.random() * buffer.duration);
+        voice.fan = { source, mix };
+      }
+    } catch {
+      // Missing or unsupported audio leaves the procedural engine intact.
+    }
+  }
   voice(dest) {
     const x = this.x,
       G = (g, to) => {
@@ -274,6 +296,16 @@ export class EngineSound {
     this.assign(v, spec);
     const aft = o.own ? 0.5 : 0.22 + 0.78 * bell(2.4, 0.85) + 0.5 * (o.rev || 0) * bell(0.8, 0.9),
       fwd = o.own ? 0.4 : 0.22 + 0.78 * Math.max(bell(0.75, 0.8), 0.55 * bell(1.95, 0.45));
+    const sampled = jet && spec.d >= 1.15 && v.fan;
+    if (v.fan) {
+      // Larger fans turn more slowly. Spool changes lag throttle, Doppler does not.
+      const mix = sampled ? (0.2 + 0.7 * n1 + n1 ** 3) * (0.4 + 0.6 * aft) * sm(0, 0.22, n1) : 0;
+      S(v.fan.mix.gain, mix, sampled ? 0.18 : 0.025);
+      if (sampled) {
+        S(v.fan.source.playbackRate, (0.58 + 0.68 * n1) * (2 / spec.d) ** 0.28, 0.32);
+        S(v.fan.source.detune, 1200 * Math.log2(D));
+      }
+    }
     v.fl += (Math.random() * 2 - 1) * 0.22 - v.fl * 0.06;
     const flick = Math.exp(clamp(v.fl, -1.6, 1.6) * 0.38 * sm(120, 1500, o.d)); // the air itself makes distant sound swell and fade
     S(v.out.gain, o.level * flick, 0.12);
@@ -290,7 +322,7 @@ export class EngineSound {
     if (jet) {
       const pw = n1 ** 4,
         big = 2 / spec.d;
-      S(v.rG.gain, aft * (2.5 * pw + 0.07));
+      S(v.rG.gain, aft * (2.5 * pw + 0.07) * (sampled ? 0.62 : 1));
       S(v.rF.frequency, (260 + 900 * n1) * Math.sqrt(big) * D);
       S(v.rP.frequency, clamp((62 + 85 * n1) * big, 45, 210) * D);
       S(v.rs.playbackRate, clamp(D * (0.75 + 0.3 * n1), 0.5, 2));
@@ -300,13 +332,14 @@ export class EngineSound {
       S(v.cs.playbackRate, clamp(D, 0.5, 2));
       const f = spec.n * n1 * D,
         bp = f * spec.b,
-        bz = fwd * 0.5 * sm(0.7, 0.93, n1);
+        bz = fwd * (sampled ? 0.22 : 0.5) * sm(0.7, 0.93, n1);
       S(v.bG.gain, bz);
       S(v.b1.frequency, f);
       S(v.b2.frequency, f * 1.0037);
       S(
         v.tG.gain,
         fwd *
+          (sampled ? 0.48 : 1) *
           (0.05 * n1 ** 0.8 + 0.035 * (1 - n1) * sm(0, 0.15, n1)) *
           (1 - 0.55 * sm(0.8, 0.95, n1)) *
           (0.3 + 0.7 * far),
@@ -316,7 +349,7 @@ export class EngineSound {
       S(v.t3.frequency, bp * 2);
       S(v.hG.gain, fwd * (0.24 * sm(0, 0.2, n1) + 0.95 * n1 ** 1.4));
       S(v.hF.frequency, clamp(bp * 1.02, 80, 9000));
-      S(v.wG.gain, n1 > 0.02 ? fwd * 0.022 * (1 - sm(0.4, 0.75, n1)) * far : 0);
+      S(v.wG.gain, n1 > 0.02 ? fwd * (sampled ? 0.008 : 0.022) * (1 - sm(0.4, 0.75, n1)) * far : 0);
       const w = (2100 + 5200 * n1) * D * (1 + (1.6 - spec.d) * 0.12);
       S(v.w1.frequency, w);
       S(v.w2.frequency, w * 1.39);
