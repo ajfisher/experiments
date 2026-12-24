@@ -9,8 +9,8 @@ const film = {
   shots: [
     [0, 'clasp', .7], [7.5, 'century'], [12, 'family'], [23, 'forty'],
     [31, 'river'], [35, 'history'], [45, 'clay'], [49, 'grain', .45], [53, 'ochre'],
-    [57, 'ice'], [62, 'ancestors'], [81, 'road'], [88, 'ancestor'],
-    [94.5, 'retrace'], [100, 'palm', .6], [105, 'children'],
+    [57, 'ice'], [62, 'ancestors'], [74.75, 'shell'], [81, 'road'], [88, 'ancestor'],
+    [94, 'descent'], [95.5, 'retrace'], [100, 'palm', .6], [105, 'children'],
     [115, 'city'], [119.5, 'orbit', .75], [124, 'return'],
     [130, 'heirs', .9], [147.5, 'strand', .65], [154, 'descendants'],
     [160.25, 'echo', .48], [163.5, 'newborn'], [173, 'credit']
@@ -26,8 +26,9 @@ const film = {
     [45, 49, '200 METRES', 'Five thousand years ago, a scribe writes in clay.'],
     [53.15, 56.95, '', 'Before writing, a hand was enough.'],
     [57.1, 62, 'ONE KILOMETRE    ·    25,000 YEARS AGO', 'Thirty-nine kilometres still to walk.'],
-    [67.5, 72.5, '', 'When does the family resemblance fade?'],
-    [81.4, 87.85, 'FORTY KILOMETRES', 'Forty thousand generations to your left.'],
+    [69, 74, '', 'Who showed her how to thread that shell?'],
+    [75.8, 80.2, '', 'And who showed them?', .77, .88],
+    [81.4, 87.85, 'FORTY KILOMETRES', 'Forty thousand generations from you to here.'],
     [88.5, 93.65, '', 'A million years ago.'],
     [100.3, 104.8, '', 'Your right hand is still open.', .74, .53],
     [105.8, 109.8, '', 'Suppose someone takes it.'],
@@ -57,4 +58,5 @@ function cutAt(t) {
   return layers
 }
 
-if (typeof module !== 'undefined') module.exports = {film, cutAt}
+const roadShots = ['forty', 'road', 'descent', 'return']
+if (typeof module !== 'undefined') module.exports = {film, cutAt, roadShots}

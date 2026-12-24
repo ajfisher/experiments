@@ -17,7 +17,7 @@ const stage = `<!doctype html><meta charset="utf-8">
 body{margin:0}
 </style><canvas></canvas>` + scripts.map(src=>'<script src="'+src+'"></script>').join('')
 const samples = [3,9,12.5,15,17,19,21,26,32,36,40,43,46,51,54,59,63,67,71,75,78,80,
-                 85,91,95,96,97,98,99,102,106,109,112,114,117,121,128,131,135,139,
+                 85,91,94.5,95,95.5,96,97,98,99,102,106,109,112,114,117,121,128,131,135,139,
                  142,145,147,151,157,162,166,175]
 async function run() {
   const output=process.argv[2]

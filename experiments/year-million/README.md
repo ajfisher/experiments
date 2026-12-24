@@ -1,10 +1,12 @@
 # The Other Hand
 
-A three-minute film about the distance between a parent and a child. Four metres give us a century. Forty kilometres take us back a million years. Follow the line to the left, past the last written words and the last recognisable faces. Then turn and follow it the other way.
+A three-minute film about the distance between a parent and a child. Four metres give us a century. Forty kilometres take us back a million years. Follow the line to the left, past the last written words, to a pair of hands threading a shell. Then turn and follow it the other way.
 
 The starting point is Damien Broderick’s introduction, especially pages x–xiii, to [*Year Million: Science at the Far Edge of Knowledge*](https://books.google.com/books/about/Year_Million.html?id=0vtXMQAACAAJ), edited by Damien Broderick (Atlas & Co., 2008). The film borrows his line of people holding hands. The screen text and imagined scenes are original. The photographed pages are not part of this project.
 
-The walk starts at one metre and twenty-five years per generation. The camera lingers on selected groups of neighbours and skips the much longer intervals between them. The aerial shots show the full scale. In the second aerial shot the blue line contracts as we imagine a thousand years **between births** along one family line. This change is speculative, as are the portraits at either end of the road. The people, their clothes and the landscapes are imagined. The portraits bring several communities into one scene without claiming a single route of human ancestry or a particular path of evolution.
+The walk starts at one metre and twenty-five years per generation. The camera lingers on selected groups of neighbours and skips the much longer intervals between them. The portraits bring several communities into one scene without claiming a single route of human ancestry. They end with a woman wearing a shell. The camera finds two people making the necklace together, then pulls away to show the full distance. The ancient parent and child appear across that distance. On the return journey the camera crosses the same landscape before it finds the linked hands again.
+
+In the future the blue line contracts as we imagine a thousand years **between births** along one family line. This change is speculative, as are the portraits at either end of the road. The people, their clothes and the landscapes are imagined.
 
 ## Watch and build
 
@@ -25,7 +27,7 @@ Building the video requires Google Chrome with WebGL 2, floating-point render ta
 
 [The edit](src/edit.js) times the cuts, dissolves and words. [The camera](src/camera.js) combines the exposures in linear light. The camera averages four exposures on each travelling frame, five on the aerial moves and fifteen on the rapid return to the present. [The encoder](render.cjs) renders each frame at its own timestamp, checks packet order and writes the stream before FFmpeg adds sound.
 
-- [Line](src/line.js) places twelve groups in one continuous order. The two outermost complete handclasps mark the ends of each group. A neighbour shares each of those points. The camera follows the middle three portraits of each group, with a smooth change of speed at every camera mark. The woman in russet anchors both journeys.
+- [Line](src/line.js) places eleven groups in one continuous order. The two outermost complete handclasps mark the ends of each group. A neighbour shares each of those points. The camera follows the middle three portraits of each group, with a smooth change of speed at every camera mark. The woman in russet anchors both journeys.
 - [Travelling](src/travelling.js) maps the portraits onto shallow relief surfaces built around the positions of faces, shoulders and hands. Their expressions are held still. The camera, breathing, light, depth of field, snow and suspended particles move. In the final tracking shot a pulse of light follows one sleeve to the next hand.
 - [People](src/people.js) builds the figures out of cross sections. Neighbours share a hand position. Wind and breath move the figures above shadow masks projected from their resting poses.
 - [Road](src/road.js) moves from forty figures to an aerial shot. At altitude each metre has one point of light. The blue line on the right goes from 40,000 points to 1,000.

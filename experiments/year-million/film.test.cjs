@@ -1,7 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const { film, cutAt } = require('./src/edit.js')
+const { film, cutAt, roadShots } = require('./src/edit.js')
 const { cast, moves, generationPlates, carriage, presentIndex } = require('./src/line.js')
 
 test('every frame has an exposure, including both sides of each dissolve', () => {
@@ -49,8 +49,12 @@ test('travelling camera follows the chain into the past, back to today and into 
   }
 
   const centre = plate => 3 * (cast.findIndex(([name]) => name === plate) - presentIndex)
-  assert.equal(carriage('ancestors', 1)[0], centre('dawn'))
-  assert.deepEqual(carriage('ancestors', 1), carriage('retrace', 0))
+  assert.equal(cast[0][0], 'coast')
+  assert.ok(Math.abs(carriage('ancestors', 1)[0] - centre('coast')) < .1)
+  assert.equal(carriage('retrace', 0)[0], centre('coast') + .5)
+  const sequence = film.shots.map(([, name]) => name)
+  assert.deepEqual(sequence.slice(sequence.indexOf('ancestors'), sequence.indexOf('retrace') + 1),
+    ['ancestors', 'shell', 'road', 'ancestor', 'descent', 'retrace'])
   assert.equal(carriage('retrace', 1)[0], centre('today'))
   assert.deepEqual(carriage('retrace', 1), carriage('children', 0))
   assert.ok(Math.abs(carriage('heirs', 1)[0] - centre('kin')) < 1.5)
@@ -74,7 +78,7 @@ test('all source plates, sound and scripts are present on a fresh checkout', () 
   for(const file of ['edit','line','travelling','portraits','camera','people','road','strand']){
     new (require('node:vm').Script)(fs.readFileSync('src/'+file+'.js','utf8'))
   }
-  const scenes = new Set([...Object.keys(moves), 'forty', 'road', 'strand', 'return', 'echo', 'credit'])
+  const scenes = new Set([...Object.keys(moves), ...roadShots, 'strand', 'echo', 'credit'])
   const names = film.shots.map(([, name]) => name).filter(name => !scenes.has(name))
   for(const name of new Set([...names, ...generationPlates, 'steppe', 'horizon', 'ranges'])) {
     const file=fs.readFileSync('assets/'+name+'.webp')

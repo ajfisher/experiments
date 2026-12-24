@@ -11,7 +11,7 @@ async function makeFilm(canvas) {
   const images={}
   const loader=new THREE.TextureLoader()
   for(const key of new Set([...film.shots.map(s=>s[1]),...generationPlates,'steppe','ranges'])){
-    if (Object.hasOwn(moves,key) || ['road','forty','strand','return','echo','credit'].includes(key)) continue
+    if (Object.hasOwn(moves,key) || roadShots.includes(key) || ['strand','echo','credit'].includes(key)) continue
     const texture=await loader.loadAsync('assets/'+key+'.webp')
     texture.colorSpace=THREE.SRGBColorSpace
     images[key]=texture
@@ -160,7 +160,7 @@ async function makeFilm(canvas) {
     const {name,u}=layer
     let stage=portraits
     let target=buffers[i]
-    if(name==='road'||name==='return'||Object.hasOwn(moves,name)) return movingCamera(name,t,target)
+    if((roadShots.includes(name) && name!=='forty') || Object.hasOwn(moves,name)) return movingCamera(name,t,target)
     if(name==='forty'){
       stage=family
       stage.update(u,t,name)

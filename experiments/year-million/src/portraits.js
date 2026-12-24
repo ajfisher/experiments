@@ -17,7 +17,8 @@ function makePortraits(THREE, images) {
     orbit:       [1.008,1.35,.89,.36],
     descendants: [1.27,1.004,.56,.39],
     echo:        [1.12,1.15,.54,.4],
-    newborn:     [1.012,1.17,.52,.44]
+    newborn:     [1.012,1.17,.52,.44],
+    shell:       [1.008,1.185,.51,.65]
   }
   const uniforms = {
     plate:{value:null}, id:{value:0}, u:{value:0}, t:{value:0}, exposure:{value:1}
@@ -93,6 +94,14 @@ function makePortraits(THREE, images) {
           float glint=pool(p,vec2(.2+u*.8,.26+.36*pow(abs(p.x-.4),2.)),vec2(.05,.27));
           c+=c*gold*glint*1.5;
           c+=vec3(.51,.7,.85)*pool(p,vec2(.05+.49*u,.45),vec2(.24,.035))*.055;
+        } else if(id==13) {
+          // Light from the sea plays across the two hands. The bright
+          // reflections fall out of focus behind the narrow plane of the cord.
+          float surf=turbulence(vec2(p.x*4.-t*.64,p.y*16.+t*.23));
+          float sea=pool(p,vec2(.447,.102),vec2(.108,.19));
+          c*=.82+.32*surf+sea*(.37*sin(t*3.1+p.y*38.)+.4);
+          float sheen=pool(p,vec2(.35+.29*u,.51),vec2(.055,.26));
+          c+=gold*.31*sheen*smoothstep(.2,.65,c.r);
         } else if(id==10) {
           // One slow pulse passes from parent to child. A second answers it.
           float phase=smoothstep(.11,.48,u)-smoothstep(.57,.93,u);
@@ -210,7 +219,7 @@ function makePortraits(THREE, images) {
     uniforms.u.value=u
     uniforms.t.value=t
     uniforms.exposure.value=name==='palm'?1.18:1
-    geom.setDrawRange(0,[110,260,110,90,220,2200,105,85,110,0,1750,65,90][id])
+    geom.setDrawRange(0,[110,260,110,90,220,2200,105,85,110,0,1750,65,90,55][id])
   }
   return {scene,camera,update}
 }

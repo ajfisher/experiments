@@ -187,6 +187,9 @@ function makeRoad(THREE, images) {
   scene.add(lights)
 
   function update(u, t, name) {
+    // Revisit the entire span on the way back, from the high plateau
+    // of the crane move down to the individual shadows on the road.
+    if (name==='descent') u=.81*(1-u)
     const long=name!=='forty'
     const future=name==='return'
     const span=40000-Math.round(39000*smoothstep(u,.16,.59))

@@ -9,6 +9,7 @@ function makeTravelling(THREE, images) {
   const snow = { value: 0 }, water = { value: 0 }
   const left = { value: null }, right = { value: null }
   const weather = { clock, snow, water, place }
+  const zoneOf = name => cast.findIndex(row => row[0] === name).toFixed(1)
   const light = `
     uniform float clock, snow, water, place;
     vec3 airColour(){
@@ -38,13 +39,13 @@ function makeTravelling(THREE, images) {
       uniform sampler2D left,right;
       uniform vec2 offset;
       vec3 distanceView(sampler2D plate, vec2 p, float zone) {
-        float city = float(zone==5. || zone==8.);
-        float high = float(zone==2.);
+        float city = float(zone==${zoneOf('silk')} || zone==${zoneOf('tide')});
+        float high = float(zone==${zoneOf('winter')});
         vec2 frame=mix(vec2(.78,.77),vec2(.54,.53),high);
         vec2 centre=vec2(.5+.12*city,.54+.17*high);
         vec2 uv=centre+(p-.5)*frame+offset;
         vec3 c=textureLod(plate,uv,3.45).rgb;
-        float cold=smoothstep(8.,10.,zone);
+        float cold=smoothstep(${zoneOf('tide')},${zoneOf('pelagic')},zone);
         float sun=exp(-3.1*length((p-vec2(.11,.88))*vec2(1.,.77)));
         c=mix(c,c*vec3(.38,.76,1.),cold*.47);
         c=mix(c,c*vec3(.5,.91,1.19)+vec3(.044,.095,.15),snow*.74);
@@ -68,7 +69,7 @@ function makeTravelling(THREE, images) {
   // shoulder above each clasp. They keep the next person's costume out
   // of the negative space between two arms.
   const hems = {
-    dawn: [0,0,0,0], coast: [0,-5,4,11], winter: [7,4,16,15],
+    coast: [0,-5,4,11], winter: [7,4,16,15],
     harvest: [7,11,4,8], reed: [8,1,-4,-4], silk: [8,10,13,17],
     mill: [6,7,0,0], today: [0,-1,9,11], tide: [15,17,12,7],
     orbitals: [0,0,0,0], pelagic: [-12,-14,-4,-9], kin: [0,0,0,0]
@@ -100,7 +101,9 @@ function makeTravelling(THREE, images) {
         z += 32*chest + 29*head + 4*nose + 11*front*(chest+head)
         const lift = head+.68*chest
         breath += lift
-        phase += lift*(j*2+index*1.2)
+        // Anchor the phase to the woman in the present so that adding or
+        // removing a group at the far end leaves everyone else's breath alone.
+        phase += lift*(j*2+8.4+(index-presentIndex)*1.2)
       }
       const wrist = bell(80*sin(3*Math.PI*q)/39,h/48)
       const anchored = smoothstep(side,0,.12)
