@@ -208,10 +208,11 @@ function makeRoad(THREE, images) {
       aim=x-14*(1-ease)
     } else {
       const travel=.32*u+.68*ease
-      y=1.68+42*travel*travel
-      z=18+19*Math.sin(Math.PI*travel)-9.6*travel**3
-      aim=lerp(-9,-19.5,travel)
-      x=aim+(z-2.6*ease)*.72*(1-ease)**1.4
+      // Track the first few links at shoulder height before lifting away.
+      y=1.47+42*travel*travel
+      z=6.4+16*Math.sin(Math.PI*travel)+2*travel**3
+      aim=lerp(-9.6,-19.5,travel)
+      x=aim+8*(1-ease)
     }
     camera.position.set(x,y,z)
     camera.near=Math.max(.2,y*.025)

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { film } = require('./src/edit.js');
 
 const root = process.env.EXPERIMENT_OUTPUT || 'dist';
 const base = '/year-million/';
@@ -84,13 +85,15 @@ async function check() {
       await video.evaluate(v => { v.muted = true; void v.play(); });
       await page.waitForFunction(() => document.querySelector('video').currentTime > 0.15);
       const info = await video.evaluate(v => [v.currentSrc, v.videoWidth, v.videoHeight, v.duration]);
-      assert.deepEqual(info.slice(0, 3), [origin + base + 'film.mp4', 1920, 816]);
-      assert.ok(Math.abs(info[3] - 120) < 0.1, 'Unexpected duration ' + info[3]);
-      await video.evaluate(v => { v.currentTime = 118; });
-      await page.waitForFunction(() => {
-        const v = document.querySelector('video');
-        return !v.seeking && v.readyState >= 2 && v.currentTime > 118.15;
-      });
+      assert.deepEqual(info.slice(0, 3), [origin + base + 'film.mp4', film.width, film.height]);
+      assert.ok(Math.abs(info[3] - film.duration) < 0.1, 'Unexpected duration ' + info[3]);
+      for (const time of [70, 140, film.duration - 2]) {
+        await video.evaluate((v, t) => { v.currentTime = t; }, time);
+        await page.waitForFunction(t => {
+          const v = document.querySelector('video');
+          return !v.seeking && v.readyState >= 2 && v.currentTime > t + 0.15;
+        }, time);
+      }
       await video.evaluate(v => v.pause());
       assert.deepEqual(errors, []);
       console.log('Playback and seek passed', url, width, height, info);

@@ -1,38 +1,43 @@
-// All timings are in seconds. Both directions along the road use the same scale
-// until we ask what happens if the interval between births changes.
+// Timings in seconds. The travelling shots visit samples along the line.
+// Only the road and the aerial view measure out the full distances.
 const film = {
-  width: 1920, height: 816, fps: 24, duration: 120,
+  width: 1920, height: 816, fps: 24, duration: 180,
   title: 'The Other Hand',
   source: 'Year Million: Science at the Far Edge of Knowledge',
   credit: 'Introduction and editing by Damien Broderick  ·  Atlas & Co., 2008',
   // Start, subject, optional length of the outgoing dissolve.
   shots: [
-    [0, 'clasp', .7], [9, 'century'], [14, 'forty'], [26, 'river'],
-    [31.5, 'clay', .42], [36.25, 'ochre'], [41, 'ice'], [46.75, 'road'],
-    [54, 'ancestor'], [61, 'palm', .9], [68, 'city'], [73, 'orbit', .75],
-    [78, 'return', .95], [84, 'strand', .8], [95, 'descendants'], [102.875, 'echo', .48],
-    [106, 'newborn'], [113.25, 'credit']
+    [0, 'clasp', .7], [7.5, 'century'], [12, 'family'], [23, 'forty'],
+    [31, 'river'], [35, 'history'], [45, 'clay'], [49, 'grain', .45], [53, 'ochre'],
+    [57, 'ice'], [62, 'ancestors'], [81, 'road'], [88, 'ancestor'],
+    [94.5, 'retrace'], [100, 'palm', .6], [105, 'children'],
+    [115, 'city'], [119.5, 'orbit', .75], [124, 'return'],
+    [130, 'heirs', .9], [147.5, 'strand', .65], [154, 'descendants'],
+    [160.25, 'echo', .48], [163.5, 'newborn'], [173, 'credit']
   ],
-  // Visual narration. The first line, when present, is the distance travelled.
   cues: [
-    [1.1, 4.7, '', 'Reach left for a parent’s hand.'],
-    [4.85, 8.65, '', 'They do the same.'],
-    [9.15, 14, 'ONE GENERATION', 'One metre. Twenty-five years.'],
-    [14.55, 18.6, '', 'Four metres take you back a century.'],
-    [20, 25.8, 'FORTY METRES', 'You could walk a thousand years in half a minute.'],
-    [26.25, 31.2, '1,000 YEARS AGO', 'Would you understand a word they said?'],
-    [31.75, 36, '200 METRES', 'Five thousand years ago, a scribe writes in clay.'],
-    [36.5, 40.8, '', 'Before writing, a hand was enough.'],
-    [41.2, 46.65, 'ONE KILOMETRE    ·    25,000 YEARS AGO', 'Thirty-nine kilometres still to walk.'],
-    [47.6, 53.9, 'FORTY KILOMETRES', 'Forty thousand generations to your left.'],
-    [54.7, 60.5, '', 'A million years ago.'],
-    [61.65, 67.55, '', 'Your right hand is still open.', .74, .53],
-    [68.25, 72.9, '', 'Suppose someone takes it.'],
-    [73.15, 78.85, '', 'What if a thousand years passed between generations?'],
-    [79.2, 84.3, 'ONE THOUSAND GENERATIONS', 'A million years would fit into a kilometre.'],
-    [88.25, 93.45, '', 'Would they still have hands?'],
-    [95.5, 100.5, '', 'A million years from now.'],
-    [106.8, 112.75, '', 'Once, the hand that held yours was this small.']
+    [1, 4.15, '', 'Reach left for a parent’s hand.'],
+    [4.3, 7.45, '', 'They do the same.'],
+    [7.65, 12, 'ONE GENERATION', 'One metre. Twenty-five years.'],
+    [16.25, 20.5, '', 'Four metres take you back a century.'],
+    [24, 30.75, 'FORTY METRES', 'You could walk a thousand years in half a minute.'],
+    [31.2, 35, '1,000 YEARS AGO', 'Would you understand a word they said?'],
+    [38.25, 42.25, '', 'Look for your eyes in theirs.'],
+    [45, 49, '200 METRES', 'Five thousand years ago, a scribe writes in clay.'],
+    [53.15, 56.95, '', 'Before writing, a hand was enough.'],
+    [57.1, 62, 'ONE KILOMETRE    ·    25,000 YEARS AGO', 'Thirty-nine kilometres still to walk.'],
+    [67.5, 72.5, '', 'When does the family resemblance fade?'],
+    [81.4, 87.85, 'FORTY KILOMETRES', 'Forty thousand generations to your left.'],
+    [88.5, 93.65, '', 'A million years ago.'],
+    [100.3, 104.8, '', 'Your right hand is still open.', .74, .53],
+    [105.8, 109.8, '', 'Suppose someone takes it.'],
+    [115.1, 119.4, '', 'How long until their child is born?'],
+    [119.55, 124.4, '', 'What if a thousand years passed between generations?'],
+    [124.6, 129.8, 'ONE THOUSAND GENERATIONS', 'A million years would fit into a kilometre.'],
+    [135, 139.65, '', 'What will they inherit from us?'],
+    [148.45, 153.65, '', 'Would they still have hands?'],
+    [154.5, 159.7, '', 'A million years from now.'],
+    [164.8, 172.35, '', 'Once, the hand that held yours was this small.']
   ]
 }
 

@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const { chromium } = require('playwright')
 const { film } = require('./src/edit.js')
 const scripts = ['three.min.js','src/edit.js','src/people.js','src/road.js',
-                 'src/strand.js','src/portraits.js','src/camera.js']
+                 'src/line.js','src/travelling.js','src/strand.js','src/portraits.js','src/camera.js']
 const vendor = {
   'three.min.js':'../evergreen/vendor/three.min.js',
   'serif.woff2':'../evergreen/vendor/cormorant.woff2',
@@ -16,8 +16,9 @@ const stage = `<!doctype html><meta charset="utf-8">
 @font-face{font-family:Schibsted;src:url(sans.woff2)}
 body{margin:0}
 </style><canvas></canvas>` + scripts.map(src=>'<script src="'+src+'"></script>').join('')
-const samples = [2.5,6,11,15,18,23,25.8,28,34,38,43.5,47,49,51,53.8,57,64,71,76,
-                 80,84,87,89,92.8,94.5,97,102,104,108,116]
+const samples = [3,9,12.5,15,17,19,21,26,32,36,40,43,46,51,54,59,63,67,71,75,78,80,
+                 85,91,95,96,97,98,99,102,106,109,112,114,117,121,128,131,135,139,
+                 142,145,147,151,157,162,166,175]
 async function run() {
   const output=process.argv[2]
   const stills=output==='--stills'

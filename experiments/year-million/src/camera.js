@@ -10,14 +10,16 @@ async function makeFilm(canvas) {
   }
   const images={}
   const loader=new THREE.TextureLoader()
-  for(const key of [...film.shots.map(s=>s[1]),'horizon','steppe','ranges']){
-    if (['road','forty','strand','return','echo','credit'].includes(key)) continue
+  for(const key of new Set([...film.shots.map(s=>s[1]),...generationPlates,'steppe','ranges'])){
+    if (Object.hasOwn(moves,key) || ['road','forty','strand','return','echo','credit'].includes(key)) continue
     const texture=await loader.loadAsync('assets/'+key+'.webp')
     texture.colorSpace=THREE.SRGBColorSpace
     images[key]=texture
   }
   const family=makeRoad(THREE,images)
   const strand=makeStrand(THREE)
+  const rail=makeTravelling(THREE,images)
+  const credits=film.shots.at(-1)[0]
   const portraits=makePortraits(THREE,images)
   const buffers=[0,1].map(()=>new THREE.WebGLRenderTarget(width,height,{
     type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter
@@ -25,28 +27,35 @@ async function makeFilm(canvas) {
   const roadBuffer=new THREE.WebGLRenderTarget(width,height,{
     type:THREE.HalfFloatType,samples:4,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter
   })
-  // Average shutter exposures in linear light during the two rapid changes
-  // in altitude. This softens the travelling ground without blurring the type.
+  // Average shutter exposures in linear light during crane and tracking shots.
+  // This softens the travelling ground without blurring the type.
   const shutter=new THREE.Scene()
   const sum=new THREE.WebGLRenderTarget(width,height,{
     type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter
   })
-  const samples=5
+  const weight={value:0}
   shutter.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
-    uniforms:{photo:{value:roadBuffer.texture},weight:{value:1/samples}},
+    uniforms:{photo:{value:roadBuffer.texture},weight},
     depthTest:false,depthWrite:false,transparent:true,blending:THREE.AdditiveBlending,
     vertexShader:`varying vec2 st;
       void main(){st=uv; gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`varying vec2 st; uniform sampler2D photo; uniform float weight;
       void main(){gl_FragColor=vec4(texture2D(photo,st).rgb*weight,1.);}`
   })))
-  function crane(name,t){
+  function movingCamera(name,t,buffer){
+    const tracking=Object.hasOwn(moves,name)
+    const samples=name==='retrace'?15:tracking?4:5
+    const exposure=tracking && name!=='retrace' ? .32 : .5
+    const stage=tracking?rail:family
+    const target=tracking?buffer:roadBuffer
+    shutter.children[0].material.uniforms.photo.value=target.texture
+    weight.value=1/samples
     for(let i=0;i<samples;i++){
-      const time=t+(i/(samples-1)-.5)*.5/film.fps
+      const time=t+(i/(samples-1)-.5)*exposure/film.fps
       const layer=cutAt(time).find(s=>s.name===name) || cutAt(t).find(s=>s.name===name)
-      family.update(layer.u,time,name)
-      renderer.setRenderTarget(roadBuffer)
-      renderer.render(family.scene,family.camera)
+      stage.update(layer.u,time,name)
+      renderer.setRenderTarget(target)
+      renderer.render(stage.scene,stage.camera)
       renderer.setRenderTarget(sum)
       renderer.autoClear=i===0
       renderer.render(shutter,orthographic)
@@ -66,7 +75,7 @@ async function makeFilm(canvas) {
   let last
   function textAt(t) {
     const cue=film.cues.find(c=>t>=c[0] && t<c[1])
-    const credit=t>=113.25
+    const credit=t>=credits
     if(last!==cue || credit!==lastCredit){
       last=cue
       lastCredit=credit
@@ -94,7 +103,7 @@ async function makeFilm(canvas) {
       title.needsUpdate=true
     }
     const smooth=THREE.MathUtils.smoothstep
-    if(credit) return smooth(t,113.25,114.25)*(1-smooth(t,118.8,120))
+    if(credit) return smooth(t,credits,credits+1)*(1-smooth(t,film.duration-1.2,film.duration))
     if(!cue) return 0
     return smooth(t,cue[0],cue[0]+.52)*(1-smooth(t,cue[1]-.52,cue[1]))
   }
@@ -127,8 +136,8 @@ async function makeFilm(canvas) {
       void main(){
         vec3 col=filmLight(a);
         if(blend>0.)col=mix(col,filmLight(b),blend);
-        if(t>=14. && t<26.) {
-          float dawn=1.-smoothstep(14.,21.,t);
+        if(t>=23. && t<31.) {
+          float dawn=1.-smoothstep(23.,28.,t);
           vec2 q=(st-vec2(.84,.55))*vec2(3.4,4.7);
           col=mix(col,textureLod(a,st,2.5).rgb,dawn*.15);
           col+=vec3(1.,.54,.18)*.21*dawn*exp(-dot(q,q));
@@ -151,7 +160,7 @@ async function makeFilm(canvas) {
     const {name,u}=layer
     let stage=portraits
     let target=buffers[i]
-    if(name==='road'||name==='return') return crane(name,t)
+    if(name==='road'||name==='return'||Object.hasOwn(moves,name)) return movingCamera(name,t,target)
     if(name==='forty'){
       stage=family
       stage.update(u,t,name)
@@ -172,10 +181,10 @@ async function makeFilm(canvas) {
     lens.b.value=layers[1]?expose(layers[1],1,t):lens.a.value
     lens.blend.value=layers[0].fade
     lens.ink.value=textAt(t)
-    lens.shade.value=(t>=61&&t<68 || t>=113.25)?0:.59
+    lens.shade.value=(t>=100&&t<105 || t>=credits)?0:.32+.33*lens.ink.value
     lens.t.value=t
-    lens.light.value=smooth(t,0,1.65)*(1-smooth(t,59.55,61))+
-                     smooth(t,61,62.14)*(1-smooth(t,111.7,113.25))
+    lens.light.value=smooth(t,0,1.65)*(1-smooth(t,99.2,100))+
+                     smooth(t,100,101)*(1-smooth(t,171.35,credits))
     renderer.setRenderTarget(null)
     renderer.render(finish,orthographic)
     if(gl.isContextLost()||gl.getError()) throw Error('GL failure at '+t)
