@@ -1,14 +1,15 @@
 {
   "slug": "yssy",
   "title": "YSSY",
-  "description": "Follow live flights into Sydney Airport, walk the apron or take the controls of a Super Hornet.",
+  "description": "Follow live flights into Sydney Airport, drive a baggage tractor or fly under the Harbour Bridge. Bring a keyboard and mouse.",
   "date": "2026-12-24",
   "type": "interactive",
   "tags": [
     "games",
     "visuals"
   ],
-  "status": "unlisted",
-  "featured": false,
+  "thumbnail": "share.jpg",
+  "status": "published",
+  "featured": true,
   "timeline": false
 }
