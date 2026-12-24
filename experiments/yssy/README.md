@@ -2,7 +2,7 @@
 
 Watch live flights from the tower at Sydney Airport, walk the apron, drive the roads and tunnels or fly a helicopter or Super Hornet. This is a personal, non-commercial experiment. Never use it for navigation.
 
-The hosted edition lives at `/yssy/` and also works at `/yssy`. The unlisted release is public by direct link. It stays out of the gallery, timeline and collection feed. Both HTML pages ask search engines to skip indexing.
+The [hosted edition](https://experiments.ajf.io/yssy/) also works at `/yssy`. The [Featured gallery](https://experiments.ajf.io/?topic=featured) and link previews use the same [1200 × 630 illustration](src/share.jpg). The separate timeline feed stays off.
 
 ## Try it locally
 

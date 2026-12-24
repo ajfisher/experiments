@@ -10,6 +10,7 @@ Small games, instruments and other investigations by [AJ Fisher](https://ajfishe
 | [GODBELLY](https://experiments.ajf.io/godbelly/) | [Code](experiments/godbelly/) | Steal the moon with help from your past self. |
 | [Overclock](https://experiments.ajf.io/overclock/) | [Code](experiments/overclock/) | Fly over the Yarra to a synthesised score. Watch for flashing lights. |
 | [Wrongwave FM](https://experiments.ajf.io/wrongwave/) | [Code](experiments/wrongwave/) | Tune into three parallel Melbournes and find the hidden caller. |
+| [YSSY](https://experiments.ajf.io/yssy/) | [Code](experiments/yssy/) | Follow live flights into Sydney Airport or fly under the Harbour Bridge. |
 
 ## Run locally
 

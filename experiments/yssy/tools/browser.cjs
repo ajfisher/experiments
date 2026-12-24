@@ -6,7 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { crc32, deflateSync } = require('node:zlib');
 const { chromium } = require('playwright');
-const { slug, title } = require('../experiment.json');
+const { slug, title, thumbnail } = require('../experiment.json');
 
 const root = path.resolve(__dirname, '..');
 const dist = path.resolve(root, process.env.EXPERIMENT_OUTPUT || 'dist');
@@ -239,6 +239,27 @@ async function exercise(page, run) {
     assert.equal(navigation.headers()['x-content-type-options'], 'nosniff');
   }
   assert.equal(await page.title(), title);
+  const cover = origin + '/' + slug + '/' + thumbnail;
+  const meta = await page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('meta')].map((m) => [m.name || m.getAttribute('property'), m.content]),
+    ),
+  );
+  assert.doesNotMatch(meta.robots || '', /noindex/i);
+  assert.equal(meta['twitter:card'], 'summary_large_image');
+  for (const family of ['og', 'twitter']) {
+    assert.equal(meta[family + ':image'], cover);
+    assert.ok(meta[family + ':image:alt']);
+  }
+  const size = await page.evaluate(async (url) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  }, cover);
+  assert.deepEqual(size, [1200, 630]);
+  assert.deepEqual(size, [Number(meta['og:image:width']), Number(meta['og:image:height'])]);
+  console.log('Verified YSSY share image', size);
   await page.locator('#starts').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#o-q').inputValue(), profile);
   console.log('Ready. Checking flight worker and displayed textures.');
