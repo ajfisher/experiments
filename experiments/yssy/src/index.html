@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"><base href="/@@slug/">
+<meta name="world" content="@@assets"><meta name="robots" content="noindex, nofollow">
+<meta name="description" content="@@description"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@@title</title>
+<link rel="canonical" href="@@url">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Experiments by AJ Fisher">
+<meta property="og:locale" content="en_AU">
+<meta property="og:url" content="@@url">
+<meta property="og:title" content="@@title">
+<meta property="og:description" content="@@description">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101820'/><path d='M16 4l2.2 9L28 18v2.4l-9.8-2.6-.8 6.4 3 2.2V28L16 26.8 11.6 28v-1.6l3-2.2-.8-6.4L4 20.4V18l9.8-5z' fill='%23ffc845'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","earcut":"./vendor/earcut.js"}}</script>
+</head>
+<body>
+<canvas id="gl" tabindex="0" aria-label="3D view of Sydney Airport"></canvas>
+<canvas id="labels" aria-hidden="true"></canvas>
+<div id="ui" hidden>
+  <header id="top"><div class="sign"><b>YSSY</b><span>Sydney Airport</span></div><button id="feed" title="Flight data sources"><i></i><span></span></button><div id="clock"></div><div id="wx"></div></header>
+  <aside id="flights" aria-label="Flights"><div class="hd"><h2>Flights</h2><input id="q" type="search" placeholder="Callsign, type or rego" aria-label="Filter flights"><button class="x" data-close="flights" aria-label="Close flight list">×</button></div><div id="list"></div></aside>
+  <section id="card" hidden aria-label="Selected flight"></section>
+  <section id="opts" hidden aria-label="Settings"></section>
+  <section id="garage" hidden aria-label="Vehicles"></section>
+  <section id="help" hidden aria-label="Controls"></section>
+  <div id="radar"><canvas width="440" height="440"></canvas><button data-act="map">Map <kbd>M</kbd></button></div>
+  <div id="gauge" hidden></div><div id="keys" hidden></div><div id="prompt" hidden></div><div id="toast" role="status"></div><div id="cross"></div>
+  <nav id="bar"><button data-act="flights">Flights <kbd>Tab</kbd></button><button data-act="garage">Vehicles <kbd>G</kbd></button><button data-act="opts">Settings <kbd>O</kbd></button><button data-act="help">Controls <kbd>H</kbd></button><button data-act="sound" id="snd" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.6v4.8h3L10.2 16V4L6 7.6z" fill="currentColor"/><path class="w" d="M13 7.3a3.8 3.8 0 0 1 0 5.4M15.3 5a7 7 0 0 1 0 10"/><path class="m" d="M13.2 7.8l4.4 4.4M17.6 7.8l-4.4 4.4"/></svg> <kbd>V</kbd></button></nav>
+  <section id="map" hidden aria-label="Airport map"><canvas></canvas><div class="maphd"><h2>Airport map</h2><p>Click anywhere to go there. Scroll to zoom, drag to pan.</p><div id="places"></div></div><button class="x" data-close="map" aria-label="Close map">×</button></section>
+</div>
+<main id="intro">
+  <div class="panel"><p class="code">YSSY &nbsp; / &nbsp; SYD</p><h1>Sydney Airport</h1><p class="lede">Watch live flights arrive at Sydney Airport or explore the airfield at full scale.</p>
+    <p class="touch">This needs a keyboard and mouse, so it works best on a computer.</p>
+    <div id="load" role="status"><div class="track"><i></i></div><span>Loading terrain</span></div>
+    <div id="starts" hidden><button data-start="walk"><b>Walk the apron</b><span>On foot beside parked aircraft</span></button><button data-start="drive"><b>Drive</b><span>Airport roads, terminals and tunnels</span></button><button data-start="fly"><b>Fly the helicopter</b><span>From the General Aviation helipads</span></button><button data-start="jet"><b>Fly the F/A-18</b><span>RAAF Super Hornet, on the runway</span></button><button data-start="watch"><b>Watch traffic</b><span>Follow live flights from the tower</span></button></div>
+    <p class="credits">Live aircraft from <a href="https://adsb.fi/" target="_blank" rel="noopener">adsb.fi</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a><br>
+      ESA WorldCover · Geoscience Australia · NSW Spatial Services · <a href="credits.html" target="_blank" rel="noopener">Data and licences</a>
+    </p></div>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

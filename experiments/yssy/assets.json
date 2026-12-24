@@ -1,0 +1,69 @@
+{
+  "version": "90d477840c73a146",
+  "files": {
+    "base/11.bin": {
+      "size": 255625,
+      "sha256": "179461677d3bf4e2e3ef96f89e9020134fa4898c97876090fc9cc7a9b5865fc9"
+    },
+    "base/12.bin": {
+      "size": 914201,
+      "sha256": "9f0abde7566b7ef0a7111ddfb7c7d88482adcc7f4769f76b53af2e29a91d775e"
+    },
+    "base/13.bin": {
+      "size": 1718297,
+      "sha256": "c97494ae8cb6812f1078734d32410be476ce6ad967062f330d60c248e070bb27"
+    },
+    "base/14.bin": {
+      "size": 3079349,
+      "sha256": "b3f5a5018473fd779b7c6bd92c4f7f63fc5b6a58ca88cc9ce500a3af1ca8e54c"
+    },
+    "world/airfield.json.gz": {
+      "size": 76477,
+      "sha256": "874e590235c0e36d2b2f850e80eda5849f5eb3a77cfbc67c341b66b7d65ada57"
+    },
+    "world/buildings.json.gz": {
+      "size": 1898333,
+      "sha256": "1b6e6b5fde3b8e8071c7c9498ee89d3201d7400e426fba8552bad2570576b3f5"
+    },
+    "world/height-coarse.bin.gz": {
+      "size": 1156387,
+      "sha256": "9624eae1696d2771fcb832b2908514b11a7da591c1bbb2846fa9cec93534c398"
+    },
+    "world/height-fine.bin.gz": {
+      "size": 11036948,
+      "sha256": "22263b85ce23a3b19affec250cb8287f033e248bbdb64ed9d0a207889b1113fe"
+    },
+    "world/kerbs.bin.gz": {
+      "size": 1851441,
+      "sha256": "8ed3ce4454cd943a5d0145496de440102538f3876794ac901a0f2b91720d9839"
+    },
+    "world/lamps.bin.gz": {
+      "size": 658896,
+      "sha256": "529759876a03e5a0f9814b6869b308468df2e2f62138b8ecf10d6b680cf0223d"
+    },
+    "world/misc.json.gz": {
+      "size": 144821,
+      "sha256": "7ccfce59bb2b0c4e0a3b730348cd1b9464c80b600beb7352316dab1b5aae9e84"
+    },
+    "world/piers.bin.gz": {
+      "size": 16649,
+      "sha256": "0c2c354a246599cce2712f87591d1a156981cbf55bfd6f4ef9b815b9889e79cc"
+    },
+    "world/roads.json.gz": {
+      "size": 3649772,
+      "sha256": "75df24c334e4e533fceda647dde0b2bb74d3f00d9c858d141ec4a157656e5887"
+    },
+    "world/surface.bin.gz": {
+      "size": 2817222,
+      "sha256": "95b08e641ade35e5575e0722f4c5ae91535209cd2fa38688169c02dddf3c4334"
+    },
+    "world/surface2.bin.gz": {
+      "size": 3513207,
+      "sha256": "bdef42d543970b9140731312f29d12c0b6294f69bb6bc536b95eb97e1b170483"
+    },
+    "world/trees.bin.gz": {
+      "size": 1093130,
+      "sha256": "8995117e199300521187e2b6663a12292371cdd004fc023c19dfdaef39fd4e04"
+    }
+  }
+}
