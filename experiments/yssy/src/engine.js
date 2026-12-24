@@ -189,17 +189,62 @@ export class Engine {
       // Clouds only cover what is beyond them: distance along this ray to the nearest cloud layer
       vec4 cloud(vec3 rd,float dist,bool sky){ vec4 cl=texture2D(tCloud,vUv); if(sky) return cl; float n=1e9; for(int k=0;k<2;k++){ vec4 L=uCL[k]; if(L.z<=.01) continue; float a=(L.x-uCam.y)/rd.y,b=(L.x+L.y-uCam.y)/rd.y; if(max(a,b)>0.) n=min(n,max(0.,min(a,b))); } return mix(vec4(0.,0.,0.,1.),cl,smoothstep(n,n+250.,dist)); }
       vec3 agx(vec3 v){ v=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*v; v=clamp((log2(max(v,1e-10))+12.47393)/(4.026069+12.47393),0.,1.); vec3 x2=v*v,x4=x2*x2; v=15.5*x4*x2-40.14*x4*v+31.96*x4-6.868*x2*v+.4298*x2+.1191*v-.00232; float l=dot(v,vec3(.2126,.7152,.0722)); v=pow(max(v,0.),vec3(1.18)); v=l+1.32*(v-l); v=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116)*v; return clamp(v,0.,1.); }
-      void main(){ vec3 c=texture2D(tC,vUv).rgb; float d=texture2D(tDepth,vUv).r; vec3 vp=vpos(vUv); vec3 dir; float dist; bool sky=isSky(d);
-        if(sky){ vec4 q=uPI*vec4(vUv*2.-1.,.5,1.); dir=normalize(mat3(uCW)*(q.xyz/q.w)); dist=1e6; } else { dir=mat3(uCW)*vp; dist=length(dir); dir/=dist; } float cd=dist;
-        if(!sky){ float ao=texture2D(tAO,vUv).r; ao=mix(1.,ao,uAOK*(1.-smoothstep(300.,900.,dist))); float lum=dot(c,vec3(.3,.6,.1))*uExp; c*=mix(ao,1.,smoothstep(1.1,2.8,lum)*.6); }
-        else { c+=skyLum(dir)+uNight*(vec3(.0042,.0033,.0026)*exp(-max(dir.y,0.)*6.)+vec3(.0005,.0007,.0013)); float cs=dot(dir,uSun); if(dir.y>-.02){ c+=uSunC*smoothstep(.99997,.999986,cs)*900.;
+      // Some ground fragments fade into the atmosphere. Apply the same weather
+      // to both contributions, with each layer's own depth and coverage.
+      vec3 weather(vec3 c, vec3 dir, float dist, bool sky, float coverage) {
+        vec4 cl = vec4(0., 0., 0., 1.);
+        if (uCloudOn > .5) cl = cloud(dir, dist, sky);
+        if (uFg.a > .3) c = c * cl.a + cl.rgb * coverage;
+        if (!sky || uFg.a > 0.) {
+          // Exponential height fog, coloured by the sky behind it.
+          if (sky) dist = min(60000., uHs * 7. / max(dir.y, .002));
+          float y0 = max(uCam.y, 0.), dy = dir.y * dist;
+          float k = abs(dy) < 1. ? 1. : (1. - exp(-clamp(dy / uHs, -40., 40.))) / (dy / uHs);
+          float od = uBeta * exp(-y0 / uHs) * dist * k;
+          vec3 T = exp(-od * vec3(.86, 1., 1.22));
+          vec3 fd = normalize(vec3(dir.x, max(dir.y, .015) + .03, dir.z));
+          vec3 fc = mix(skyLum(fd), uOv.rgb * .92, uOv.a) + uFogTint;
+          fc = mix(fc, uFg.rgb + uFogTint, uFg.a);
+          c = c * T + fc * (1. - T) * coverage;
+        }
+        if (uFg.a <= .3) c = c * cl.a + cl.rgb * coverage;
+        return c;
+      }
+      vec3 atmosphere(vec3 c, vec3 dir) {
+        c+=skyLum(dir)+uNight*(vec3(.0042,.0033,.0026)*exp(-max(dir.y,0.)*6.)+vec3(.0005,.0007,.0013)); float cs=dot(dir,uSun); if(dir.y>-.02){ c+=uSunC*smoothstep(.99997,.999986,cs)*900.;
             if(uStar>.001){ vec3 sd=dir; float a=uTime*.00007; sd.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*sd.xz; vec3 g=sd*260.,gi=floor(g); float h=h13(gi); vec3 ctr=(gi+.3+.4*vec3(h13(gi+1.),h13(gi+2.),h13(gi+3.)))/260.; float sp=smoothstep(.0016,.0,length(sd-normalize(ctr)*length(ctr)*1.)); c+=step(.9935,h)*sp*uStar*mix(vec3(.7,.8,1.),vec3(1.,.85,.6),h13(gi+9.))*(.2+3.*pow(h13(gi+5.),6.))*.05*smoothstep(0.,.2,dir.y);
-              float mc=dot(dir,uMoon); if(mc>.99997) { vec3 mx=normalize(cross(uMoon,vec3(0,1,0))),my=cross(mx,uMoon); vec2 mp=vec2(dot(dir,mx),dot(dir,my))/.0077; float r2=dot(mp,mp); if(r2<1.){ vec3 n=vec3(mp,sqrt(1.-r2)); float lit=smoothstep(-.05,.15,dot(n,vec3(sin(uMoonPh),0.,-cos(uMoonPh)))); c+=lit*(.6+.4*vnoise(mp*4.+3.))*vec3(1.,.96,.88)*uStar*.35; } } c+=vec3(.5,.55,.7)*pow(max(mc,0.),900.)*.01*uStar; } } }
-        if(sky&&uOv.a>0.) c=mix(c,uOv.rgb,uOv.a);
-        if(uCloudOn>.5&&uFg.a>.3){ vec4 cl=cloud(dir,cd,sky); c=c*cl.a+cl.rgb; }
-        if(!sky||uFg.a>0.){ // exponential height fog, coloured by the sky behind it
-          if(sky) dist=min(60000.,uHs*7./max(dir.y,.002)); float y0=max(uCam.y,0.),dy=dir.y*dist,k=abs(dy)<1.?1.:(1.-exp(-clamp(dy/uHs,-40.,40.)))/(dy/uHs); float od=uBeta*exp(-y0/uHs)*dist*k; vec3 T=exp(-od*vec3(.86,1.,1.22)); vec3 fd=normalize(vec3(dir.x,max(dir.y,.015)+.03,dir.z)); vec3 fc=mix(skyLum(fd),uOv.rgb*.92,uOv.a)+uFogTint; fc=mix(fc,uFg.rgb+uFogTint,uFg.a); c=c*T+fc*(1.-T); }
-        if(uCloudOn>.5&&uFg.a<=.3){ vec4 cl=cloud(dir,cd,sky); c=c*cl.a+cl.rgb; }
+              float mc=dot(dir,uMoon); if(mc>.99997) { vec3 mx=normalize(cross(uMoon,vec3(0,1,0))),my=cross(mx,uMoon); vec2 mp=vec2(dot(dir,mx),dot(dir,my))/.0077; float r2=dot(mp,mp); if(r2<1.){ vec3 n=vec3(mp,sqrt(1.-r2)); float lit=smoothstep(-.05,.15,dot(n,vec3(sin(uMoonPh),0.,-cos(uMoonPh)))); c+=lit*(.6+.4*vnoise(mp*4.+3.))*vec3(1.,.96,.88)*uStar*.35; } } c+=vec3(.5,.55,.7)*pow(max(mc,0.),900.)*.01*uStar; } }
+        return mix(c, uOv.rgb, uOv.a);
+      }
+      void main() {
+        vec4 scene = texture2D(tC, vUv);
+        bool sky = isSky(texture2D(tDepth, vUv).r);
+        vec3 dir, c = vec3(0.);
+        // Negative alpha is the terrain shader's sky fraction. It never
+        // applies to the aircraft being followed, even outside the map.
+        float fade = sky ? 1. : clamp(-scene.a, 0., 1.);
+        if (sky) {
+          vec4 q = uPI * vec4(vUv * 2. - 1., .5, 1.);
+          dir = normalize(mat3(uCW) * (q.xyz / q.w));
+        } else {
+          vec3 ray = mat3(uCW) * vpos(vUv);
+          float dist = length(ray);
+          dir = ray / dist;
+          float ao = texture2D(tAO, vUv).r;
+          ao = mix(1., ao, uAOK * (1. - smoothstep(300., 900., dist)));
+          float lum = dot(scene.rgb, vec3(.3, .6, .1)) * uExp;
+          c = scene.rgb * mix(ao, 1., smoothstep(1.1, 2.8, lum) * .6);
+          // Looking back from outside the map, let distant ground features
+          // disappear together. Keep the sky clear around high aircraft.
+          float haze = smoothstep(24000., 48000., dist) * (1. - smoothstep(600., 1600., uCam.y + ray.y));
+          c *= 1. - haze;
+          fade = mix(fade, 1., haze);
+          c = weather(c, dir, dist, false, 1. - fade);
+        }
+        if (fade > 0.) {
+          vec3 background = atmosphere(sky ? scene.rgb : vec3(0.), dir);
+          c += weather(background, dir, 1e6, true, 1.) * fade;
+        }
         if(uRain>0.){ vec2 q=vUv*vec2(1./uPx.x,1./uPx.y)/900.; float r=0.; for(int i=0;i<3;i++){ float f=float(i)+1.; vec2 p=q*vec2(34.*f,2.2*f); p.x+=q.y*(3.+f)*1.2; p.y+=uTime*(7.+f*2.); vec2 id=floor(p); float h=h12(id+f*17.); r+=step(1.-.24*uRain,h)*smoothstep(.5,.0,abs(fract(p.x)-.5)*6.)*smoothstep(0.,.3,fract(p.y))*smoothstep(1.,.5,fract(p.y))*.35/f; } c+=r*(skyLum(vec3(0,1,0))+.02)*.4; }
         c=mix(c,texture2D(tBloom,vUv).rgb,uBloomK); c*=uExp; vec2 vv=vUv-.5; c*=1.-dot(vv,vv)*.42; c=agx(c); c=mix(c,c*c*(3.-2.*c),.18); c+=(h12(gl_FragCoord.xy+fract(uTime)*61.)-.5)/200.; gl_FragColor=vec4(pow(max(c,0.),vec3(1./1.0)),1.); }`,
       {

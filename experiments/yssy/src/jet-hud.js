@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TYPES } from './planes.js';
+import { flightLabel } from './feed.js';
 // The pilot's displays. The head-up display is conformal: every symbol is projected through the glass, so the horizon line lies on the
 // real horizon and the flight-path marker sits on the point the aircraft will actually reach. Like the real one it reads in knots and feet.
 const V3 = THREE.Vector3,
@@ -274,7 +274,7 @@ export function drawScreens(v, app, exp = 1) {
       g.moveTo(px, py);
       g.lineTo(px + Math.sin(hh2) * 20, py - Math.cos(hh2) * 20);
       g.stroke();
-      T(p.a.cs || TYPES[p.type]?.n || '', px + 12, py + 14, 16, '#a9d8f7');
+      T(flightLabel(p.a), px + 12, py + 14, 16, '#a9d8f7');
     }
     g.fillStyle = '#fff';
     g.beginPath();

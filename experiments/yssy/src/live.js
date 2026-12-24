@@ -1,6 +1,6 @@
 // Dedicated worker. Accumulate reports while the renderer loads. Transfer the
 // buffered history once the taxiway graph is ready, then just send the latest fixes.
-import { AIRCRAFT_URL, Feed, INTERVAL, retryDelay, snapshotTime } from './feed.js';
+import { AIRCRAFT_URL, Feed, INTERVAL, metadata, retryDelay, snapshotTime } from './feed.js';
 
 export function startWorker(port) {
   let feed,
@@ -38,13 +38,7 @@ export function startWorker(port) {
     if (!hidden && !busy) timer = port.setTimeout(poll, Math.max(0, next - Date.now()));
   }
 
-  async function getType(hex) {
-    const response = await port.fetch('/yssy/api/type/' + hex, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(5000),
-    });
-    return response.ok ? response.json() : null;
-  }
+  const getType = (hex) => metadata('/yssy/api/type/' + hex, port.fetch.bind(port));
 
   async function poll() {
     busy = true;
@@ -75,7 +69,7 @@ export function startWorker(port) {
       last = time;
       wait = INTERVAL;
       error = '';
-      if (extraFeeds && !hidden) feed.fill(getType).catch(() => {});
+      if (extraFeeds && !hidden) void feed.fill(getType, clock);
     } catch (e) {
       error = /^HTTP \d+$/.test(e.message) ? e.message : 'Flight data unavailable';
       wait = retryDelay(wait, retryAfter, Date.now());

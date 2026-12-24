@@ -15,7 +15,7 @@ import { Sfx } from './audio.js';
 import { UI, sydOffset } from './ui.js';
 import { TYPES } from './planes.js';
 import { toWorld, feedsReady } from './geo.js';
-import { weatherOf } from './feed.js';
+import { flightLabel, weatherOf } from './feed.js';
 import { profile } from './graphics.js';
 const $ = (s) => document.querySelector(s),
   intro = $('#intro'),
@@ -358,7 +358,7 @@ async function boot() {
       return null;
     },
     goNear(p) {
-      const name = p.a.cs || p.a.reg || 'it',
+      const name = flightLabel(p.a),
         m = player.mode === 'watch' ? player.back.mode : player.mode;
       if (p.gnd && m === 'fly' && (player.mode === 'watch' ? player.back.veh : player.veh).kind === 'jet') {
         if (player.mode === 'watch') player.stopWatch();

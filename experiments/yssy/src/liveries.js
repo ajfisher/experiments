@@ -13,27 +13,6 @@ const sizes = {
 // Stylised airline liveries painted onto canvas textures. They approximate each airline's colours and layout; they are not official artwork.
 const E = {
   // tail emblems, drawn in a unit square (y down)
-  roo: (g, c = '#fff') => {
-    g.fillStyle = c;
-    g.beginPath();
-    g.moveTo(0.98, 0.62);
-    g.bezierCurveTo(0.8, 0.5, 0.72, 0.47, 0.62, 0.46);
-    g.bezierCurveTo(0.52, 0.36, 0.42, 0.31, 0.33, 0.3);
-    g.lineTo(0.27, 0.2);
-    g.lineTo(0.27, 0.28);
-    g.bezierCurveTo(0.2, 0.27, 0.13, 0.3, 0.09, 0.36);
-    g.bezierCurveTo(0.14, 0.38, 0.2, 0.37, 0.25, 0.39);
-    g.bezierCurveTo(0.28, 0.45, 0.3, 0.48, 0.33, 0.52);
-    g.lineTo(0.2, 0.56);
-    g.lineTo(0.22, 0.6);
-    g.lineTo(0.37, 0.58);
-    g.bezierCurveTo(0.44, 0.64, 0.47, 0.66, 0.5, 0.7);
-    g.bezierCurveTo(0.44, 0.76, 0.36, 0.84, 0.22, 0.88);
-    g.lineTo(0.24, 0.92);
-    g.bezierCurveTo(0.42, 0.9, 0.56, 0.8, 0.6, 0.7);
-    g.bezierCurveTo(0.62, 0.62, 0.72, 0.56, 0.98, 0.66);
-    g.fill();
-  },
   star: (g, c) => {
     g.fillStyle = c;
     g.beginPath();
@@ -137,7 +116,75 @@ const SANS = '600 1px "Helvetica Neue",Arial,sans-serif',
   BOLD = '800 1px "Helvetica Neue",Arial,sans-serif',
   SERIF = '600 1px Georgia,"Times New Roman",serif',
   ITAL = 'italic 800 1px "Helvetica Neue",Arial,sans-serif';
-const RED = '#e0001b';
+const RED = '#e00000',
+  ORANGE = '#ff5810',
+  VIRGIN = '#d50830';
+
+// Side elevation, in hundredths of fin height. The swept leading edge runs
+// from (84, 0) to (0, 100). Both faces point towards x=0 in texture space.
+function kangaroo(g, color = '#fff') {
+  g.fillStyle = color;
+  g.fill(
+    new Path2D(
+      'M 118 4 L 113 19 C 102 38 75 40 72 68 Q 72 70 70 70.5 ' +
+        'C 53 74 38 80 25 91 Q 24 91 24.5 90 ' +
+        'C 35 79 47 72 61 66 Q 66 64 65.5 61 ' +
+        'C 65 54 45 55 45 51 Q 45 50 46 49.5 Q 52 45 58 44 ' +
+        'C 58 46 56 47 57 49 Q 58.5 51 62 47.5 ' +
+        'C 86 22 108 34 118 4 Z',
+    ),
+  );
+  if (color !== '#fff') return;
+  // The folds of the white ribbon catch a little grey near the hip and ear.
+  const fold = (x, end, path) => {
+    const shade = g.createLinearGradient(x, 0, end, 0);
+    shade.addColorStop(0, '#fff');
+    shade.addColorStop(1, '#afb1b3');
+    g.fillStyle = shade;
+    g.fill(new Path2D(path));
+  };
+  fold(103, 72, 'M 113 19 C 102 38 75 40 72 68 C 76 34 95 41 113 19');
+  fold(68, 26, 'M 68 71 C 53 74 38 80 25 91 C 43 75 61 69 68 71');
+  fold(52, 58, 'M 51 50 Q 56 50 57 47 Q 56 51 59 50 Q 56 52 51 50');
+}
+
+// Loose brush strokes in a 100 x 66 box. Rotate the signature separately on
+// each side so the V stays readable even on a narrow, swept fin.
+function signature(g) {
+  g.strokeStyle = VIRGIN;
+  g.lineCap = g.lineJoin = 'round';
+  g.lineWidth = 4.6;
+  g.stroke(
+    new Path2D(
+      'M 4 16 L 10 48 Q 20 22 38 3 M 28 30 L 21 45 M 32 22 l 1 -2 ' +
+        'M 39 28 L 31 44 Q 41 28 48 27 ' +
+        'M 62 27 C 53 24 40 45 48 43 Q 54 40 61 30 Q 44 70 35 61 Q 33 57 53 45 ' +
+        'M 73 25 L 65 41 M 77 17 l 1 -2 M 84 25 L 76 41 Q 88 25 97 23 L 90 39',
+    ),
+  );
+  g.lineWidth = 3.2;
+  g.stroke(new Path2D('M 12 57 Q 44 48 96 46'));
+}
+
+function lettering(g, text, font, color, x, y, width) {
+  g.save();
+  g.font = font + ' 100px "Helvetica Neue", Arial, sans-serif';
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = color;
+  g.translate(x, y);
+  g.scale(width / g.measureText(text).width, 1);
+  g.fillText(text, 0, 0);
+  g.restore();
+}
+
+function jetStar(g, x, y, size) {
+  g.save();
+  g.translate(x, y);
+  g.scale(size, size);
+  g.translate(-0.5, -0.5);
+  E.star(g, ORANGE);
+  g.restore();
+}
 const R = (n, title, o) => ({
   n,
   title,
@@ -154,35 +201,66 @@ const R = (n, title, o) => ({
 });
 export const AIR = {
   QFA: R('Qantas', 'QANTAS', {
-    tc: '#1d1d1d',
-    f: ITAL,
-    ts: 1.65,
     tb: RED,
-    rear: [RED, 0.8, 0.1],
-    tail: (g) => E.roo(g),
-    under: '#c7cbcd',
-    belly: 1,
+    rear: [RED, 0.766, 0.114],
+    fin: (g) => {
+      const paint = g.createLinearGradient(113, 0, 46, 100);
+      paint.addColorStop(0, '#ff0000');
+      paint.addColorStop(0.75, RED);
+      paint.addColorStop(1, '#c00000');
+      g.fillStyle = paint;
+      g.fillRect(-15, 0, 170, 100);
+      kangaroo(g);
+    },
+    motor: (g, right) => {
+      if (right) g.scale(-1, 1);
+      g.translate(-71, -49);
+      kangaroo(g, RED);
+    },
+    mark: (g) => {
+      lettering(g, 'QANTAS', '900', '#27272a', 0, 71, 680);
+      g.scale(0.26, 0.26);
+      lettering(g, 'Spirit of Australia', '500', '#37383b', 15, 390, 1100);
+    },
+    under: '#dce0e2',
   }),
   JST: R('Jetstar', 'Jetstar', {
-    c: '#d4d7d9',
-    tc: '#1a1a1a',
-    f: ITAL,
-    ts: 1.7,
-    tb: '#1c1c1e',
-    tail: (g) => {
-      E.star(g, '#ff6a13');
+    c: '#c8cbd0',
+    tb: '#c8cbd0',
+    fin: (g, side) => {
+      jetStar(g, 83, 40, 84);
+      g.translate(side ? 87 : 34, 86);
+      g.scale(side ? -0.29 : 0.29, 0.31);
+      lettering(g, 'Jet', '900', '#141416', 0, 0, 176);
     },
-    rear: ['#1c1c1e', 0.84, 0.07],
-    eng: '#d4d7d9',
+    motor: (g) => jetStar(g, 0, 0, 130),
+    mark: (g) => {
+      lettering(g, 'Jetstar', '800', '#141416', 0, 86, 505);
+      jetStar(g, 576, 48, 156);
+    },
+    eng: '#c8cbd0',
   }),
   VOZ: R('Virgin Australia', 'australia', {
-    tc: '#5b2c83',
-    ts: 1.4,
-    tb: '#d9002c',
-    tail: (g) => E.txt(g, 'virgin', '#fff', 'italic 700', 0.34),
-    rear: ['#d9002c', 0.87, 0.05],
-    eng: '#d9002c',
-    pre: ['virgin', '#d9002c'],
+    fin: (g, side) => {
+      g.translate(73, 56);
+      g.rotate(-0.69);
+      g.scale(side ? -0.81 : 0.81, 0.76);
+      g.translate(-50, -33);
+      signature(g);
+    },
+    motor: (g) => {
+      g.rotate(-0.27);
+      g.translate(-50, -33);
+      signature(g);
+    },
+    mark: (g) => {
+      lettering(g, 'australia', '400', '#625e68', 184, 84, 493);
+      g.translate(0, 2);
+      g.scale(1.68, 1.5);
+      signature(g);
+    },
+    eng: '#e9e9ed',
+    under: '#e1e1e6',
   }),
   RXA: R('Rex', 'REX', {
     tc: '#0b2d6b',
@@ -709,7 +787,6 @@ const SAME = {
   RLK: 'ANZ',
   ALK: 'ALK',
   VAU: 'VOZ',
-  JQ: 'JST',
 };
 for (const k in AIR) if (!AIR[k]) delete AIR[k];
 const OWN = [
@@ -726,9 +803,19 @@ const OWN = [
   [/pel-?air/i, 'PEL'],
   [/dhl|tasman cargo/i, 'DHK'],
 ];
+// These identify a carrier directly. The paint aliases and owner matches
+// below may refer to a different regional or charter operator.
+export function carrierCode(cs) {
+  if (/^JQ\d/.test(cs)) return 'JST';
+  if (/^VA\d/.test(cs)) return 'VOZ';
+  if (/^QF\d/.test(cs)) return 'QFA';
+  const prefix = cs?.slice(0, 3);
+  return AIR[prefix] ? prefix : null;
+}
 export function airlineFor(cs, op) {
+  const carrier = carrierCode(cs);
+  if (carrier) return carrier;
   const p = (cs || '').slice(0, 3);
-  if (AIR[p]) return p;
   if (SAME[p] && AIR[SAME[p]]) return SAME[p];
   if (/^FD\d/.test(cs)) return 'AM';
   if (/^POL/.test(cs)) return 'POL';
@@ -825,7 +912,18 @@ function paintBody(key, A, k) {
       }
     }
     // titles
-    if (A.title) {
+    if (A.mark) {
+      // Use the available strip between window rows on double-deck aircraft.
+      const start = D * 1.22 + 1.05,
+        width = Math.min(L * 0.235, Dh * 2.37),
+        top = T.dd ? 0.17 : 0.43,
+        bottom = T.dd ? -0.02 : 0.16;
+      g.save();
+      g.translate(X(start + (port ? 0 : width)), Y(ang(start + 2, top * Dh)));
+      g.scale(((port ? 1 : -1) * X(width)) / 680, Y(ang(start + 2, bottom * Dh) - ang(start + 2, top * Dh)) / 100);
+      A.mark(g);
+      g.restore();
+    } else if (A.title) {
       const sz = Math.min(A.ts, Dh * 0.42) * (small ? 0.55 : 1) * (Dh > 5 ? Dh / 4.6 : 1);
       const text = (s, x, h, c) => {
         const [hw, , ry] = F(x + 3),
@@ -844,13 +942,7 @@ function paintBody(key, A, k) {
         g.restore();
         return w * sz;
       };
-      let x = L * A.tp + D * 0.3;
-      const main = [A.title, T.dd ? Dh * 0.06 : Dh * (A.th > 0.1 && A.ts > 2 ? 0.2 : 0.31), A.tc],
-        run = A.pre ? [[A.pre[0], Dh * 0.3, A.pre[1]], main] : [main];
-      /* words run nose to tail on the left side and tail to nose on the right */ for (const [w, h, c] of port
-        ? run
-        : run.reverse())
-        x += text(w, x, h, c) + sz * 0.3;
+      text(A.title, L * A.tp + D * 0.3, T.dd ? Dh * 0.06 : Dh * (A.th > 0.1 && A.ts > 2 ? 0.2 : 0.31), A.tc);
     }
     // cabin windows and doors
     const win = (s0, s1, h, w = 0.25, hh = 0.37, pitch = 0.53) => {
@@ -943,10 +1035,7 @@ function paintBody(key, A, k) {
       zc = T.dd ? 0.4 : T.hump ? 0.66 : 0.56,
       S2 = (s, a) => (zf < 1 ? [zc + (s - 0.56) * zf, a * Math.pow(zf, 0.55)] : [s * q + o, a]);
     if (n === 'x')
-      pane(
-        [S2(0.3, 0), S2(0.8, 0), S2(0.92, 40), S2(1.36, 78), S2(1.24, 92), S2(0.82, 82), S2(0.38, 52)],
-        '#0a0c0e',
-      );
+      pane([S2(0.3, 0), S2(0.8, 0), S2(0.92, 40), S2(1.36, 78), S2(1.24, 92), S2(0.82, 82), S2(0.38, 52)], '#0a0c0e');
     pane([S2(0.36, 2), S2(0.7, 2), S2(0.76, 33), S2(0.43, 42)]);
     pane([S2(0.45, 46), S2(0.78, 36), S2(0.92, 58), S2(0.66, 68)]);
     if (n !== 'd') pane([S2(0.7, 70), S2(0.95, 60), S2(1.12, 71), S2(0.98, 80)]);
@@ -988,7 +1077,7 @@ function paintTail(A, [W, H, le0, le1, te0, te1]) {
   g.fillRect(0, 0, S * 2, S);
   const le = (v) => le0 + (le1 - le0) * v,
     te = (v) => te0 + (te1 - te0) * v;
-  for (const side of [0, 1]) {
+  const autoFit = (side) => {
     const Q = Math.min(S, 256),
       em = document.createElement('canvas');
     em.width = em.height = Q;
@@ -1018,7 +1107,7 @@ function paintTail(A, [W, H, le0, le1, te0, te1]) {
       if (y === 0) T = 1;
       if (y === Q - 1) B = 1;
     }
-    if (!pts.length) continue;
+    if (!pts.length) return false;
     g.save();
     g.beginPath();
     g.rect(side * S, 0, S, S);
@@ -1084,6 +1173,19 @@ function paintTail(A, [W, H, le0, le1, te0, te1]) {
       A.tail(g);
     }
     g.restore();
+    return true;
+  };
+  for (const side of [0, 1]) {
+    if (A.fin) {
+      g.save();
+      g.beginPath();
+      g.rect(side * S, 0, S, S);
+      g.clip();
+      g.translate((side + le0) * S, 0);
+      g.scale(((te0 - le0) * S) / 102, S / 100);
+      A.fin(g, side);
+      g.restore();
+    } else if (!autoFit(side)) continue;
     g.strokeStyle = 'rgba(50,55,60,.28)';
     g.lineWidth = (1.6 * S) / 512;
     g.beginPath();
@@ -1126,6 +1228,26 @@ const wingMat = () => {
   const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.38, metalness: 0.25 });
   return m;
 };
+// The fan housing wraps at the starboard centreline. Paint that mark at
+// both ends of the texture and the port mark in the middle of the wrap.
+function paintNacelle(A) {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = A.eng;
+  g.fillRect(0, 0, 256, 128);
+  for (const u of [0, 128, 256]) {
+    g.save();
+    g.translate(u, 49);
+    g.rotate(u === 128 ? -Math.PI / 2 : Math.PI / 2);
+    g.scale(0.22, 0.49);
+    A.motor(g, u !== 128);
+    g.restore();
+  }
+  return tex(cv);
+}
+
 export function liveryMats(type, air, seed, hi, wrap = (m) => m) {
   const colour = air ? 0 : hash(String(seed || 'x')) % 21;
   const key = type + '|' + (air || 'g' + colour);
@@ -1154,7 +1276,13 @@ export function liveryMats(type, air, seed, hi, wrap = (m) => m) {
       roughness: 0.3,
       metalness: 0.05,
     });
-  const nac = other?.nac ?? material({ color: A.eng, roughness: 0.3, metalness: 0.08 });
+  const nac =
+    other?.nac ??
+    material({
+      ...(A.motor && !TYPES[type].eng[0]?.prop ? { map: paintNacelle(A) } : { color: A.eng }),
+      roughness: 0.3,
+      metalness: 0.08,
+    });
   sharedWing ??= wrap(wingMat());
   pair[level] = { A, body, fin, nac, wing: sharedWing };
   return pair[level];

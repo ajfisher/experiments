@@ -5,7 +5,10 @@ import {
   INTERVAL,
   Feed,
   callsignOk,
+  flightLabel,
+  metadata,
   retryDelay,
+  routeCallsign,
   routeOf,
   snapshotTime,
   weatherOf,
@@ -58,6 +61,34 @@ test('only positioned Sydney aircraft with usable identifiers enter playback', (
   assert.equal(ac[0].gnd, 1);
 });
 
+test('a missing callsign falls back to registration and then the ICAO address, never a route', () => {
+  const feed = new Feed();
+  feed.take(
+    {
+      ac: [
+        { ...plane, flight: '  ', r: 'vh-abc' },
+        { ...plane, hex: '7cffff', flight: 'UNKNOWN', r: 'N/A', t: null },
+      ],
+    },
+    now,
+    'test',
+  );
+  const [registered, anonymous] = [...feed.fleet.values()];
+  assert.equal(flightLabel(registered), 'VH-ABC');
+  assert.equal(flightLabel(anonymous), '7CFFFF');
+  assert.equal(routeCallsign(registered), null);
+  assert.equal(routeCallsign(anonymous), null);
+  for (const a of [
+    { cs: 'VHXYZ' },
+    { cs: 'ABC123', reg: 'AB-C123' },
+    { cs: 'TUG1', cat: 'C2' },
+    { cs: 'QFA123', parked: 1 },
+    { cs: 'QFA1/../' },
+  ])
+    assert.equal(routeCallsign(a), null);
+  assert.equal(routeCallsign({ cs: 'QFA12A' }), 'QFA12A');
+});
+
 test('startup history preserves fixes and identity, skipping old and repeated broadcasts', () => {
   const feed = new Feed();
   const take = (at, fields) => feed.take({ ac: [{ ...plane, ...fields }] }, at, 'test');
@@ -107,15 +138,82 @@ test('type lookups update the latest position once, without discarding a known r
   const feed = new Feed();
   const take = (time) => feed.take({ ac: [{ ...plane, t: '' }] }, time, 'test');
   take(now);
-  const pending = feed.fill(async (hex) => {
-    assert.equal(hex, '7c1234');
+  const requests = [];
+  const lookup = async (hex) => {
+    requests.push(hex);
     return { response: { aircraft: { icao_type: 'B738', registration: 'OTHER' } } };
-  });
+  };
+  const pending = feed.fill(lookup);
   take(now + 3000);
   await pending;
   assert.equal(feed.fleet.get('7c1234').type, 'B738');
   assert.equal(feed.fleet.get('7c1234').reg, 'VH-ABC');
-  await feed.fill(() => assert.fail('duplicate lookup'));
+  await feed.fill(lookup);
+  assert.deepEqual(requests, ['7c1234']);
+});
+
+test('type misses survive dropouts, skip ground vehicles and expire after an hour', async () => {
+  const feed = new Feed();
+  const rows = [
+    { ...plane, t: '', hex: '7cf012' },
+    { ...plane, t: '', hex: '7c0001', category: 'C1' },
+    { ...plane, t: '' },
+  ];
+  const requests = [];
+  const lookup = (hex) =>
+    metadata('/yssy/api/type/' + hex, async (url) => {
+      requests.push(url);
+      return new Response(null, { status: 404 });
+    });
+  feed.take({ ac: rows }, now, 'test');
+  await feed.fill(lookup, now);
+  feed.sweep(now + 95000);
+  feed.take({ ac: rows }, now + 96000, 'test');
+  await feed.fill(lookup, now + 96000);
+  assert.deepEqual(requests, ['/yssy/api/type/7c1234']);
+  feed.sweep(now + 3600000);
+  feed.take({ ac: rows }, now + 3600000, 'test');
+  await feed.fill(lookup, now + 3600000);
+  assert.equal(requests.length, 2);
+});
+
+test('throttling pauses metadata only, then allows a fresh lookup', async () => {
+  const feed = new Feed();
+  const take = (time) => feed.take({ ac: [{ ...plane, t: '' }] }, time, 'test');
+  const throttled = async () => new Response(null, { status: 429, headers: { 'Retry-After': '120' } });
+  take(now);
+  await feed.fill(() => metadata('/yssy/api/type/7c1234', throttled), now);
+  let requests = 0;
+  const lookup = async () => {
+    requests++;
+    return { response: { aircraft: { icao_type: 'A333' } } };
+  };
+  take(now + 90000);
+  await feed.fill(lookup, now + 90000);
+  assert.equal(feed.fleet.get('7c1234').t, now + 90000);
+  assert.equal(requests, 0);
+  take(now + 120000);
+  await feed.fill(lookup, now + 120000);
+  assert.equal(feed.fleet.get('7c1234').type, 'A333');
+  assert.equal(requests, 1);
+});
+
+test('incomplete or mismatched metadata cannot invent an aircraft or route', async () => {
+  const feed = new Feed();
+  feed.take({ ac: [{ ...plane, t: '' }] }, now, 'test');
+  await feed.fill(async () => ({ response: { aircraft: { mode_s: '123456', icao_type: 'B738' } } }), now);
+  assert.equal(feed.fleet.get('7c1234').type, '');
+  const flightroute = {
+    callsign_icao: 'QFA123',
+    origin: { icao_code: 'YSSY', name: 'Sydney Airport' },
+    destination: { iata_code: 'MEL' },
+  };
+  const data = { response: { flightroute } };
+  assert.equal(routeOf(data, 'QFA456'), null);
+  assert.deepEqual(routeOf(data, 'QFA123').from, { c: 'YSSY', n: 'Sydney Airport' });
+  assert.deepEqual(routeOf(data, 'QFA123').to, { c: 'MEL', n: '' });
+  flightroute.destination = {};
+  assert.equal(routeOf(data), null);
 });
 
 test('route and weather helpers reject missing, irrelevant and stale metadata', () => {

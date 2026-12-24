@@ -13,6 +13,7 @@ const hooks = registerHooks({
   },
 });
 const { Fleet } = await import('../src/fleet.js');
+const { airlineFor, liveryMats } = await import('../src/liveries.js');
 const { Group } = await import('three');
 hooks.deregister();
 
@@ -26,9 +27,11 @@ const drawing = new Proxy(
 );
 test.before(() => {
   globalThis.document = { createElement: () => ({ getContext: () => drawing }) };
+  globalThis.Path2D = class {};
 });
 test.after(() => {
   delete globalThis.document;
+  delete globalThis.Path2D;
 });
 
 function resources(group) {
@@ -40,6 +43,56 @@ function resources(group) {
   });
   return all;
 }
+
+test('Australian liveries keep their tail and engine artwork across detail levels', () => {
+  for (const [carrier, short] of [
+    ['QFA', 'QF'],
+    ['VOZ', 'VA'],
+    ['JST', 'JQ'],
+  ]) {
+    assert.equal(airlineFor(short + '321'), carrier);
+    assert.equal(airlineFor(carrier + '321'), carrier);
+    const near = liveryMats('A320', carrier, 'A', true);
+    const far = liveryMats('A320', carrier, 'B', false);
+    assert.notEqual(near.body.map, far.body.map);
+    for (const part of ['fin', 'nac']) {
+      assert.ok(near[part].map);
+      assert.equal(near[part], far[part]);
+    }
+  }
+});
+
+test('an approximate model does not become the reported aircraft type or operator', () => {
+  const fleet = Object.create(Fleet.prototype);
+  const a = { hex: '7c1234', cs: 'QFA123', type: '', reg: '' };
+  const p = fleet.create(a);
+  fleet.identify(p, a);
+  assert.equal(p.name, 'Type unknown');
+  assert.equal(p.airName, 'Qantas');
+  fleet.identify(p, { ...a, parked: 1 });
+  assert.equal(p.airName, 'Qantas');
+  fleet.identify(p, { ...a, cs: 'VA321' });
+  assert.equal(p.airName, 'Virgin Australia');
+  fleet.identify(p, { ...a, cs: 'QLK123' });
+  assert.equal(p.airName, '');
+  fleet.identify(p, { ...a, cat: 'A7' });
+  assert.equal(p.type, 'HELI');
+  assert.equal(p.name, 'Helicopter');
+  fleet.identify(p, { ...a, cs: '', type: 'ZZZZ', desc: 'Experimental aircraft' });
+  assert.equal(p.name, 'Experimental aircraft');
+  assert.equal(p.airName, '');
+});
+
+test('a registration arriving with a repeated position reaches the displayed record', () => {
+  const fleet = Object.create(Fleet.prototype);
+  const a = { hex: '7c1234', cs: '', type: 'B738', reg: '', gnd: 1, t: 2000 };
+  const p = fleet.create(a);
+  p.tr = { last: { a }, add: () => false };
+  fleet.map = new Map([[a.hex, p]]);
+  fleet.ingest({ ac: [{ ...a, reg: 'VH-ABC' }], parked: [] });
+  assert.equal(p.a.reg, 'VH-ABC');
+  assert.equal(p.a.t, 2000);
+});
 
 for (const type of ['DH8D', 'B738', 'HELI', 'VEH']) {
   test(type + ' releases only its own resources when replaced or removed', () => {

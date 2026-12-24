@@ -17,6 +17,7 @@ const captured = process.env.YSSY_CAPTURE;
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mp3': 'audio/mpeg',
   '.css': 'text/css; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.json': 'application/json',
@@ -288,6 +289,16 @@ async function exercise(page, run) {
   if (run.extras) {
     await capture('start');
     await page.locator('[data-start=watch]').click();
+    await page.waitForFunction(() => {
+      const { jets } = window.SYD.sfx;
+      const buffer = jets?.[0]?.fan?.source.buffer;
+      return (
+        buffer?.duration > 7 &&
+        jets.every((v) => v.fan?.source.loop && v.fan.source.buffer === buffer) &&
+        jets.some((v) => v.id?.hex === '7c0001' && v.fan.mix.gain.value > 0)
+      );
+    });
+    console.log('Airliner voices share a decoded loop with an active flight.');
     await page.locator('#list [data-hex="7c0001"]').waitFor({ state: 'visible' });
     await page.waitForFunction(
       () =>

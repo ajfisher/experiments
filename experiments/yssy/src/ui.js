@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { world, rawH, groundH } from './world.js';
-import { AIR } from './liveries.js';
 import { TYPES } from './planes.js';
 import { VEHICLES } from './player.js';
 import { profile } from './graphics.js';
 import { toWorld, extraFeeds } from './geo.js';
-import { callsignOk, routeOf } from './feed.js';
+import { flightLabel, metadata, retryDelay, routeCallsign, routeOf } from './feed.js';
 const $ = (s) => document.querySelector(s),
   esc = (s) =>
     String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -50,6 +49,7 @@ const SIGHTS = [
   return { n, x, z, h };
 });
 const AIRPORT = { n: 'Sydney Airport', x: 0, z: -300, h: 60 };
+const isSydney = (airport) => airport?.c === 'SYD' || airport?.c === 'YSSY';
 export class UI {
   constructor(app) {
     this.app = app;
@@ -177,7 +177,7 @@ export class UI {
         g.restore();
       }
   }
-  // A coarser chart of everything the terrain covers, for flying: built a strip at a time the first time a jet is flown
+  // Build the regional chart in strips the first time a flight needs it.
   wide() {
     const N = 1400,
       R = (this.wR = 38000),
@@ -332,8 +332,8 @@ export class UI {
     const now = F.pt,
       landed = (p.landT && now - p.landT < 2.4e6 && !(p.push > p.landT)) || p.tr.S.some((s) => !s.g && s.t < now);
     if (landed) return null;
-    const r = this.routes.get(a.cs),
-      out = r?.from?.c === 'SYD',
+    const r = this.routes.get(routeCallsign(a)),
+      out = isSydney(r?.from),
       x = p.pos.x,
       z = p.pos.z;
     let end = null,
@@ -354,7 +354,7 @@ export class UI {
     if (on && on[1] < 900 && p.gs < 25) p.lined = true;
     const went = out || p.push || p.lined;
     if (!went) return null;
-    const to = out ? r.to.n : '';
+    const to = out ? r.to.n || r.to.c : '';
     if (on && (p.gs > 18 || p.tr.nextFlip(now) < now + 40000)) return { k: 5, t: 'Taking off', to, d: 0 };
     if (on && p.gs < 12 && on[1] < 1400) return { k: 4, t: 'Lined up on ' + on[0], to, d: 0 };
     const st = F.stand(x, z, 45);
@@ -372,12 +372,11 @@ export class UI {
   }
   status(p) {
     const a = p.a,
-      r = this.routes.get(a.cs),
+      r = this.routes.get(routeCallsign(a)),
       d = Math.hypot(p.pos.x, p.pos.z);
     if (p.type === 'VEH') return ['veh', p.gs > 1 && !a.parked ? 'Driving' : 'Stopped'];
     if (a.parked) return ['parked', 'Parked'];
-    if (p.gnd)
-      return ['ground', this.departing(p)?.t || (p.gs > 25 ? 'On runway' : p.gs > 1 ? 'Taxiing' : 'Stopped')];
+    if (p.gnd) return ['ground', this.departing(p)?.t || (p.gs > 25 ? 'On runway' : p.gs > 1 ? 'Taxiing' : 'Stopped')];
     if (p.lo < 450 && p.y0 - p.lo > 60 && p.pos.y - p.lo > 15 && p.pos.y < 1500 && p.vs > 1 && p.type !== 'HELI')
       return ['arr', 'Going around'];
     if (d < 9000 && p.pos.y < 450)
@@ -387,37 +386,46 @@ export class UI {
     const vs = p.vs || 0,
       cl = -(p.pos.x * Math.sin(p.trk) - p.pos.z * Math.cos(p.trk)) / (d || 1);
     if (
-      r?.to?.c === 'SYD' ||
+      isSydney(r?.to) ||
       (!r && cl > 0.5 && vs < -0.8 && p.pos.y < 4200) ||
       (d < 16000 && vs < -1 && p.pos.y < 1300 && cl > 0)
     )
       return ['arr', d < 14000 && p.pos.y < 900 ? 'On approach' : 'Arriving'];
-    if (r?.from?.c === 'SYD' || (!r && vs > 2 && d < 60000 && cl < 0.2 && p.pos.y < 6500))
-      return ['dep', 'Departing'];
+    if (isSydney(r?.from) || (!r && vs > 2 && d < 60000 && cl < 0.2 && p.pos.y < 6500)) return ['dep', 'Departing'];
     return ['over', 'Passing'];
   }
   askRoute(p, now) {
-    const cs = p?.a.cs;
-    if (!extraFeeds || !callsignOk(cs) || this.routes.has(cs)) return;
-    this.routes.set(cs, null);
+    const cs = routeCallsign(p?.a);
+    if (!extraFeeds || !cs || p.gone) return;
+    if (this.routes.has(cs)) {
+      // Promote a selected flight ahead of requests queued by the list.
+      const i = now && this.rq.indexOf(cs);
+      if (i > 0) this.rq.unshift(...this.rq.splice(i, 1));
+      return;
+    }
+    this.routes.set(cs, undefined);
     this.rq[now ? 'unshift' : 'push'](cs);
   }
   async pump() {
     if (!extraFeeds || this.rb || !this.rq.length || document.hidden) return;
-    this.rb = true;
     const cs = this.rq.shift();
+    const listed = $('#flights').classList.contains('open');
+    const relevant = (p) => p.init && !p.gone && (listed || p === this.sel) && routeCallsign(p.a) === cs;
+    if (![...this.fleet.map.values()].some(relevant)) {
+      this.routes.delete(cs);
+      return;
+    }
+    this.rb = true;
+    let delay = 1100;
     try {
-      const response = await fetch('/yssy/api/callsign/' + cs, {
-        redirect: 'error',
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!response.ok) return;
-      this.routes.set(cs, routeOf(await response.json()));
-      if (this.sel?.a.cs === cs) this.card();
-    } catch {
-      /* Route information is optional. */
+      const data = await metadata('/yssy/api/callsign/' + cs);
+      // Cache a confirmed miss as null so reopening the list won't retry it.
+      this.routes.set(cs, routeOf(data, cs));
+    } catch (error) {
+      this.routes.delete(cs);
+      delay = retryDelay(30000, error.retryAfter, Date.now());
     } finally {
-      setTimeout(() => (this.rb = false), 1100);
+      setTimeout(() => (this.rb = false), delay);
     }
   }
   feedStatus() {
@@ -426,9 +434,7 @@ export class UI {
     if (state === 'connecting') return ['', 'Connecting to flight data'];
     if (state === 'unavailable') return ['', 'Flight data unavailable'];
     if (state === 'offline') return ['', 'Flight data offline · retrying'];
-    const count = [...fleet.map.values()].filter(
-      (p) => p.init && !p.gone && !p.a.parked && p.type !== 'VEH',
-    ).length;
+    const count = [...fleet.map.values()].filter((p) => p.init && !p.gone && !p.a.parked && p.type !== 'VEH').length;
     return state === 'slow'
       ? ['slow', 'Flight updates delayed']
       : ['ok', `${count} live, ${Math.round(fleet.lag || 0)} s delay`];
@@ -450,7 +456,7 @@ export class UI {
     for (const p of this.fleet.map.values()) {
       if (!p.init) continue;
       const a = p.a;
-      if (q && ![a.cs, a.reg, a.type, p.name, p.airName].join(' ').toUpperCase().includes(q)) continue;
+      if (q && ![a.cs, a.reg, a.hex, a.type, p.name, p.airName].join(' ').toUpperCase().includes(q)) continue;
       this.askRoute(p);
       G[soon.has(p) ? 'soon' : this.status(p)[0]][1].push(p);
     }
@@ -470,7 +476,7 @@ export class UI {
             ? Math.hypot(a.pos.x, a.pos.z) - Math.hypot(b.pos.x, b.pos.z)
             : k === 'parked'
               ? b.a.t - a.a.t
-              : (a.a.cs || a.a.reg).localeCompare(b.a.cs || b.a.reg),
+              : flightLabel(a.a).localeCompare(flightLabel(b.a)),
       );
       h +=
         `<h3>${t}<span>${l.length}</span></h3>` +
@@ -478,19 +484,19 @@ export class UI {
         l
           .map((p) => {
             const a = p.a,
-              r = this.routes.get(a.cs),
+              r = this.routes.get(routeCallsign(a)),
               via =
                 k === 'soon' && soon.get(p).to
                   ? 'to ' + soon.get(p).to
                   : r
                     ? k === 'dep'
-                      ? 'to ' + r.to.n
+                      ? 'to ' + (r.to.n || r.to.c)
                       : k === 'arr'
-                        ? 'from ' + r.from.n
+                        ? 'from ' + (r.from.n || r.from.c)
                         : r.from.c + ' to ' + r.to.c
                     : p.airName || p.name;
             const age = Math.max(0, (Date.now() - this.fleet.offset - a.t) / 60000);
-            return `<button class="f${p === this.sel ? ' sel' : ''}" data-hex="${esc(p.hex)}"><b>${esc(a.cs || a.reg || a.hex)}</b><span>${esc(via)}</span><em>${k === 'soon' ? esc(soon.get(p).t) : k === 'parked' ? (age < 60 ? Math.round(age) + ' min ago' : Math.floor(age / 60) + ' h ' + Math.round(age % 60) + ' min ago') : k === 'ground' ? esc(a.type || '') : k === 'veh' ? (p.gs > 1 && !a.parked ? nf(p.gs * 3.6) + ' km/h' : 'Stopped') : nf(p.pos.y / 10) * 1 >= 0 ? nf(Math.round(p.pos.y / 10) * 10) + ' m' : ''}</em></button>`;
+            return `<button class="f${p === this.sel ? ' sel' : ''}" data-hex="${esc(p.hex)}"><b>${esc(flightLabel(a))}</b><span>${esc(via)}</span><em>${k === 'soon' ? esc(soon.get(p).t) : k === 'parked' ? (age < 60 ? Math.round(age) + ' min ago' : Math.floor(age / 60) + ' h ' + Math.round(age % 60) + ' min ago') : k === 'ground' ? esc(a.type || '') : k === 'veh' ? (p.gs > 1 && !a.parked ? nf(p.gs * 3.6) + ' km/h' : 'Stopped') : nf(p.pos.y / 10) * 1 >= 0 ? nf(Math.round(p.pos.y / 10) * 10) + ' m' : ''}</em></button>`;
           })
           .join('');
     }
@@ -509,7 +515,6 @@ export class UI {
       if ($('#card').classList.contains('tucked'))
         for (const s of ['flights', 'opts', 'garage', 'help']) this.open(s, false);
     });
-    this.askRoute(p, true);
     this.card();
     if (fly && p) this.pl.startWatch(p);
   }
@@ -521,8 +526,9 @@ export class UI {
       this.sel = null;
       return;
     }
+    this.askRoute(p, true);
     const a = p.a,
-      r = this.routes.get(a.cs),
+      r = this.routes.get(routeCallsign(a)),
       T = TYPES[p.type],
       st = this.status(p)[1],
       age = (Date.now() - this.fleet.offset - a.t) / 1000,
@@ -535,19 +541,19 @@ export class UI {
           : p.exact === true
             ? ''
             : p.exact === 'near'
-              ? `Shown with the closest model available: ${T.n}.`
+              ? `Shown using a ${T.n} model.`
               : a.type
                 ? `No model for ${a.type} yet, so a stand-in is shown.`
-                : 'This aircraft has not broadcast a type, so size and shape are a guess.';
+                : 'The aircraft type is unavailable. The model is approximate.';
     el.hidden = false;
     const w = this.pl.mode === 'watch' && this.pl.watch === p;
     const row = (k, v) => (v === null || v === '' || v === undefined ? '' : `<dt>${k}</dt><dd>${v}</dd>`);
     const h =
-      `<div class="t"><div><h2>${esc(a.cs || a.reg || a.hex)}</h2><div class="al">${esc(p.airName || r?.al || 'Operator not broadcast')}${r?.no ? ', ' + esc(r.no) : ''}</div></div><button class="x" data-close="card" aria-label="Close flight details">×</button></div>` +
+      `<div class="t"><div><h2>${esc(flightLabel(a))}</h2><div class="al">${esc(r?.al || p.airName || 'Operator unavailable')}${r?.no ? ', ' + esc(r.no) : ''}</div></div><button class="x" data-close="card" aria-label="Close flight details">×</button></div>` +
       (r
         ? `<div class="route"><div><b>${esc(r.from.c)}</b><span>${esc(r.from.n)}</span></div><i></i><div><b>${esc(r.to.c)}</b><span>${esc(r.to.n)}</span></div></div>`
         : '') +
-      `<dl>${row('Status', st)}${row(p.type === 'VEH' ? 'Type' : 'Aircraft', esc(p.type === 'VEH' ? 'Airport vehicle' : a.type ? (p.exact === true ? T?.n : a.desc || a.type) : 'Unknown'))}${row('Registration', esc(a.reg))}${T && a.type ? row('Size', `${T.L.toFixed(1)} m long, ${T.b.toFixed(1)} m span`) : ''}${p.gnd ? '' : row('Altitude', `${nf(p.pos.y)} m (${nf(p.pos.y / FT / 25) * 1 ? nf(Math.round(p.pos.y / FT / 25) * 25) : nf(p.pos.y / FT)} ft)`)}${a.parked ? '' : row('Ground speed', `${nf(p.gs * 3.6)} km/h (${nf(p.gs / 0.5144)} kt)`)}${p.gnd || !p.vs ? '' : row(p.vs > 0 ? 'Climbing' : 'Descending', `${Math.abs(p.vs).toFixed(1)} m/s`)}${row('Heading', `${String(Math.round((p.hdg * 57.296 + 360) % 360)).padStart(3, '0')}°`)}${p.gnd ? '' : row('From airport', d.toFixed(1) + ' km')}${row('Position', a.parked ? `heard ${age < 3600 ? Math.round(age / 60) + ' min' : (age / 3600).toFixed(1) + ' h'} ago` : this.fleet.feedState !== 'live' ? `last heard ${Math.max(0, Math.round(age))} s ago` : `shown ${Math.round(this.fleet.lag || 0)} s behind live, ${esc(a.src || 'cached')}${a.mlat ? ' (MLAT)' : ''}`)}</dl>${model ? `<p class="note">${esc(model)}</p>` : ''}${a.parked ? '<p class="note">Its transponder is off. This is where it was last heard, so it may have been towed since.</p>' : ''}<div class="btns">${w ? `<button class="p" data-act="view">Next view</button><button data-act="near">${this.app.nearLabel(p)}</button><button data-act="stop">Stop following</button>` : `<button class="p" data-act="watch">Follow</button><button data-act="deck">Flight deck</button><button data-act="near">${this.app.nearLabel(p)}</button>`}</div>`;
+      `<dl>${row('Status', st)}${r === null ? row('Route', 'Unavailable') : ''}${row(p.type === 'VEH' ? 'Type' : 'Aircraft', esc(p.name))}${row('Registration', esc(a.reg))}${row('ICAO address', esc(a.hex.toUpperCase()))}${T && p.exact === true ? row('Size', `${T.L.toFixed(1)} m long, ${T.b.toFixed(1)} m span`) : ''}${p.gnd ? '' : row('Altitude', `${nf(p.pos.y)} m (${nf(p.pos.y / FT / 25) * 1 ? nf(Math.round(p.pos.y / FT / 25) * 25) : nf(p.pos.y / FT)} ft)`)}${a.parked ? '' : row('Ground speed', `${nf(p.gs * 3.6)} km/h (${nf(p.gs / 0.5144)} kt)`)}${p.gnd || !p.vs ? '' : row(p.vs > 0 ? 'Climbing' : 'Descending', `${Math.abs(p.vs).toFixed(1)} m/s`)}${row('Heading', `${String(Math.round((p.hdg * 57.296 + 360) % 360)).padStart(3, '0')}°`)}${p.gnd ? '' : row('From airport', d.toFixed(1) + ' km')}${row('Position', a.parked ? `heard ${age < 3600 ? Math.round(age / 60) + ' min' : (age / 3600).toFixed(1) + ' h'} ago` : this.fleet.feedState !== 'live' ? `last heard ${Math.max(0, Math.round(age))} s ago` : `shown ${Math.round(this.fleet.lag || 0)} s behind live, ${esc(a.src || 'cached')}${a.mlat ? ' (MLAT)' : ''}`)}</dl>${model ? `<p class="note">${esc(model)}</p>` : ''}${a.parked ? '<p class="note">Its transponder is off. This is where it was last heard, so it may have been towed since.</p>' : ''}<div class="btns">${w ? `<button class="p" data-act="view">Next view</button><button data-act="near">${this.app.nearLabel(p)}</button><button data-act="stop">Stop following</button>` : `<button class="p" data-act="watch">Follow</button><button data-act="deck">Flight deck</button><button data-act="near">${this.app.nearLabel(p)}</button>`}</div>`;
     if (h !== this.ch) {
       const was = el.offsetHeight;
       el.innerHTML = this.ch = h;
@@ -708,7 +714,7 @@ export class UI {
         const e = this.leaving()[0];
         if (e) {
           this.select(e[0], true);
-          this.toast(`Following ${e[0].a.cs || e[0].a.reg}${e[1].to ? ' to ' + e[1].to : ''}. ${e[1].t}.`);
+          this.toast(`Following ${flightLabel(e[0].a)}${e[1].to ? ' to ' + e[1].to : ''}. ${e[1].t}.`);
           this.lh = null;
           this.list();
         }
@@ -888,8 +894,7 @@ export class UI {
       const m = radar.getBoundingClientRect();
       if ([cr, sr].some((q) => q && q.left < m.right + 8 && q.bottom > m.top - 8)) radar.classList.add('tucked');
     }
-    /* a very narrow window has no room for the mini-map as well */ const mini =
-        !radar.classList.contains('tucked'),
+    /* a very narrow window has no room for the mini-map as well */ const mini = !radar.classList.contains('tucked'),
       left = mini ? rl : M;
     const free = (bottom, h) => {
       let r = W - M;
@@ -1072,7 +1077,7 @@ export class UI {
       if (w)
         c = [
           [
-            esc(w.a.cs || w.a.reg || w.hex),
+            esc(flightLabel(w.a)),
             ['Chase view', 'Flight deck', 'Window seat', 'Wing view', 'Control tower', 'Fly-by'][p.wview],
           ],
           [nf(w.gs * 3.6), `km/h (${nf(w.gs / 0.5144)} kt)`],
@@ -1169,7 +1174,6 @@ export class UI {
     }
     this.fr = (this.fr || 0) + 1;
     if (this.fr % 2 === 0) {
-      if (this.pl.vehicles.some((o) => o.kind === 'jet') && !(this.wb?.j >= 1400)) this.wide();
       this.gauge();
       this.radar();
     }
@@ -1181,6 +1185,8 @@ export class UI {
       S = 440,
       f = this.pl.focus(),
       agl = f.y - groundH(f.x, f.z),
+      distance = Math.hypot(f.x, f.z),
+      regional = this.pl.mode === 'watch' && distance > this.bR,
       R =
         this.pl.mode === 'walk'
           ? 420
@@ -1188,8 +1194,9 @@ export class UI {
             ? 650
             : this.pl.mode === 'fly' && this.pl.veh.kind === 'jet'
               ? Math.min(20000, 3000 + this.pl.veh.V * 14 + agl * 4)
-              : Math.min(9000, 1500 + agl * 9),
+              : Math.max(regional ? distance * 1.36 : 0, Math.min(9000, 1500 + agl * 9)),
       k = S / 2 / R;
+    if (!(this.wb?.j >= 1400) && (regional || this.pl.vehicles.some((o) => o.kind === 'jet'))) this.wide();
     let h = this.pl.heading();
     if (this.pl.mode === 'walk') h = this.pl.yaw;
     else if (this.pl.mode === 'watch') h = this.pl.watch?.hdg ?? 0;
@@ -1211,7 +1218,7 @@ export class UI {
       g.fill();
     }
     for (const p of this.fleet.map.values()) {
-      if (!p.init) continue;
+      if (!p.init || (regional && p.gnd)) continue;
       const x = (p.pos.x - f.x) * k,
         y = (p.pos.z - f.z) * k;
       if (Math.hypot(x, y) > S / 2) continue;
@@ -1221,6 +1228,19 @@ export class UI {
         continue;
       }
       this.plane(g, x, y, p.hdg, Math.max(1.25, ((T?.L || 12) * k) / 19), this.color(p));
+    }
+    if (regional) {
+      // A tracked flight can be far outside the map. Keep the airport in
+      // view and the label upright on the heading-up radar.
+      g.translate(-f.x * k, -f.z * k);
+      g.rotate(h);
+      g.font = 'bold 22px Helvetica, Arial';
+      g.textAlign = 'center';
+      g.strokeStyle = '#111d28';
+      g.fillStyle = '#ffc72c';
+      g.lineWidth = 5;
+      g.strokeText('YSSY', 0, -12);
+      g.fillText('YSSY', 0, -12);
     }
     g.restore();
     g.save();
@@ -1286,7 +1306,7 @@ export class UI {
       g.fillStyle = '#eef2f3';
       g.strokeStyle = 'rgba(10,14,17,.85)';
       g.lineWidth = 3 * d;
-      const t = p.a.cs || p.a.reg;
+      const t = flightLabel(p.a);
       g.strokeText(t, x + 10 * s + 3, y);
       g.fillText(t, x + 10 * s + 3, y);
     }
@@ -1344,15 +1364,7 @@ export class UI {
       if (
         p.gnd &&
         p.dist >
-          (p === this.sel
-            ? 9000
-            : p.a.parked
-              ? 450
-              : p.type === 'VEH'
-                ? 700
-                : this.pl.mode === 'drive'
-                  ? 1200
-                  : 2400)
+          (p === this.sel ? 9000 : p.a.parked ? 450 : p.type === 'VEH' ? 700 : this.pl.mode === 'drive' ? 1200 : 2400)
       )
         continue;
       L.push([p, x, y]);
@@ -1363,7 +1375,7 @@ export class UI {
     g.textAlign = 'center';
     for (const [p, x, y0] of L.slice(0, 46)) {
       const a = p.a,
-        t1 = a.cs || a.reg || a.hex,
+        t1 = flightLabel(a),
         near = p.dist < 6000 || p === this.sel,
         t2 = near
           ? a.parked
@@ -1371,8 +1383,8 @@ export class UI {
             : p.type === 'VEH'
               ? 'Airport vehicle'
               : p.gnd
-                ? `${a.type || 'Unknown type'}`
-                : `${a.type || '?'}  ${nf(Math.round(p.pos.y / 10) * 10)} m`
+                ? a.type || p.name
+                : `${a.type || p.name}  ${nf(Math.round(p.pos.y / 10) * 10)} m`
           : '';
       g.font = '600 12.5px Helvetica, Arial';
       const w1 = g.measureText(t1).width;
@@ -1382,9 +1394,7 @@ export class UI {
       let y = y0 - h / 2 - 9,
         ok = false;
       for (let i = 0; i < 6; i++) {
-        if (
-          !done.some((q) => Math.abs(q[0] - x) < (q[2] + w) / 2 + 2 && Math.abs(q[1] - y) < (q[3] + h) / 2 + 2)
-        ) {
+        if (!done.some((q) => Math.abs(q[0] - x) < (q[2] + w) / 2 + 2 && Math.abs(q[1] - y) < (q[3] + h) / 2 + 2)) {
           ok = true;
           break;
         }
@@ -1461,9 +1471,7 @@ export class UI {
       let y = y0 - 34,
         ok = false;
       for (let i = 0; i < 4; i++) {
-        if (
-          !done.some((q) => Math.abs(q[0] - x) < (q[2] + w) / 2 + 3 && Math.abs(q[1] - y) < (q[3] + h) / 2 + 3)
-        ) {
+        if (!done.some((q) => Math.abs(q[0] - x) < (q[2] + w) / 2 + 3 && Math.abs(q[1] - y) < (q[3] + h) / 2 + 3)) {
           ok = true;
           break;
         }

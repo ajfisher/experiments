@@ -8,10 +8,53 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { detailUrl, unpack, tileBlob } from '../src/imagery.js';
 import { worldToTile, tileToWorld } from '../src/geo.js';
+import { EngineSound, engineOf } from '../src/engines.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url)),
   at = (...p) => path.join(ROOT, ...p),
   text = (f) => fs.readFileSync(at(f), 'utf8'),
   src = fs.readdirSync(at('src')).filter((f) => f.endsWith('.js'));
+
+test('the turbofan follows thrust and Doppler, then fades out when its slot changes to a propeller', () => {
+  const engine = Object.create(EngineSound.prototype);
+  engine.assign = () => {};
+  const param = () => ({
+    setTargetAtTime(value) {
+      this.value = value;
+    },
+  });
+  const gain = param(),
+    rate = param(),
+    detune = param();
+  const voice = new Proxy(
+    { fl: 0, fan: { mix: { gain }, source: { playbackRate: rate, detune } } },
+    {
+      get: (v, key) =>
+        v[key] ?? { gain: param(), frequency: param(), playbackRate: param(), pan: param(), delayTime: param() },
+    },
+  );
+  const state = { level: 1, eng: 0.42, th: 2, d: 120, dop: 1, pan: 0, hs: 4, hl: 2, v: 0, dirty: 0 };
+  engine.set(voice, engineOf('B738'), state, 0);
+  const idle = [gain.value, rate.value];
+  assert.ok(idle.every((v) => v > 0));
+  assert.equal(detune.value, 0);
+  engine.set(voice, engineOf('B738'), { ...state, eng: 1, dop: 1.2 }, 1);
+  assert.ok(gain.value > idle[0] && rate.value > idle[1] && detune.value > 0);
+  engine.set(voice, engineOf('DH8D'), state, 2);
+  assert.equal(gain.value, 0);
+});
+
+test('failed turbofan decoding leaves the existing procedural voices in service', async (t) => {
+  const engine = Object.create(EngineSound.prototype);
+  engine.x = {
+    decodeAudioData: async () => {
+      throw new Error('Unsupported');
+    },
+  };
+  const voices = [{}, {}];
+  t.mock.method(globalThis, 'fetch', async () => new Response('broken'));
+  await engine.loadTurbofan(voices);
+  assert.deepEqual(voices, [{}, {}]);
+});
 
 test('every script parses, and everything it imports is here', () => {
   const html = text('src/index.html'),

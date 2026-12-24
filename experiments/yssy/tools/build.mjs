@@ -36,5 +36,6 @@ for (const file of fs.readdirSync(path.join(root, 'src'))) {
   }
 }
 fs.copyFileSync(path.join(root, 'assets.json'), path.join(output, 'assets.json'));
+fs.copyFileSync(path.join(root, 'src/turbofan.mp3'), path.join(output, 'src/turbofan.mp3'));
 for (const page of ['index.html', 'credits.html']) fs.writeFileSync(path.join(output, page), render(page));
 console.log('Built ' + fields.url + ' with asset prefix ' + fields.assets);
