@@ -14,7 +14,8 @@ const hooks = registerHooks({
 });
 const { Fleet } = await import('../src/fleet.js');
 const { airlineFor, liveryMats } = await import('../src/liveries.js');
-const { Group } = await import('three');
+const { Player } = await import('../src/player.js');
+const { Group, PerspectiveCamera, Vector3 } = await import('three');
 hooks.deregister();
 
 const drawing = new Proxy(
@@ -147,3 +148,29 @@ for (const type of ['DH8D', 'B738', 'HELI', 'VEH']) {
     peer.model.dispose();
   });
 }
+
+test('the tower view follows flights from outside the cab, on every bearing', () => {
+  const tower = new Vector3(-760, 48, 212);
+  const cam = new PerspectiveCamera();
+  const view = (watch) => {
+    const player = Object.create(Player.prototype);
+    Object.assign(player, { mode: 'watch', wview: 4, watch, tower, cam, fov: 62, zoom: 1, shake: 0, yaw: 0 });
+    Object.assign(player, { look: { x: 0, y: 0, t: 0 }, eng: {}, snap: true });
+    player.camera(1 / 60, 0);
+    cam.updateMatrixWorld();
+    return Math.hypot(cam.position.x - tower.x, cam.position.z - tower.z);
+  };
+  for (let bearing = 0; bearing < 360; bearing += 5) {
+    const a = (bearing * Math.PI) / 180;
+    for (const [distance, height] of [
+      [400, 5],
+      [8000, 520],
+    ]) {
+      const pos = new Vector3(tower.x + Math.sin(a) * distance, height, tower.z - Math.cos(a) * distance);
+      assert.ok(view({ type: 'B738', pos }) > 7.4, 'Inside the roof at ' + bearing);
+      const seen = pos.clone().project(cam);
+      assert.ok(Math.abs(seen.x) < 0.5 && Math.abs(seen.y) < 0.5, 'Lost the flight at ' + bearing);
+    }
+  }
+  assert.ok(view(null) < 5.6, 'Looking around starts inside the glass');
+});

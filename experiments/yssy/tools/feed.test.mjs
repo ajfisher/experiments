@@ -11,6 +11,7 @@ import {
   routeCallsign,
   routeOf,
   snapshotTime,
+  watchWeather,
   weatherOf,
 } from '../src/feed.js';
 
@@ -235,6 +236,60 @@ test('route and weather helpers reject missing, irrelevant and stale metadata', 
   assert.equal(weatherOf([{ ...report, icaoId: 'YMML' }], now), null);
   assert.equal(weatherOf([report], now + 7200001), null);
   assert.equal(weatherOf([], now), null);
+});
+
+test('a slow weather reply is retried soon and never replaces a current report', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now });
+  const good = () =>
+    Response.json([{ icaoId: 'YSSY', obsTime: Date.now() / 1000, temp: 17, rawOb: 'AT ' + (Date.now() - now) / 1000 }]);
+  const bad = () => new Response(null, { status: 504 });
+  let reply = bad,
+    hidden = false,
+    asked = [];
+  const shown = [];
+  const check = watchWeather(
+    (report) => shown.push(report?.rawOb ?? null),
+    () => hidden,
+    async (url) => {
+      assert.equal(url, '/yssy/api/weather');
+      asked.push((Date.now() - now) / 1000);
+      return reply();
+    },
+  );
+  const seconds = async (n) => {
+    for (let i = 0; i < n; i++) {
+      t.mock.timers.tick(1000);
+      await new Promise(setImmediate);
+    }
+  };
+
+  await check();
+  await seconds(70);
+  assert.deepEqual(asked, [0, 20, 60]);
+  assert.deepEqual(shown, [null, null, null]);
+
+  reply = good;
+  await seconds(50);
+  assert.deepEqual(asked, [0, 20, 60, 120]);
+  assert.equal(shown.at(-1), 'AT 120');
+
+  // Back to the regular interval. The next failure keeps the report and starts
+  // again from the short retry.
+  reply = bad;
+  asked = [];
+  await seconds(260);
+  assert.deepEqual(asked, [360, 380]);
+  assert.equal(shown.at(-1), 'AT 120');
+
+  // A hidden tab asks for nothing, then catches up with one request on return.
+  hidden = true;
+  asked = [];
+  await seconds(7200);
+  assert.deepEqual(asked, []);
+  hidden = false;
+  await Promise.all([check(), check()]);
+  assert.deepEqual(asked, [7580]);
+  assert.equal(shown.at(-1), null, 'A report over two hours old must not stay in use');
 });
 
 test('a hidden worker pauses, buffers until ready and backs off after a failed poll', async () => {
