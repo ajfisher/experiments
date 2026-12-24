@@ -406,6 +406,24 @@ const mat = () => {
   return M;
 };
 export const mats = mat;
+
+// Helicopters build their own geometry. Ground vehicles share their exterior
+// parts by kind. Both use some common materials, even inside the cabin.
+export function disposeVehicle({ group, kind }) {
+  const shared = new Set([...Object.values(M), ...Object.values(cache[kind] ?? {})]);
+  const owned = new Set();
+  group.traverse(({ geometry, material }) => {
+    if (geometry && !shared.has(geometry)) owned.add(geometry);
+    if (material && !shared.has(material)) {
+      owned.add(material);
+      if (material.map) owned.add(material.map);
+    }
+  });
+  for (const resource of owned) resource.dispose();
+  group.removeFromParent();
+  group.clear();
+}
+
 // paint outside, trim fabric inside
 export const carPaint = (o) =>
   patch(new THREE.MeshPhysicalMaterial({ ...o, side: THREE.DoubleSide }), 'inner', (s) => {

@@ -185,6 +185,46 @@ async function serve(route, run, handlers) {
   });
 }
 
+async function checkModelCleanup(page) {
+  const counts = await page.evaluate(() => {
+    const { eng, fleet, THREE } = window.SYD;
+    const renderer = eng.renderer;
+    const memory = () => ({ ...renderer.info.memory });
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, 1, 1, 200);
+    camera.position.z = 60;
+    const previous = renderer.getRenderTarget();
+    const target = new THREE.WebGLRenderTarget(32, 32);
+    renderer.setRenderTarget(target);
+    try {
+      // Stay in one frame so streamed terrain cannot affect the counters.
+      // Warm the shared airframe and livery before measuring later flights.
+      const samples = [];
+      for (let i = 0; i < 5; i++) {
+        const p = { type: 'DH8D', air: 'QFA', a: { reg: 'VH-TS' + i } };
+        fleet.addModel(p);
+        scene.add(p.model.g);
+        for (const level of [1, 0]) {
+          p.model.setLod(level);
+          renderer.render(scene, camera);
+        }
+        const active = memory();
+        p.model.dispose();
+        samples.push({ active, removed: memory() });
+      }
+      return samples;
+    } finally {
+      renderer.setRenderTarget(previous);
+      target.dispose();
+    }
+  });
+  for (const { active, removed } of counts) {
+    assert.ok(active.textures > removed.textures && active.geometries > removed.geometries);
+    assert.deepEqual(removed, counts[0].removed, 'GPU resources accumulated as aircraft left the scene');
+  }
+  console.log('GPU counters stable across five aircraft replacements', counts[0]);
+}
+
 async function exercise(page, run) {
   const address = run.extras ? '/yssy' : '/yssy/';
   const profile = full ? 'laptop' : 'low';
@@ -269,6 +309,7 @@ async function exercise(page, run) {
     await page.waitForFunction(() => !window.SYD.eng.camera.view?.enabled);
     for (const key of ['weather', 'type', 'callsign', 'tile']) assert.ok(run.hits[key], 'Missing ' + key);
     console.log('Tower view tracks a moving aircraft with route and type details.');
+    await checkModelCleanup(page);
   } else {
     assert.equal(await page.locator('#o-wx option[value=live]').count(), 0);
     await capture('satellite');

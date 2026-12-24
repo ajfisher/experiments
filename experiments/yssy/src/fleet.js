@@ -4,7 +4,7 @@ import { profile } from './graphics.js';
 import { world, groundH, sdf, G_U, lampPatch, WP_V, rng } from './world.js';
 import { TYPES, resolveType, airframe } from './planes.js';
 import { AIR, airlineFor, liveryMats, regDecal } from './liveries.js';
-import { makeHeli, makeVehicle } from './vehicles.js';
+import { disposeVehicle, makeHeli, makeVehicle } from './vehicles.js';
 import { LAYER_BIG } from './engine.js';
 import { TaxiGraph, Track, step, antenna } from './track.js';
 // Live aircraft: network state -> smooth motion -> articulated models.
@@ -123,6 +123,9 @@ export class Model {
     this.seed = seed;
     this.reg = reg;
     this.g = new THREE.Group();
+    // The airframe, livery and engine parts are cached across flights. Only
+    // register resources allocated for this particular aircraft, at either LOD.
+    this.owned = [];
     this.lod = -1;
     this.T = TYPES[type];
   }
@@ -148,6 +151,7 @@ export class Model {
     if (!hi) {
       for (const [x, y, z, R] of G.props) {
         const d = new THREE.Mesh(new THREE.CircleGeometry(R, 24), M.disc);
+        this.owned.push(d.geometry);
         d.position.set(x, y, z);
         o.add(d);
       }
@@ -174,6 +178,7 @@ export class Model {
       s.scale.setScalar(0.45);
       p.add(s);
       const d = new THREE.Mesh(new THREE.CircleGeometry(1, 40), M.disc);
+      this.owned.push(d.geometry);
       p.add(d);
       o.add(p);
       r.props.push([p, b, d]);
@@ -198,6 +203,7 @@ export class Model {
     }
     if (this.reg) {
       const d = regDecal(this.reg, G, wrap);
+      this.owned.push(d.geometry, d.material.map, d.material);
       d.receiveShadow = true;
       o.add(d);
     }
@@ -239,6 +245,8 @@ export class Model {
     });
   }
   dispose() {
+    for (const resource of this.owned) resource.dispose();
+    this.owned.length = 0;
     this.g.removeFromParent();
   }
 }
@@ -263,7 +271,7 @@ class HeliModel {
     this.h.disc.material.uniforms.uO.value = s.eng;
   }
   dispose() {
-    this.g.removeFromParent();
+    disposeVehicle(this.h);
   }
 }
 // Airport vehicles that carry their own ADS-B transponders (safety cars, tugs, runway inspection)
@@ -284,7 +292,7 @@ class VehModel {
       this.v.amber.material.emissiveIntensity = ((performance.now() / 1000) * 1.4) % 1 < 0.35 && s.run ? 8 : 0.3;
   }
   dispose() {
-    this.g.removeFromParent();
+    disposeVehicle(this.v);
   }
 }
 const TYPICAL = {
@@ -492,6 +500,16 @@ export class Fleet {
       type: '',
     };
   }
+  addModel(p) {
+    p.model =
+      p.type === 'HELI'
+        ? new HeliModel(p.air)
+        : p.type === 'VEH'
+          ? new VehModel(p.a.cs)
+          : new Model(p.type, p.air, p.a.reg || p.hex, p.a.reg);
+    this.group.add(p.model.g);
+    p.model.g.rotation.order = 'YXZ';
+  }
   identify(p, a) {
     const id = a.type + '|' + airlineFor(a.cs, a.op) + '|' + a.reg;
     if (id !== p.id) {
@@ -551,6 +569,7 @@ export class Fleet {
       const over = pt - last.t2;
       if (p.gone && over > (last.g ? 25000 : 18000)) {
         p.model?.dispose();
+        p.model = null;
         this.map.delete(p.hex);
         continue;
       }
@@ -677,16 +696,7 @@ export class Fleet {
       );
       const near = (160 + (TYPES[p.type]?.L || 14) * 12) * detail,
         lod = p.dist < near ? 0 : 1;
-      if (!p.model && p.dist < 42000) {
-        p.model =
-          p.type === 'HELI'
-            ? new HeliModel(p.air)
-            : p.type === 'VEH'
-              ? new VehModel(p.a.cs)
-              : new Model(p.type, p.air, p.a.reg || p.hex, p.a.reg);
-        this.group.add(p.model.g);
-        p.model.g.rotation.order = 'YXZ';
-      }
+      if (!p.model && p.dist < 42000) this.addModel(p);
       if (!p.model) continue;
       p.model.g.visible = p.dist < 42000;
       if (lod === 1 || !p.model.hi || p.model.lod !== 0)

@@ -7,7 +7,7 @@ dist:
 	$(guard) build node tools/build.mjs
 
 test:
-	$(guard) focused node --test --test-concurrency=1 tools/test.mjs tools/feed.test.mjs
+	$(guard) focused node --test --test-concurrency=1 tools/test.mjs tools/feed.test.mjs tools/fleet.test.mjs
 
 preview: dist
 	node tools/preview.mjs
