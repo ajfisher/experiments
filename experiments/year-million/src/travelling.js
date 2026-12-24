@@ -1,6 +1,6 @@
 // A procession in shallow relief. The camera rides a rail in front of it.
 // A unit here is one registration pixel, with a 160-unit pitch per person.
-function makeTravelling(THREE, images) {
+function makeTravelling(THREE, images, {gesture = '', join = ''} = {}) {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(17, film.width / film.height, 5, 6000)
   const { lerp, smoothstep, degToRad } = THREE.MathUtils
@@ -130,6 +130,7 @@ function makeTravelling(THREE, images) {
           float breath=sin(clock*1.69+body.y);
           world.y+=body.x*1.09*breath+body.z*.79*sin(clock*1.45+world.x*.01);
           world.z+=body.x*1.38*breath;
+          ${gesture}
           n=normal;
           vec4 eye=viewMatrix*vec4(world,1.);
           distanceToLens=-eye.z;
@@ -174,6 +175,7 @@ function makeTravelling(THREE, images) {
           vec2 margins=mix(seams.xz,seams.yw,smoothstep(70.,112.,h))*smoothstep(10.,67.,h);
           float l=edge+240.-margins.x+ends.x;
           float r=edge-240.-margins.y-ends.y;
+          ${join}
           float feather=smoothstep(-band,band,l)*(1.-smoothstep(0.,band,r));
           if(feather<=0.) discard;
           float blur=min(3.5,log2(1.+max(0.,abs(1.-focus/distanceToLens)-.025)*12.));

@@ -1,10 +1,10 @@
 // Metres in world space. The camera first sees a family on the road,
 // then, from above, the line becomes a seam of light in the landscape.
-function makeRoad(THREE, images) {
+function makeRoad(THREE, images, direction = {}) {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(30, film.width / film.height, .15, 2500)
   const { lerp, smoothstep } = THREE.MathUtils
-  const family = makePeople(THREE, 40)
+  const family = makePeople(THREE, 40, direction.gesture)
   const crowd = makePeople(THREE, 360)
   scene.add(family.group, crowd.group)
   const uniforms = {
@@ -198,7 +198,10 @@ function makeRoad(THREE, images) {
     dots.setDrawRange(0,future?40000+span:40000)
     const ease = smoothstep(u,0,long ? .81 : 1)
     let x,y,z,aim
-    if (future) {
+    const pose = direction.crane?.(u, name)
+    if (pose) {
+      [x,y,z,aim] = pose
+    } else if (future) {
       const dive=smoothstep(u,.62,1)
       y=71200*Math.pow(.0135,dive)
       z=y*.04
@@ -221,7 +224,7 @@ function makeRoad(THREE, images) {
     camera.near=Math.max(.2,y*.025)
     camera.far=3600+y*6
     camera.updateProjectionMatrix()
-    camera.lookAt(aim, long ? 0 : .98, long ? 0 : 2.6*ease)
+    camera.lookAt(aim, pose?.[4] ?? (long ? 0 : .98), pose?.[5] ?? (long ? 0 : 2.6*ease))
     dome.position.copy(camera.position)
     dome.scale.setScalar(camera.far*.86)
     family.update(t,-39,long?0:1)

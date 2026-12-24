@@ -34,6 +34,19 @@ Building the video requires Google Chrome with WebGL 2, floating-point render ta
 - [Portraits](src/portraits.js) lights still tableaux with moving firelight, water reflections, a flock of birds, airborne particles and the exchange of light between two far descendants.
 - [Strand](src/strand.js) carries the line through a field of luminous fibres, into the gap between two faces.
 
+## One Metre
+
+This 45-second cut follows a long squeeze and a short one along the line. The camera stays low for two clasps, looks up at the family and rises above forty people on the road. Their shadows measure out a thousand years. The camera finds a shell around a woman’s neck. The cord fills the frame and becomes a line running forty kilometres through the mountains. The same two touches travel its length before the camera returns to the present. The open palm leaves the future to the viewer.
+
+The [camera moves](crossing/edit.js) visit selected groups from the extended film. The opening close-up uses the original still with timed light and camera movement. In the tracking shots the photographic figures have shallow relief. Adjacent wrists rise together and the shoulders follow. No finger joints or facial expressions are simulated. The first crane passes a [flock of terns](crossing/flock.js) on its way up. The [cord](crossing/cord.js) has three twisted plies and loose fibres, photographed through a simulated aperture. The second crane looks through [two layers of cloud](crossing/weather.js) to see the whole line. The [sound edit](crossing/mix.ffgraph) uses the existing OpenAI Sound score and ambience, with the sound of cloth returning as the music falls away.
+
+Run these from the repository root with the same dependencies as the extended film.
+
+- `make -C experiments/year-million -f crossing.mk test-rail test` checks the camera and the edit.
+- `make -C experiments/year-million -f crossing.mk proofs TIMES="5.3 7.3 17 32.9 37 43"` renders individual frames. Add `sheet` after `proofs` to inspect them together using ImageMagick 7.
+- `make -C experiments/year-million -f crossing.mk sample` exercises the encoder at 33 positions in the film.
+- `make -C experiments/year-million -f crossing.mk metre without-captions` renders both versions, checks the frame count and audio, and writes `The Other Hand - One Metre.mp4` and `The Other Hand - One Metre (No captions).mp4` under `exports/`. Both contain the book credit, 1,080 frames at 1920 × 816 and 24 fps, and the same stereo mix. Neither replaces the hosted film.
+
 ## The Squeeze
 
 In this separate 20-second Blender study, a woman in red receives two squeezes from her mother, turns and passes the same long and short presses to her daughter. The camera follows one sleeve up and the other down. A flock lifts over the water as the view widens to forty people on a causeway. At the scale of Broderick’s thought experiment, the forty generations represent a thousand years.

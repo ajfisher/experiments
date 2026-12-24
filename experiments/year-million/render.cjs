@@ -2,8 +2,15 @@
 // All requests, including fonts, are fulfilled from this checkout.
 const fs = require('node:fs')
 const { chromium } = require('playwright')
-const { film } = require('./src/edit.js')
-const scripts = ['three.min.js','src/edit.js','src/people.js','src/road.js',
+const clean = process.argv[2] === '--crossing-clean'
+const crossing = clean || process.argv[2] === '--crossing'
+if (crossing) process.argv.splice(2, 1)
+const { film } = require(crossing ? './crossing/edit.js' : './src/edit.js')
+const scripts = crossing ? [
+  'three.min.js', 'src/line.js', 'crossing/edit.js', 'src/people.js', 'src/road.js',
+  'src/travelling.js', 'src/portraits.js', 'crossing/flock.js', 'crossing/cord.js', 'crossing/weather.js',
+  'crossing/camera.js'
+] : ['three.min.js','src/edit.js','src/people.js','src/road.js',
                  'src/line.js','src/travelling.js','src/strand.js','src/portraits.js','src/camera.js']
 const vendor = {
   'three.min.js':'../evergreen/vendor/three.min.js',
@@ -16,7 +23,7 @@ const stage = `<!doctype html><meta charset="utf-8">
 @font-face{font-family:Schibsted;src:url(sans.woff2)}
 body{margin:0}
 </style><canvas></canvas>` + scripts.map(src=>'<script src="'+src+'"></script>').join('')
-const samples = [3,9,12.5,15,17,19,21,26,32,36,40,43,46,51,54,59,63,67,71,75,78,80,
+const samples = crossing ? film.proofs : [3,9,12.5,15,17,19,21,26,32,36,40,43,46,51,54,59,63,67,71,75,78,80,
                  85,91,94.5,95,95.5,96,97,98,99,102,106,109,112,114,117,121,128,131,135,139,
                  142,145,147,151,157,162,166,175]
 async function run() {
@@ -46,9 +53,9 @@ async function run() {
       return route.abort()
     })
     await page.goto('https://film.invalid/')
-    await page.evaluate(async()=>{
-      window.draw=await makeFilm(document.querySelector('canvas'))
-    })
+    await page.evaluate(async clean=>{
+      window.draw=await makeFilm(document.querySelector('canvas'),clean)
+    },clean)
     console.log('Stage loaded')
     if(stills){
       for(const t of times){
@@ -56,7 +63,7 @@ async function run() {
           draw(time)
           return document.querySelector('canvas').toDataURL('image/jpeg',.97).split(',')[1]
         },t)
-        fs.writeFileSync('build/frame-'+t+'.jpg',Buffer.from(data,'base64'))
+        fs.writeFileSync((clean?'build/clean-':crossing?'build/metre-':'build/frame-')+t+'.jpg',Buffer.from(data,'base64'))
         console.log('Proof',t)
         if(errors.length) throw Error(errors[0])
       }

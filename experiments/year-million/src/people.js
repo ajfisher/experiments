@@ -1,5 +1,5 @@
 // One family line, seen from behind. Distances are metres, time is in seconds.
-function makePeople(THREE, count) {
+function makePeople(THREE, count, gesture = '') {
   const group = new THREE.Group()
   const clock = { value: 0 }, fade = { value: 1 }
   const cloth = [0x28211e, 0x151d20, 0x302c23, 0x211e1c, 0x321911, 0x17181b,
@@ -29,6 +29,7 @@ function makePeople(THREE, count) {
         p.x += motion.z * (.011 * gust + .005 * sin(p.z * 23.0 + clock * 4.2));
         p.y += motion.y * breath * .005;
         p.z += motion.y * breath * .004 + motion.z * .007 * gust;
+        ${gesture}
         vec4 world = modelMatrix * vec4(p, 1.);
         N = mat3(modelMatrix) * normal;
         V = cameraPosition - world.xyz;
