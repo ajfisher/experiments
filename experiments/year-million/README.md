@@ -53,6 +53,37 @@ With the same `make -C experiments/year-million -f study.mk` prefix, use these t
 - `photograph` renders and checks the complete PNG sequence.
 - `verify` finishes the movie and checks the decoded frame count, audio and video durations and book credit.
 
+## The Reply
+
+The six-second close-up follows a mother’s two squeezes and her daughter’s reply. At 24 fps the mother holds the first squeeze around frame 26 and the shorter one around frame 52. Watch the daughter’s thumb after frame 80. Her grip softens at the end without letting go.
+
+The [pose code](touch/anatomy.py) starts with a single full hand scan, makes a second hand of opposite handedness and changes the posture, proportions and surface of each. It follows the thumb around the fingers with a series of oriented cross sections. [Contact](touch/contact.py) fits opposing surface heights in millimetres at rest and at the two peak poses. Shape keys interpolate those poses. The skin yields near the contact and its colour responds a little later. This is an approximation for this view. Other angles and more extreme poses may show intersections.
+
+The [materials](touch/surface.py) combine rest-space skin detail, local age spots, veins and creases with subsurface scattering. The [scene](touch/set.py) uses a 100 mm macro lens, a slight change in focus and an out-of-focus background. A short passage of the original film’s atmosphere plays under the gesture. The book and material credits are in both film files, the Blender text block named Credits and a companion text file.
+
+### Render locally
+
+Use Blender 5.3.1 with Cycles on CPU, Python 3, curl, a 7z-capable bsdtar (the macOS system tar works), FFmpeg with libx264 and prores_ks, and ffprobe. The build uses the NumPy included with Blender. Set `BLENDER` to override the executable.
+
+From the repository root, run these in order.
+
+```sh
+make -C experiments/year-million -f touch.mk fetch
+make -C experiments/year-million -f touch.mk test-gesture test
+make -C experiments/year-million -f touch.mk probe
+make -C experiments/year-million -f touch.mk reply
+```
+
+The first target downloads and checks the five source files in `build/touch/`. The probe reopens the packed scene, checks the animation and renders the thumb at frame 99. Use `proof FRAMES="1 26 52 99 144"` with the same make prefix to see the full composition at 900 pixels wide. The final render uses two overlapping 680 × 640 camera regions to limit peak memory. The [finishing pass](touch/grade.ffgraph) blends the common 80 pixels and grades the 16-bit RGB frames.
+
+The `reply` target exports *The Other Hand - The Reply* at 1280 × 640 under `exports/`. It includes a viewing MP4, a 10-bit ProRes 422 HQ MOV with PCM sound, a packed editable scene and a credit file. The MP4 has a little extra grain and edge falloff. The Blender file contains the animated shot before grading and sound.
+
+### Scan and skin credits
+
+- [Hand by Artec 3D](https://www.artec3d.com/3d-models/hand) from Artec Group Inc. Both meshes are adapted, posed, surfaced and animated. The PLY archive includes [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) terms. The current model page also offers [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- LivePBR [aged skin](https://livepbr.com/textures/weathered-aged-character-skin/) and [natural pores](https://livepbr.com/textures/fair-natural-pore-human-skin/) supply procedural material maps under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- The macro photographs [OldSkin](https://commons.wikimedia.org/wiki/File:OldSkin.jpg) and [Hand skin closeup](https://commons.wikimedia.org/wiki/File:Hand_skin_closeup.jpg) on Wikimedia Commons supply additional surface variation under CC0.
+
 ## Media and credits
 
 OpenAI’s built-in image generator made the original scene and terrain plates in [assets](assets/). OpenAI Sound generated the three-minute instrumental score in `passage.mp3` and the ambience in `air.mp3`. The [mix](mix.ffgraph) times the wind, fire and harbour to their scenes, leaves the turn quiet and brings the sound of cloth back under the newborn’s hand. The compressed plates and tracks are source assets. The masters, proofs and video encodes stay outside Git.
