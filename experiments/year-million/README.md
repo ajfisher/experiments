@@ -34,6 +34,25 @@ Building the video requires Google Chrome with WebGL 2, floating-point render ta
 - [Portraits](src/portraits.js) lights still tableaux with moving firelight, water reflections, a flock of birds, airborne particles and the exchange of light between two far descendants.
 - [Strand](src/strand.js) carries the line through a field of luminous fibres, into the gap between two faces.
 
+## The Squeeze
+
+In this separate 20-second Blender study, a woman in red receives two squeezes from her mother, turns and passes the same long and short presses to her daughter. The camera follows one sleeve up and the other down. A flock lifts over the water as the view widens to forty people on a causeway. At the scale of Broderick’s thought experiment, the forty generations represent a thousand years.
+
+This is an original 3D scene made for the film. [The hand model](study/clasp.py) extends four fingers and a thumb from a single surface. The two foreground pairs use different materials, a shared grip position per pair and animated shape keys. The second hand responds 0.23 seconds after the first. A wedding band distinguishes the first clasp. [The gesture and camera curves](study/beat.py) control the timing. The [costumes](study/figures.py), [portraits](study/portraits.py) and [estuary](study/estuary.py) use procedural geometry. The cuffs and elbows follow the wrists. Farther down the line, linked copies of the hands lift in sequence and the figures use simpler clothes and hair. The hand contact is choreographed, with no collision or skin simulation.
+
+From the root, run `make -C experiments/year-million -f study.mk study` to write `exports/The Other Hand - The Squeeze.mp4` and the editable `.blend` alongside it. The scene contains the camera, geometry, animation channels and timeline markers. It opens on the first long press at frame 43. [Finishing](study/finishing.ffgraph) adds colour, grain, credits and a mix of excerpts from the original OpenAI Sound tracks. There is no narration. The MP4 has 480 frames at 24 fps and a native frame size of 960 × 408. The longer editions and website are unchanged.
+
+The study was rendered in Blender 5.3.1 with Cycles on CPU. Finishing uses ImageMagick 7, the system Georgia and Georgia Italic fonts on macOS, FFmpeg with libx264 and AAC, and ffprobe. Override `BLENDER` with the executable path and `fonts` with the directory containing those TTF files if needed. No font files are distributed.
+
+With the same `make -C experiments/year-million -f study.mk` prefix, use these targets for individual steps.
+
+- `test` checks the rhythm, camera and timing in standard Python.
+- `hands FRAMES="20 43 65 77"` isolates the two grips in the landscape.
+- `proofs FRAMES="43 157 241 357 465"` renders selected frames with the full cast in `build/gesture/`.
+- `bake` writes the self-contained Blender file under `build/gesture/`. It needs no startup script or add-ons.
+- `photograph` renders and checks the complete PNG sequence.
+- `verify` finishes the movie and checks the decoded frame count, audio and video durations and book credit.
+
 ## Media and credits
 
 OpenAI’s built-in image generator made the original scene and terrain plates in [assets](assets/). OpenAI Sound generated the three-minute instrumental score in `passage.mp3` and the ambience in `air.mp3`. The [mix](mix.ffgraph) times the wind, fire and harbour to their scenes, leaves the turn quiet and brings the sound of cloth back under the newborn’s hand. The compressed plates and tracks are source assets. The masters, proofs and video encodes stay outside Git.

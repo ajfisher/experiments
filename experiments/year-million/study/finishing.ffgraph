@@ -1,0 +1,22 @@
+[0:v]format=gbrp,
+curves=r='0/0.012 .45/.457 1/1':g='0/0.016 .5/.504 1/.994':b='0/.039 .32/.338 .72/.702 1/.96',
+split[base][brights];
+[brights]curves=all='0/0 .64/0 .84/.27 1/.95',gblur=sigma=9:steps=2[glow];
+[base][glow]blend=all_mode=screen:all_opacity=.17,
+scale=out_color_matrix=bt709,format=yuv444p,
+vignette=angle=PI/7,unsharp=5:5:.30:5:5:0,noise=c0s=3:c0f=t+u[exposed];
+color=c=black:s=960x408:r=24:d=20,format=yuva444p,
+geq=lum=10:cb=128:cr=128:a='218*clip((Y-286)/92,0,1)*clip((X-390)/200,0,1)',
+fade=in:st=16.38:d=0.73:alpha=1[shade];
+[exposed][shade]overlay=shortest=1:format=yuv444[ground];
+[3:v]format=yuva444p,fade=in:st=16.55:d=0.67:alpha=1[type];
+[ground][type]overlay=shortest=1:format=yuv444,fade=in:s=0:n=8,fade=out:s=471:n=8,format=yuv420p[picture];
+[1:a]atrim=end=20,asetpts=PTS-STARTPTS,volume=13dB,afade=t=in:d=0.5,afade=t=out:st=16.3:d=3.7[score];
+[2:a]asplit=3[wool][shore][breeze];
+[wool]atrim=end=13,asetpts=PTS-STARTPTS,volume=15dB,afade=t=in:d=0.25,afade=t=out:st=9.6:d=3.4[near];
+[breeze]atrim=start=12:end=26,asetpts=PTS-STARTPTS,volume=10dB,
+afade=t=in:d=4,afade=t=out:st=11:d=3,adelay=6000:all=1[air];
+[shore]atrim=start=56:end=64,asetpts=PTS-STARTPTS,volume=15dB,
+afade=t=in:d=3,afade=t=out:st=6.5:d=1.5,adelay=12000:all=1[water];
+[score][near][air][water]amix=inputs=4:duration=first:normalize=0,
+volume=5.5dB,alimiter=limit=.91:level=0:latency=1,aresample=48000[sound]
