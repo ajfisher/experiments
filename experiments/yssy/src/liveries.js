@@ -116,31 +116,36 @@ const SANS = '600 1px "Helvetica Neue",Arial,sans-serif',
   BOLD = '800 1px "Helvetica Neue",Arial,sans-serif',
   SERIF = '600 1px Georgia,"Times New Roman",serif',
   ITAL = 'italic 800 1px "Helvetica Neue",Arial,sans-serif';
-const RED = '#e40017',
+const RED = '#e00000',
   ORANGE = '#ff5810',
   VIRGIN = '#d50830';
 
-// Layout in side elevation. The leading edge of the fin runs from (84, 0)
-// down to (0, 100). Let the long tail follow that sweep, with the feet at
-// the broad root. Both sides of the aircraft face x=0 in texture space.
+// Side elevation, in hundredths of fin height. The swept leading edge runs
+// from (84, 0) to (0, 100). Both faces point towards x=0 in texture space.
 function kangaroo(g, color = '#fff') {
   g.fillStyle = color;
   g.fill(
     new Path2D(
-      'M 110 4 C 110 25 104 49 91 64 C 84 73 75 77 64 79 ' +
-        'Q 49 81 37 87 Q 28 91 19 89 Q 42 80 53 70 ' +
-        'C 51 66 52 61 47 60 Q 43 60 40 59 Q 41 55 48 54 ' +
-        'L 51 46 L 53 52 L 60 45 L 56 54 C 64 55 69 46 80 47 ' +
-        'C 92 48 103 32 110 4 Z',
+      'M 118 4 L 113 19 C 102 38 75 40 72 68 Q 72 70 70 70.5 ' +
+        'C 53 74 38 80 25 91 Q 24 91 24.5 90 ' +
+        'C 35 79 47 72 61 66 Q 66 64 65.5 61 ' +
+        'C 65 54 45 55 45 51 Q 45 50 46 49.5 Q 52 45 58 44 ' +
+        'C 58 46 56 47 57 49 Q 58.5 51 62 47.5 ' +
+        'C 86 22 108 34 118 4 Z',
     ),
   );
   if (color !== '#fff') return;
-  // A little reflected light on the haunch helps separate it from the foot.
-  const shade = g.createLinearGradient(64, 79, 60, 69);
-  shade.addColorStop(0, '#c5cbd0');
-  shade.addColorStop(1, '#fff');
-  g.fillStyle = shade;
-  g.fill(new Path2D('M 34 88 Q 49 81 64 79 Q 82 76 87 67 C 70 66 50 78 34 88'));
+  // The folds of the white ribbon catch a little grey near the hip and ear.
+  const fold = (x, end, path) => {
+    const shade = g.createLinearGradient(x, 0, end, 0);
+    shade.addColorStop(0, '#fff');
+    shade.addColorStop(1, '#afb1b3');
+    g.fillStyle = shade;
+    g.fill(new Path2D(path));
+  };
+  fold(103, 72, 'M 113 19 C 102 38 75 40 72 68 C 76 34 95 41 113 19');
+  fold(68, 26, 'M 68 71 C 53 74 38 80 25 91 C 43 75 61 69 68 71');
+  fold(52, 58, 'M 51 50 Q 56 50 57 47 Q 56 51 59 50 Q 56 52 51 50');
 }
 
 // Loose brush strokes in a 100 x 66 box. Rotate the signature separately on
@@ -198,10 +203,18 @@ export const AIR = {
   QFA: R('Qantas', 'QANTAS', {
     tb: RED,
     rear: [RED, 0.766, 0.114],
-    fin: (g) => kangaroo(g),
+    fin: (g) => {
+      const paint = g.createLinearGradient(113, 0, 46, 100);
+      paint.addColorStop(0, '#ff0000');
+      paint.addColorStop(0.75, RED);
+      paint.addColorStop(1, '#c00000');
+      g.fillStyle = paint;
+      g.fillRect(-15, 0, 170, 100);
+      kangaroo(g);
+    },
     motor: (g, right) => {
       if (right) g.scale(-1, 1);
-      g.translate(-65, -50);
+      g.translate(-71, -49);
       kangaroo(g, RED);
     },
     mark: (g) => {
@@ -1165,6 +1178,9 @@ function paintTail(A, [W, H, le0, le1, te0, te1]) {
   for (const side of [0, 1]) {
     if (A.fin) {
       g.save();
+      g.beginPath();
+      g.rect(side * S, 0, S, S);
+      g.clip();
       g.translate((side + le0) * S, 0);
       g.scale(((te0 - le0) * S) / 102, S / 100);
       A.fin(g, side);
