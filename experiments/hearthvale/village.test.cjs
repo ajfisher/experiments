@@ -125,3 +125,142 @@ test('conversation reflects an actual encounter and has no effect on later decis
   }
   assert.ok(meetings > 0);
 });
+
+test('families, infants, gatherings and graves survive a shared snapshot', () => {
+  const v = V.create();
+  assert.equal(V.person(v, 1).partner, 8);
+  assert.deepEqual(V.person(v, 15).parents, [1, 8]);
+  const events = new Set();
+  let visits = 0,
+    infants = 0;
+  for (let t = 0; t < 6000; t++) {
+    V.step(v);
+    for (const p of v.people) {
+      if (p.age < 3) {
+        infants++;
+        assert.equal(p.to, p.home);
+        assert.equal(p.from, p.home);
+        assert.equal(p.withId, 0);
+        assert.equal(p.job, 0);
+      }
+      if (p.partner) assert.equal(V.person(v, p.partner).partner, p.id);
+      if (V.action(v, p).startsWith('Paying respects')) visits++;
+    }
+    if (v.gathering && v.people.filter((p) => V.attending(v, p)).length >= 3) {
+      const event = v.gathering[0];
+      if (!events.has(event)) {
+        assert.equal(Share.pack(Share.unpack(Share.pack(v))), Share.pack(v));
+        events.add(event);
+      }
+    }
+  }
+  assert.equal(v.graves.length, 12);
+  assert.equal(new Set(v.graves.map((g) => g.id)).size, 12);
+  assert.ok(visits && infants);
+  assert.equal(events.size, 3);
+});
+test('original saves restore founder families, keep infants indoors and preserve plot IDs', () => {
+  const v = V.create();
+  const a = JSON.parse(Share.pack(v)).slice(0, 10);
+  a[6] = a[6].filter((id) => id < v.map.yard);
+  a[8] = a[8].map((e) => e.slice(0, 3));
+  a[9] = a[9].map((row) => row.slice(0, 17));
+  a[9][14][3] = 0;
+  const copy = Share.unpack(JSON.stringify(a));
+  const baby = V.person(copy, 15);
+  assert.equal(baby.home, baby.to);
+  assert.deepEqual(baby.parents, [1, 8]);
+  assert.equal(copy.map.sites[copy.map.wild].type, 'Woodland');
+  assert.ok(copy.built.includes(copy.map.yard));
+});
+
+test('different street plans keep homes, workplaces and all routes above water', () => {
+  const patterns = new Set();
+  for (let seed = 0; seed < 24; seed++)
+    for (let kind = 0; kind <= 2; kind++) {
+      const map = Land.make(seed, kind);
+      patterns.add(map.pattern);
+      if (kind === 1) assert.equal(map.sites[map.wild].type, 'Quarry');
+      for (const s of map.sites) {
+        if (s.id !== map.wild && s.id !== map.fishing)
+          assert.ok(map.level(s.x, s.z) > 0, 'submerged ' + s.label + ' seed ' + seed + ' kind ' + kind);
+        const route = map.routes[0][s.id];
+        assert.ok(Number.isFinite(route.length));
+        for (let i = 1; i < route.path.length; i++) {
+          const a = route.path[i - 1],
+            b = route.path[i];
+          for (let j = 0; j <= 20; j++) {
+            const x = a.x + ((b.x - a.x) * j) / 20,
+              z = a.z + ((b.z - a.z) * j) / 20;
+            assert.ok(
+              map.ground(x, z) > 0.01,
+              'submerged path to ' + s.label + ' seed ' + seed + ' kind ' + kind,
+            );
+          }
+        }
+      }
+    }
+  assert.equal(patterns.size, 3);
+  const old = JSON.parse(Share.pack(V.create(19, 1))).slice(0, 12);
+  const village = Share.unpack(JSON.stringify(old));
+  assert.equal(village.map.sites[village.map.wild].type, 'Woodland');
+  assert.equal(village.map.revision, 0);
+  assert.equal(Share.unpack(Share.pack(village)).map.revision, 0);
+});
+
+test('funeral guests stand clear of the graves and the neighbouring row', () => {
+  const v = V.create();
+  for (let t = 0; t < 3600; t++) {
+    V.step(v);
+    if (v.gathering?.[0] !== 'Remembering') continue;
+    const crowd = v.people.filter((p) => V.attending(v, p));
+    if (crowd.length < 5) continue;
+    const positions = crowd.map((p) => V.position(v, p, v.tick));
+    for (const a of positions) {
+      for (const g of v.graves) {
+        const s = v.map.sites[V.stone(v, g)];
+        assert.ok(Math.hypot(a.x - s.x, a.z - s.z) > 0.48);
+      }
+      for (const b of positions) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.4);
+    }
+    return;
+  }
+  assert.fail('Expected a gathering in the graveyard');
+});
+
+test('new births have two recorded parents of similar ages', () => {
+  for (let kind = 0; kind < 3; kind++) {
+    const v = V.create(1729, kind);
+    let count = 0;
+    for (let i = 0; i < 12000; i++) {
+      V.step(v);
+      const baby = v.people.at(-1);
+      if (baby.age !== 0 || baby.depart !== v.tick || baby.until !== v.tick + 4) continue;
+      count++;
+      assert.equal(baby.parents.length, 2);
+      const [a, b] = baby.parents.map((id) => V.person(v, id));
+      assert.equal(a.partner, b.id);
+      assert.ok(Math.abs(a.age - b.age) <= 10 && [a, b].every((p) => p.age >= 20 && p.age <= 43));
+    }
+    console.log('Births with two parents', kind, count);
+    assert.ok(count > 0);
+  }
+});
+
+test('fishers take their lines to a dry platform over water in every landscape', () => {
+  for (let kind = 0; kind < 3; kind++) {
+    const v = V.create(1729, kind);
+    const worker = v.people.find((p) => p.job === v.map.fishing);
+    assert.equal(V.role(v, worker), 'Fisher');
+    let trips = 0;
+    for (let i = 0; i < 240; i++) {
+      V.step(v);
+      if (V.action(v, worker) === 'Casting a line') {
+        const { x, y, z } = V.position(v, worker, v.tick);
+        assert.ok(y > 0.65 && v.map.river(x, z) < 0);
+        trips++;
+      }
+    }
+    assert.ok(trips);
+  }
+});

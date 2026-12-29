@@ -4,7 +4,8 @@ An idle village simulation. Watch the windmill, choose a person from the green
 or **Villagers**, then **Follow** them to work. The **Encourage** menu gives a
 small bias to their next choices. Neighbours still choose where they go.
 Select a building to see its residents, workers and visitors. **Chronicle**
-keeps the last 24 events.
+keeps the last 24 events. Choose a linked name or place to go there. Select
+a relative in **Family** to move between profiles and memorials.
 
 ## Look around
 
@@ -26,10 +27,27 @@ five neighbours. Repeated meetings can lead to friendship or feuds. Friends
 seek each other out. People who get along can work together to add food
 to the stores. Building sites need actual visits from working-age villagers.
 
+Infants stay home until age three. Households keep a family record separate
+from recent social encounters. Close adult friends may marry. New births record both parents, each aged 20 to 43 and within ten years
+of one another. Couples wait at least two years between births. A single
+adult without dependants may move to make room. Expand the tree to see
+grandparents and grandchildren where those records exist. Up to six people
+can gather for a birth, wedding or funeral. Descendants sometimes visit a
+parent’s or grandparent’s grave. The graveyard holds twelve memorials, reusing
+older plots as generations pass. Each records a name, age, last trade, home,
+temperament and year of death. New villages have two ancestral stones.
+Earlier saves keep their residents, recover known founding families and start
+an empty graveyard. Older births and deaths cannot be reconstructed.
+
 Food, housing, births, arrivals, retirement, departures and deaths shape the
 village. The fields further out are less productive. Pine highlands have less
 arable land than river valleys. The coast has a fishing pier in place of a
-woodland crossing. The starting 21 residents can grow to 35–40 depending on
+woodland crossing. New highland settlements work a quarry across the bridge.
+Fishers cast from the coastal pier or from a platform along the bridge.
+Trees shed leaves through late autumn and snow settles in winter.
+Seeds vary the street plan, meanders, tributaries and slopes. Try river
+valley seed 3 for riverside rows or 2 for a long street. Earlier saves retain
+the original layout. The starting 21 residents can grow to 35–40 depending on
 the landscape. These are game parameters inspired by the farmland and trade
 support ideas in S. John Ross’s [Medieval Demographics Made Easy](https://donjon.bin.sh/fantasy/demographics/medieval-demographics-made-easy.pdf).
 
@@ -60,7 +78,8 @@ villages. `make test` also covers sharing, walking and motivation changes.
 For hosted and offline Chrome checks use `make browser NAME=hearthvale`
 at the repository root with Playwright on NODE_PATH. Set
 `HEARTHVALE_PREVIEWS=1` to keep local captures under the project’s ignored
-build directory.
+build directory. For close-ups of workshops, highlands and seasons use
+`HEARTHVALE_DETAILS=1 make preview` inside this project with the same NODE_PATH.
 
 ## Credits
 

@@ -54,6 +54,62 @@ async function run() {
       await page.evaluate(() => document.fonts.ready);
     };
     const click = (id) => page.locator(id).first().click();
+    if (process.env.HEARTHVALE_DETAILS) {
+      const V = require('./src/village');
+      const village = V.create();
+      for (const season of ['Autumn', 'Winter']) {
+        while (V.seasons[V.seasonAt(village.tick)] !== season) V.step(village);
+        for (let t = 0; t < 8; t++) V.step(village);
+        await visit(origin + (season === 'Autumn' ? '/' : '') + (await Share.encode(village)));
+        assert.equal(await page.innerText('#season'), season);
+        await shot(season);
+      }
+      const fisher = village.people.find((p) => p.job === village.map.fishing);
+      while (village.tick < 240 && V.action(village, fisher) !== 'Casting a line') V.step(village);
+      assert.equal(V.action(village, fisher), 'Casting a line');
+      await visit(origin + '/' + (await Share.encode(village)));
+      await click('#roster');
+      await click('[data-person="' + fisher.id + '"]');
+      await click('#follow');
+      await page.waitForTimeout(650);
+      await shot('fishing');
+      await visit(origin + (await Share.encode(V.create())));
+      for (let t = 0; t < 1200; t++) V.step(village);
+      await visit(origin + '/' + (await Share.encode(village)));
+      for (const role of ['Baker', 'Smith']) {
+        const p = village.people.find((q) => V.role(village, q) === role);
+        assert.ok(p);
+        await click('#roster');
+        await click('[data-person="' + p.id + '"]');
+        await click('[data-site="' + p.job + '"]');
+        await click('#locate');
+        await page.waitForTimeout(850);
+        await shot(role);
+        await click('#close');
+      }
+      const hills = V.create(93913, 1);
+      await visit(origin + (await Share.encode(hills)));
+      await shot('uplands');
+      const mason = hills.people.find((p) => p.job === hills.map.wild);
+      await click('#roster');
+      await click('[data-person="' + mason.id + '"]');
+      await click('[data-site="' + mason.job + '"]');
+      await click('#locate');
+      await page.waitForTimeout(750);
+      await shot('quarry');
+      for (const [i, pattern] of ['Riverside rows', 'Long street'].entries()) {
+        let demo;
+        for (let seed = 1; seed < 40; seed++) {
+          demo = V.create(seed);
+          if (demo.map.pattern === pattern) break;
+        }
+        assert.equal(demo.map.pattern, pattern);
+        console.log(pattern, 'seed', demo.map.seed);
+        await visit(origin + (i ? '' : '/') + (await Share.encode(demo)));
+        await shot('pattern-' + i);
+      }
+      return;
+    }
     await visit(origin + '/');
     await shot('village');
     await click('#roster');
@@ -135,6 +191,25 @@ async function run() {
     await page.waitForFunction(() => document.getElementById('name').innerText === 'Hearthvale');
     await click('#news');
     await shot('chronicle');
+    await click('.entry [data-place]');
+    assert.ok(await page.locator('#locate').isVisible());
+    await click('#back');
+    await click('.entry [data-jump]');
+    assert.ok(await page.locator('#follow,[data-place],#locate').count());
+    await click('#back');
+    await click('#body .outline[data-place]');
+    await page.waitForTimeout(650);
+    await shot('graveyard');
+    await click('.row[data-jump="22"]');
+    await page.waitForTimeout(650);
+    await shot('stone');
+    await click('#depth');
+    assert.equal(await page.getAttribute('#depth', 'aria-expanded'), 'true');
+    await shot('generations');
+    await click('.kin');
+    await page.waitForTimeout(650);
+    await shot('family');
+    assert.ok(await page.locator('.web').isVisible());
     await page.reload();
     await page.waitForSelector('#loading', { state: 'hidden' });
     assert.equal(await page.innerText('#name'), local);

@@ -122,13 +122,32 @@ const Models = (() => {
     pane(timber, 0, 0.035, 0.072, w, 0.035, 0.024);
     pane(lightWood, 0, -0.29, 0.064, w + 0.13, 0.068, 0.15);
   }
-  function roof(b, w, d, y, rise, palette, roll) {
+  function roof(b, w, d, y, rise, palette, roll, thatch = false) {
     const run = w / 2 + 0.22,
       len = Math.hypot(run, rise),
       pitch = Math.atan2(rise, run);
     for (const sign of [-1, 1]) {
       b.box(dark, (sign * run) / 2, y + rise / 2, 0, len + 0.1, 0.13, d + 0.46, 0, 0, -sign * pitch);
-      const rows = 11,
+      if (thatch) {
+        for (let j = 0; j < 32; j++) {
+          const z = (j / 31 - 0.5) * (d + 0.45),
+            length = len + 0.24 + roll() * 0.16;
+          b.pole(
+            palette[j % palette.length],
+            sign * run * 0.55,
+            y + rise * 0.53,
+            z,
+            0.17,
+            length,
+            0.11,
+            7,
+            0,
+            0,
+            sign * (PI / 2 - pitch),
+          );
+        }
+      }
+      const rows = thatch ? 0 : 11,
         cols = 10;
       for (let i = 0; i < rows; i++) {
         const k = (i + 0.5) / rows;
@@ -158,23 +177,138 @@ const Models = (() => {
     }
     b.box(palette[1], 0, y + rise + 0.13, 0, 0.18, 0.16, d + 0.56);
   }
-  function cottage(b, s, roll) {
+  function quarry(b, roll) {
+    const rock = [0x666c76, 0x858890, 0x96989e, 0x6e7176];
+    // Stepped cut face, dressed blocks and a timber lifting derrick.
+    for (let i = -2; i <= 2; i++)
+      for (let j = 0; j < 3; j++) {
+        b.orb(
+          rock[(i + j + 4) % 4],
+          i * 0.82,
+          j * 0.79,
+          -0.58 - j * 0.47,
+          0.98,
+          0.99 + roll() * 0.84,
+          1.23,
+          true,
+        );
+        b.box(
+          rock[(i + j + 6) % 4],
+          i * 0.82,
+          0.21 + j * 0.74,
+          -0.31 - j * 0.36,
+          0.8,
+          0.8,
+          1.2,
+          0,
+          roll() * 0.13,
+        );
+      }
+    for (let j = 0; j < 5; j++)
+      b.box(rock[j % 4], 1.13 + (j % 2) * 0.55, 0.164 + Math.floor(j / 2) * 0.33, 0.93, 0.54, 0.32, 0.58);
+    b.box(timber, -1.19, 1.37, 0.9, 0.16, 2.81, 0.16);
+    b.beam(lightWood, [-1.19, 0.55, 0.9], [0.35, 2.3, 1.17], 0.14);
+    b.beam(timber, [-1.19, 2.68, 0.9], [0.35, 2.3, 1.17], 0.067);
+    b.box(0x715134, 0.35, 1.54, 1.17, 0.032, 1.57, 0.032);
+    b.box(rock[2], 0.35, 0.64, 1.17, 0.56, 0.37, 0.55);
+    b.box(0x59402d, 0.35, 0.64, 1.17, 0.052, 0.394, 0.576);
+  }
+  function forge(b, roll) {
+    // Open-front stone smithy. A stepped flue rises through the slate roof.
+    const iron = 0x393639;
+    b.box(stone, 0, 0.02, 0, 2.64, 0.32, 2.22);
+    b.box(0x726758, 0, 0.82, -0.84, 2.57, 1.6, 0.38);
+    for (const side of [-1, 1]) {
+      b.box(timber, side * 1.12, 0.83, 0.91, 0.15, 1.66, 0.15);
+      b.beam(timber, [side * 1.12, 1.16, 0.91], [side * 0.66, 1.57, 0.91], 0.1);
+      b.box(timber, 0, 1.6, side * 0.91, 2.55, 0.16, 0.19);
+      b.box(timber, side * 1.12, 1.55, 0, 0.15, 0.16, 2.16);
+    }
+    roof(b, 2.42, 2.04, 1.56, 0.88, [0x4e5155, 0x6a6966, 0x51545a, 0x605c5b], roll);
+    b.box(0x80533d, -0.5, 0.46, -0.38, 1.11, 0.84, 1);
+    b.box(iron, -0.5, 0.72, -0.04, 0.79, 0.45, 0.45);
+    b.box(0xa3694e, -0.5, 1.01, -0.38, 1.18, 0.24, 0.95);
+    b.box(0x90503a, -0.5, 1.25, -0.38, 0.95, 0.29, 0.77);
+    b.box(0x935d46, -0.5, 2.26, -0.38, 0.62, 1.86, 0.56);
+    b.box(0x704b3a, -0.5, 3.14, -0.38, 0.75, 0.19, 0.68);
+    b.box(iron, -0.5, 0.49, 0.23, 1.03, 0.11, 0.5);
+    for (let i = 0; i < 28; i++)
+      b.orb(
+        [0xf4701f, 0xffb037, 0xb13512][i % 3],
+        -0.82 + roll() * 0.64,
+        0.57 + roll() * 0.055,
+        roll() * 0.36,
+        0.076,
+      );
+    b.pole(timber, 0.46, 0.31, 0.78, 0.26, 0.41, 0.225);
+    b.box(iron, 0.46, 0.56, 0.78, 0.44, 0.07, 0.28);
+    b.box(iron, 0.46, 0.66, 0.78, 0.24, 0.18, 0.17);
+    b.box(iron, 0.5, 0.77, 0.78, 0.57, 0.1, 0.26);
+    b.pole(iron, 0.09, 0.759, 0.78, 0.12, 0.34, 0.015, 10, 0, 0, PI / 2);
+    b.box(lightWood, 0.67, 0.866, 0.8, 0.067, 0.068, 0.51, 0, -0.25);
+    b.box(iron, 0.62, 0.877, 1, 0.23, 0.125, 0.12, 0, -0.25);
+    for (let i = 0; i < 4; i++)
+      b.beam(iron, [0.64 + i * 0.12, 0.15, -0.36], [0.46 + i * 0.13, 1.44, -0.6], 0.045);
+    return [-0.5, 3.2, -0.38];
+  }
+  function oven(b, x, z) {
+    b.pole(0x965b41, x, 0.32, z, 0.58, 0.83, 0.55, 12);
+    b.orb(0xb56945, x, 0.74, z, 0.6, 0.55, 0.56, true);
+    b.box(0xa85936, x, 1.28, z - 0.16, 0.36, 1.17, 0.38);
+    b.box(0x814b36, x, 1.88, z - 0.16, 0.45, 0.13, 0.44);
+    b.pole(0x362520, x, 0.64, z + 0.49, 0.27, 0.22, 0.27, 14, PI / 2);
+    for (let i = 0; i <= 8; i++) {
+      const a = (i * PI) / 8;
+      b.box(0xd09868, x + 0.324 * cos(a), 0.64 + 0.324 * sin(a), z + 0.56, 0.15, 0.115, 0.15, 0, 0, a);
+    }
+    b.box(stone, x, 0.51, z + 0.51, 0.96, 0.13, 0.38);
+    for (let i = -1; i <= 1; i++) b.orb(0xd58634, x + i * 0.144, 0.602, z + 0.61, 0.09, 0.061, 0.089);
+  }
+  function awning(b, w, z, tint) {
+    for (const side of [-1, 1]) b.box(timber, side * w * 0.47, 0.67, z + 0.66, 0.059, 1.4, 0.059);
+    for (let i = 0; i < 9; i++) {
+      const x = ((i - 4) * w) / 9,
+        c = i % 2 ? 0xffe5b5 : tint;
+      b.box(c, x, 1.432, z + 0.33, w / 9, 0.05, 0.83, 0.27);
+      b.box(c, x, 1.244, z + 0.72, w / 9, 0.156, 0.054);
+    }
+  }
+  function cottage(b, s, roll, household, kind) {
     const inn = s.type === 'The Stag Inn',
-      smith = s.type === 'Smithy',
+      baker = s.type === 'Bakehouse',
       shop = s.type !== 'Cottage';
-    const tall = inn || roll() < 0.27;
-    const w = inn ? 3.07 : 2.12 + roll() * 0.45,
-      d = inn ? 2.6 : 1.82 + roll() * 0.56;
-    const h = tall ? 2.42 : 1.43 + roll() * 0.27,
-      r = w * (0.46 + roll() * 0.19);
-    const plaster = [0xead8b3, 0xdbc8a3, 0xf7e6bf, 0xe6d4ba, 0xd5b88e][s.id % 5];
+    // Architecture is tied to the plot. Occupants bring new colours and furnishings.
+    const style = Math.floor(roll() * 5);
+    const tall = inn || (!shop && (style === 1 || style === 4));
+    const high = kind === 1;
+    const thatch = !high && !shop && (style === 2 || style === 0);
+    const keeper = household[0];
+    const accent = keeper ? tunics[keeper.id % tunics.length] : 0x76432c;
+    const plain = !shop && (style === 0 || style === 3);
+    const w = inn ? 3.07 : baker ? 1.91 : 1.95 + roll() * 0.6,
+      d = inn ? 2.6 : baker ? 1.48 : 1.58 + roll() * 0.59;
+    const h = tall ? 2.34 + roll() * 0.26 : 1.34 + roll() * 0.37,
+      r = w * (thatch ? 0.67 : 0.34 + roll() * 0.25);
+    const plaster =
+      high && !shop
+        ? [0xacaeab, 0xc1bba7, 0xd6cdba][style % 3]
+        : baker
+          ? 0xffe4b4
+          : style === 3
+            ? 0xb4a899
+            : [0xf2dfbe, 0xddd1b3, 0xffefcd, 0xe4bf9f, 0xdfd3a7][(s.id + style) % 5];
     const palettes = [
       [0xa44c2c, 0xb05733, 0xc16b42, 0xaf5232, 0xa95532],
       [0x6a5f55, 0x756454, 0x67564b, 0x6f5d52],
       [0xa47a40, 0xaf824b, 0xbb8e56, 0xb78a52],
       [0x88432d, 0x98492f, 0x92452a, 0xa34b2e],
     ];
-    const palette = palettes[inn ? 1 : smith ? 3 : s.id % 4];
+    const palette =
+      high && !baker
+        ? style % 2
+          ? [0x465368, 0x515f71, 0x5c6471, 0x526477]
+          : [0x525459, 0x6c6767, 0x5f616a]
+        : palettes[inn ? 1 : baker ? 0 : thatch ? 2 : (s.id + style) % 4];
     b.box(stone, 0, -0.13, 0, w + 0.09, 0.75, d + 0.08);
     b.box(plaster, 0, h / 2 + 0.09, 0, w, h - 0.17, d);
     for (const sign of [-1, 1]) {
@@ -184,41 +318,103 @@ const Models = (() => {
       b.box(timber, 0, h + r * 0.46, z, 0.13, r, 0.12);
       for (const side of [-1, 1]) {
         b.box(timber, side * w * 0.49, h * 0.5, z, 0.134, h, 0.13);
-        b.box(timber, side * 0.38, h * 0.5, z, 0.083, h, 0.096);
-        b.beam(timber, [side * w * 0.415, h, z], [0, h + r * 0.82, z], 0.089);
+        if (!plain) b.box(timber, side * 0.38, h * 0.5, z, 0.083, h, 0.096);
+        if (!plain) b.beam(timber, [side * w * 0.415, h, z], [0, h + r * 0.82, z], 0.089);
         b.box(timber, side * w * 0.25, h + r * 0.23, z, 0.074, r * 0.45, 0.08);
         windowPane(b, side * w * 0.305, 0.85, z * 1.007, 0.305);
         if (tall) windowPane(b, side * w * 0.305, 1.92, z, 0.32);
       }
       const x = sign * w * 0.5;
-      for (const k of [-1, 0, 1]) b.box(timber, x, h / 2, d * 0.31 * k, 0.1, h, 0.095);
+      if (!plain) for (const k of [-1, 0, 1]) b.box(timber, x, h / 2, d * 0.31 * k, 0.1, h, 0.095);
       for (const k of [-1, 1]) {
         windowPane(b, x, 0.82, k * d * 0.155, 0.33, sign);
         if (tall) b.beam(timber, [x, 1.33, k * d * 0.45], [x, h, 0], 0.09);
       }
+      if ((style === 3 || high) && !shop)
+        for (let j = 0; j < 32; j++) {
+          b.box(
+            j % 3 ? 0x9c907d : 0xc9bba3,
+            x,
+            0.29 + roll() * (h - 0.4),
+            (roll() - 0.5) * (d - 0.35),
+            0.03,
+            0.06 + roll() * 0.06,
+            0.13 + roll() * 0.18,
+          );
+        }
       if (tall) {
         b.box(timber, x, 1.34, 0, 0.15, 0.12, d + 0.1);
         b.box(timber, 0, 1.34, z, w, 0.1, 0.13);
       }
     }
     b.box(dark, 0, 0.53, d / 2 + 0.03, 0.65, 1.12, 0.12);
-    for (let i = -2; i <= 2; i++) b.box(0x885532, i * 0.102, 0.5, d / 2 + 0.104, 0.096, 1, 0.042);
+    for (let i = -2; i <= 2; i++) b.box(accent, i * 0.102, 0.5, d / 2 + 0.104, 0.096, 1, 0.042);
     for (const y of [0.19, 0.78]) b.box(dark, 0, y, d / 2 + 0.135, 0.48, 0.043, 0.023);
     b.orb(0xd0a452, 0.16, 0.5, d / 2 + 0.17, 0.04);
     b.box(stone, 0, 0.045, d / 2 + 0.19, 0.84, 0.166, 0.37);
-    roof(b, w, d, h, r, palette, roll);
+    roof(b, w, d, h, r, palette, roll, thatch);
+    if (!shop && (style === 4 || style === 0)) {
+      // Projecting porch and bargeboards
+      for (const side of [-1, 1]) {
+        b.box(timber, side * 0.44, 0.573, d / 2 + 0.46, 0.079, 1.19, 0.079);
+        b.box(palette[0], side * 0.275, 1.304, d / 2 + 0.26, 0.68, 0.099, 0.764, 0, 0, -side * 0.49);
+        b.beam(timber, [0, 1.42, d / 2 + 0.65], [side * 0.564, 1.14, d / 2 + 0.65], 0.07);
+      }
+    }
+    if (baker) {
+      oven(b, -w * 0.5 - 0.23, d * 0.29);
+      awning(b, 1.91, d * 0.5, 0xbd632f);
+      b.box(lightWood, 0.64, 0.284, d * 0.5 + 0.36, 0.85, 0.54, 0.5);
+      for (let j = 0; j < 6; j++)
+        b.orb(
+          0xe2a04f,
+          0.367 + (j % 3) * 0.26,
+          0.617,
+          d * 0.5 + 0.24 + Math.floor(j / 3) * 0.21,
+          0.137,
+          0.091,
+          0.086,
+          true,
+        );
+    }
+    if (s.type === 'Weaver') {
+      awning(b, 2.23, d * 0.5, 0x476e83);
+      for (let j = 0; j < 3; j++) {
+        b.box(
+          [0x913f41, 0xd8a449, 0x397a75][j],
+          -0.9 + j * 0.24,
+          0.835,
+          d * 0.5 + 0.61,
+          0.242,
+          0.98 - j * 0.07,
+          0.046,
+        );
+        b.box(0xf5d295, -0.9 + j * 0.24, 0.487 + j * 0.035, d * 0.5 + 0.638, 0.233, 0.05, 0.02);
+      }
+    }
+    if (inn) {
+      b.box(timber, 0, 1.42, d * 0.5 + 0.235, w, 0.157, 0.63);
+      for (let j = -6; j <= 6; j++) b.box(0x75412d, j * 0.23, 1.684, d * 0.5 + 0.52, 0.063, 0.53, 0.069);
+      b.box(timber, 0, 1.953, d * 0.5 + 0.52, w, 0.07, 0.107);
+      barrel(b, -1.07, 0.025, d / 2 + 0.3);
+    }
     const cx = -w * 0.28,
       cz = -d * 0.22,
       cy = h + r + 0.23;
+    if (high && !shop) {
+      b.box(0x89847d, -w * 0.49, h * 0.5, -d * 0.19, 0.57, h + 0.44, 0.7);
+      b.box(0x777572, -w * 0.49, h + 0.29, -d * 0.19, 0.66, 0.145, 0.81);
+      for (let j = 0; j < 5; j++) b.box(0x8f8d87, 0, 0.136 + j * 0.091, d * 0.5, w + 0.09, 0.088, 0.09);
+    }
     b.box(0x95715c, cx, cy - 0.83, cz, 0.32, 1.63, 0.36);
     b.box(0x704835, cx, cy, cz, 0.4, 0.16, 0.44);
     b.box(dark, cx, cy + 0.086, cz, 0.215, 0.025, 0.22);
     barrel(b, w * 0.5 + 0.25, 0, d * 0.34);
-    if (shop) {
+    if (inn) {
       b.box(timber, w * 0.4, 1.4, d * 0.5 + 0.33, 0.064, 0.074, 0.81);
       b.box(0x67432b, w * 0.4, 1.1, d * 0.5 + 0.64, 0.49, 0.36, 0.069);
       b.box(0xdfb960, w * 0.4, 1.1, d * 0.5 + 0.683, 0.19, 0.19, 0.03, 0, 0, PI / 4);
-    } else {
+    } else if (!shop) {
       for (let i = 0; i < 5; i++)
         b.pole(
           lightWood,
@@ -235,6 +431,17 @@ const Models = (() => {
         );
     }
     // A small kitchen garden below the shutters.
+    if (shop) return [cx, cy, cz];
+    if (keeper?.trait === 0) {
+      b.box(lightWood, -0.82, 0.25, d * 0.5 + 0.46, 0.83, 0.09, 0.26);
+      for (const x of [-1.12, -0.51]) b.box(timber, x, 0.112, d * 0.5 + 0.46, 0.09, 0.25, 0.16);
+    } else if (keeper?.trait === 1) {
+      for (let i = 0; i < household.length; i++)
+        b.orb(0xb9a47a, -1.25 + i * 0.21, 0.19, d * 0.5 + 0.24, 0.16, 0.23, 0.15, true);
+    } else if (keeper) {
+      for (let j = 0; j < 6; j++)
+        b.orb(0x526936, -w * 0.49, 0.31 + j * 0.24, d * 0.5 + 0.067, 0.185, 0.255, 0.15);
+    }
     const garden = Land.random(s.id * 7489);
     for (const side of [-1, 1]) {
       const wx = side * w * 0.316,
@@ -245,7 +452,15 @@ const Models = (() => {
           z = wz + garden() * 0.18 - 0.09;
         const y = 0.57 + garden() * 0.083;
         b.orb(0x597b32, x, y - 0.048, z, 0.093, 0.094, 0.076);
-        b.orb([0xb83628, 0xffbc56, 0xf4e9c4][s.id % 3], x, y + 0.017, z + 0.018, 0.047, 0.041, 0.047);
+        b.orb(
+          [0xb83628, 0xffbc56, 0xf4e9c4][keeper?.trait ?? s.id % 3],
+          x,
+          y + 0.017,
+          z + 0.018,
+          0.047,
+          0.041,
+          0.047,
+        );
       }
     }
     return [cx, cy, cz];
@@ -331,10 +546,87 @@ const Models = (() => {
       barrel(b, x + 0.99, 0, z);
     }
   }
-  function site(s, mat, seed, progress) {
+  function graveyard(b, map, s, roll) {
+    // Short sections follow the slope. Leave the north-west gate open.
+    const height = (x, z) => map.level(x + s.x, z + s.z) - map.level(s.x, s.z);
+    for (const side of [-1, 1])
+      for (let i = 0; i < 10; i++)
+        for (const east of [true, false]) {
+          if (side < 0 && i < 2) continue;
+          const t = (i - 4.5) * 0.46;
+          const x = east ? side * 2.3 : t,
+            z = east ? t : side * 2.12,
+            y = height(x, z);
+          b.box(0x958d78, x, y + 0.12, z, east ? 0.17 : 0.46, 0.46, east ? 0.46 : 0.17);
+          b.box(0xbfb298, x, y + 0.37 + roll() * 0.035, z, east ? 0.22 : 0.45, 0.09, east ? 0.45 : 0.22);
+          if (roll() < 0.45) b.orb(0x56723e, x, y + 0.32, z, 0.21, 0.24, 0.2);
+        }
+    for (const [x, z] of [
+      [-2.3, -1.2],
+      [-1.38, -2.12],
+    ]) {
+      const y = height(x, z);
+      b.box(stone, x, y + 0.41, z, 0.28, 0.9, 0.28);
+      b.box(0xc7bb9f, x, y + 0.89, z, 0.37, 0.12, 0.37);
+      b.orb(0xd6c8a9, x, y + 1.05, z, 0.14);
+    }
+    for (const x of [-1.88, 1.84]) {
+      const z = 1.78,
+        y = height(x, z);
+      b.pole(timber, x, y + 0.52, z, 0.12, 1.17, 0.07);
+      for (let j = 0; j < 5; j++)
+        b.orb(
+          j % 2 ? 0x274836 : 0x375737,
+          x,
+          y + 0.85 + j * 0.35,
+          z,
+          0.43 - 0.056 * j,
+          0.9,
+          0.43 - 0.056 * j,
+          true,
+        );
+    }
+  }
+  function headstone(b, g) {
+    const c = [0xc7bdac, 0xe5d7b8, 0x96938c, 0x898e97, 0xb2977d][(g.last + g.trait) % 5];
+    const style = (g.id + 2 * g.trade + g.trait) % 5;
+    const h = 0.54 + (g.age % 7) * 0.033;
+    const flower = [0xe1a6be, 0xf9bb52, 0xc784bf, 0xf4f3e7][g.first % 4];
+    b.box(stone, 0, 0.03, 0, 0.56, 0.22, 0.31);
+    b.box(c, 0, (h + 0.12) / 2, 0, style === 1 ? 0.32 : 0.43, h - 0.12, 0.15);
+    if (style === 0) b.pole(c, 0, h, 0, 0.215, 0.15, 0.215, 16, PI / 2);
+    if (style === 1) {
+      b.box(c, 0, h + 0.116, 0, 0.119, 0.431, 0.124);
+      b.box(c, 0, h + 0.142, 0, 0.406, 0.115, 0.124);
+    }
+    if (style === 2) {
+      for (const side of [-1, 1])
+        b.box(c, side * 0.108, h + 0.067, 0, 0.29, 0.105, 0.209, 0, 0, -side * 0.58);
+    }
+    if (style === 3) {
+      b.box(c, 0, h, 0, 0.525, 0.11, 0.211);
+      b.orb(c, 0, h + 0.13, 0, 0.108, 0.108, 0.108, true);
+    }
+    if (style === 4) {
+      b.box(c, 0, h - 0.035, 0, 0.49, 0.105, 0.217);
+      b.box(c, 0, h + 0.071, 0, 0.333, 0.127, 0.151);
+    }
+    if (style % 2 === 0) {
+      b.box(0x796c5b, 0, h - 0.08, 0.077, 0.021, 0.17, 0.01);
+      b.box(0x796c5b, 0, h - 0.056, 0.077, 0.115, 0.021, 0.01);
+    } else b.box(0x776860, 0, h - 0.08, 0.077, 0.085, 0.085, 0.011, 0, 0, PI / 4);
+    for (let i = 0; i < 3; i++)
+      b.box(0x908168, 0, 0.39 - i * 0.054, 0.077, i === 1 ? 0.16 : 0.25, 0.012, 0.01);
+    const side = g.id % 2 ? 0.12 : -0.12;
+    for (let i = 0; i < 4 + g.trait * 2; i++) {
+      b.orb(0x5f7637, side + 0.105 * sin(i * 5), 0.14, 0.14 + 0.06 * cos(i * 5), 0.077);
+      b.orb(i % 2 ? flower : 0xffefe3, side + 0.105 * sin(i * 5), 0.214, 0.14 + 0.06 * cos(i * 5), 0.032);
+    }
+  }
+  function site(s, mat, map, progress, household, grave) {
     const group = new T.Group(),
       b = new Batch(mat);
-    const roll = Land.random(seed + s.id * 7887);
+    const roll = Land.random(map.seed + s.id * 7887);
     if (progress != null) {
       b.box(stone, 0, 0.03, 0, 2.35, 0.27, 2.15);
       for (const sign of [-1, 1]) {
@@ -348,54 +640,294 @@ const Models = (() => {
       group.userData.sails = mill(b, mat);
       group.add(group.userData.sails);
     } else if (s.id === 0) market(b);
-    else group.userData.chimney = cottage(b, s, roll);
+    else if (s.type === 'Fishing pier') {
+      const coast = map.kind === 2;
+      const x = coast ? 0.47 : -0.69,
+        z = coast ? 0.57 : 0.12;
+      b.pole(lightWood, x, 0.147, z, 0.164, 0.31, 0.197, 12);
+      b.pole(0x394746, x, 0.309, z, 0.176, 0.012, 0.176, 12);
+      b.pole(timber, x, 0.23, z, 0.195, 0.034, 0.196, 12);
+      for (let i = -1; i <= 1; i++) b.orb(0x91b6af, x + i * 0.065, 0.326, z, 0.048, 0.052, 0.144);
+      b.box(lightWood, coast ? 0.42 : 0, -0.05, 0, coast ? 0.78 : 1.9, 0.106, coast ? 1.58 : 1.13);
+    } else if (s.type === 'Quarry') quarry(b, roll);
+    else if (s.type === 'Smithy') group.userData.chimney = forge(b, roll);
+    else if (s.type === 'Graveyard') graveyard(b, map, s, roll);
+    else if (grave) headstone(b, grave);
+    else group.userData.chimney = cottage(b, s, roll, household, map.kind);
     group.add(b.mesh());
     group.rotation.y = s.angle;
     group.userData.site = s.id;
     return group;
   }
-  function citizen(p, mat) {
+  function look(p, role) {
+    const roll = Land.random(Math.imul(p.id, 191311) + p.first * 475831);
+    const height = 0.87 + roll() * 0.23,
+      width = 0.82 + roll() * 0.38;
+    const robe = tunics[p.id % 8],
+      trim = tunics[(p.id + 2 + p.trait) % 8];
+    const hat =
+      role === 'Baker'
+        ? 'linen'
+        : role === 'Smith'
+          ? 'bare'
+          : role === 'Forester'
+            ? 'hood'
+            : role === 'Farmer' && roll() < 0.48
+              ? 'straw'
+              : ['cap', 'hood', 'bare', 'linen', 'bare'][Math.floor(roll() * 5)];
+    const apron = role === 'Baker' || role === 'Miller' ? 0xf1e0bf : role === 'Smith' ? 0x694433 : 0;
+    const masculine =
+      'Ansel Auden Basil Bram Cedric Edric Edwin Elwin Emmet Ewan Felix Finn Giles Hal Hugh Ivo Kit Leo Ned Oren Oswin Otto Pip Robin Rowan Silas Tom Winn'
+        .split(' ')
+        .includes(Village.first[p.first]);
+    const beard = masculine && p.age >= 20 && roll() < 0.52;
+    const skirt = !masculine && roll() < 0.8;
+    return {
+      height: height * (masculine ? 1.05 : 0.97),
+      width,
+      robe,
+      trim,
+      hat,
+      apron,
+      beard,
+      skirt,
+      masculine,
+    };
+  }
+  // Join elliptical cross-sections, gathering the cloth into folds at the hem.
+  function cloth(batch, colour, sections) {
+    const count = 16;
+    const ring = ([y, w, d, fold = 0], j) => {
+      const angle = (2 * PI * j) / count;
+      const pleat = 1 + fold * cos(6 * angle);
+      return [sin(angle) * w * pleat, y, cos(angle) * d * pleat];
+    };
+    for (let row = 1; row < sections.length; row++)
+      for (let j = 0; j < count; j++) {
+        const a = ring(sections[row - 1], j),
+          b = ring(sections[row - 1], j + 1);
+        const c = ring(sections[row], j),
+          d = ring(sections[row], j + 1);
+        batch.triangle(colour, a, b, c);
+        batch.triangle(colour, b, d, c);
+      }
+  }
+  function citizen(p, mat, role) {
+    const { height, width, robe, trim, hat, apron, beard, skirt, masculine } = look(p, role);
     const g = new T.Group(),
       b = new Batch(mat),
-      robe = tunics[p.id % tunics.length],
       face = skin[p.first % 4];
     const color = p.age >= 65 ? 0xb6aca1 : hair[p.last % hair.length];
-    b.pole(robe, 0, 0.405, 0, 0.151, 0.31, 0.117, 9);
-    b.pole(timber, 0, 0.395, 0, 0.146, 0.042, 0.14, 9);
-    b.pole(0xe0cea9, 0, 0.561, 0, 0.139, 0.05, 0.078);
+    const chest = new Batch(mat),
+      lower = new Batch(mat);
+    const shoulders = masculine ? 0.119 : 0.103,
+      waist = masculine ? 0.086 : 0.073;
+    cloth(chest, robe, [
+      [0, waist + 0.009, 0.073],
+      [0.064, waist, 0.064],
+      [0.163, shoulders * 0.92, 0.08],
+      [0.213, shoulders, 0.067],
+      [0.249, 0.052, 0.044],
+    ]);
+    cloth(chest, trim, [
+      [0.2, shoulders + 0.009, 0.08],
+      [0.23, shoulders * 0.95, 0.062],
+      [0.262, 0.043, 0.045],
+    ]);
+    cloth(chest, 0xe8d8b5, [
+      [0.244, 0.076, 0.056],
+      [0.259, 0.052, 0.051],
+    ]);
+    chest.orb(face, 0, 0.254, 0.003, 0.04, 0.064, 0.039, true);
+    const hem = skirt ? 0.076 : 0.316;
+    cloth(lower, robe, [
+      [hem, skirt ? 0.155 : 0.12, skirt ? 0.121 : 0.088, 0.078],
+      [0.362, 0.107, 0.081, 0.025],
+      [0.453, waist, 0.067],
+    ]);
+    cloth(lower, trim, [
+      [hem, 0.005 + (skirt ? 0.155 : 0.12), skirt ? 0.125 : 0.094, 0.078],
+      [hem + 0.019, skirt ? 0.155 : 0.123, skirt ? 0.123 : 0.092, 0.078],
+    ]);
+    cloth(lower, timber, [
+      [0.441, waist + 0.011, 0.077],
+      [0.477, waist + 0.006, 0.071],
+    ]);
+    lower.box(0xcaa05e, 0, 0.462, 0.077, 0.041, 0.032, 0.009);
+    if (apron) {
+      chest.box(apron, 0, 0.134, 0.078, 0.104, 0.134, 0.009);
+      lower.box(apron, 0, 0.35, 0.084, 0.151, 0.203, 0.012, -0.133);
+    } else if (p.trait === 1) lower.orb(0x8e5a37, 0.104, 0.415, 0.03, 0.042, 0.05, 0.04, true);
+    if (!masculine) {
+      for (const side of [-1, 1])
+        for (let j = 0; j < 4; j++)
+          b.orb(color, side * 0.082, 0.67 - j * 0.04, -0.057, 0.044, 0.055, 0.046);
+      if (p.id % 2 === 0)
+        for (let j = 0; j < 7; j++)
+          b.orb(color, 0.015 * sin(j * 3), 0.61 - j * 0.035, -0.119, 0.044 - j * 0.003, 0.036, 0.034);
+    }
     b.orb(face, 0, 0.67, 0.015, 0.103, 0.127, 0.107, true);
     b.orb(color, 0, 0.72, -0.013, 0.115, 0.102, 0.124, true);
     b.orb(color, 0, 0.659, -0.065, 0.104, 0.117, 0.076);
     b.orb(face, 0, 0.655, 0.119, 0.017, 0.023, 0.02);
     b.box(0x81422d, 0, 0.627, 0.112, 0.038, 0.007, 0.008);
-    b.box(0xe0bd64, 0, 0.396, 0.143, 0.052, 0.05, 0.025);
-    if (p.id % 4 === 0) b.pole(0xe6d2ae, 0, 0.296, 0, 0.166, 0.126, 0.137, 10);
+    if (beard) b.orb(color, 0, 0.601, 0.078, 0.083, 0.081, 0.06, true);
     if (p.id % 5 === 2) b.orb(color, 0, 0.66, -0.14, 0.076, 0.096, 0.083, true);
     for (const s of [-1, 1]) b.orb(0x34281e, s * 0.043, 0.679, 0.109, 0.009, 0.012, 0.009);
-    if (p.id % 3 === 0) {
+    if (hat === 'hood') {
+      b.orb(trim, 0, 0.73, -0.034, 0.137, 0.146, 0.135, true);
+      b.pole(trim, 0, 0.553, -0.039, 0.181, 0.136, 0.1, 10);
+    } else if (hat === 'linen') {
+      b.orb(0xf7e6c6, 0, 0.775, -0.02, 0.136, 0.093, 0.145, true);
+      b.pole(0xe9d6b0, 0, 0.757, 0, 0.129, 0.04, 0.124, 12);
+    } else if (hat === 'straw') {
       b.pole(0xbc8947, 0, 0.765, 0, 0.177, 0.036, 0.18, 12);
       b.pole(0xd0a356, 0, 0.804, 0, 0.117, 0.09, 0.085, 12);
-    } else if (p.id % 3 === 1) b.pole(robe, 0, 0.785, -0.004, 0.126, 0.074, 0.062, 10);
-    g.add(b.mesh());
+    } else if (hat === 'cap') b.pole(trim, 0, 0.785, -0.004, 0.126, 0.074, 0.062, 10);
+    const spine = chest.mesh(),
+      head = b.mesh();
+    g.add(spine, lower.mesh());
+    spine.position.y = 0.418;
+    head.geometry.translate(0, -0.56, 0);
+    head.scale.setScalar(p.age < 16 ? 0.826 : 0.69);
+    head.position.set(0, 0.251, 0.014);
+    spine.add(head);
     const limbs = [];
     for (const side of [-1, 1]) {
-      const leg = new Batch(mat),
-        arm = new Batch(mat);
-      leg.pole(0x584738, 0, -0.119, 0, 0.044, 0.252, 0.059);
-      leg.box(dark, 0, -0.221, 0.017, 0.091, 0.097, 0.156);
-      arm.pole(robe, 0, -0.101, 0, 0.046, 0.227, 0.056);
-      arm.orb(face, 0, -0.244, 0.016, 0.041, 0.055, 0.045);
-      const foot = leg.mesh(),
-        hand = arm.mesh();
-      foot.position.set(side * 0.061, 0.27, 0);
-      hand.position.set(side * 0.15, 0.542, 0);
-      hand.rotation.z = side * 0.12;
-      g.add(foot, hand);
-      limbs.push(foot, hand);
+      const sleeve = new Batch(mat),
+        cuff = new Batch(mat),
+        leg = new Batch(mat),
+        boot = new Batch(mat);
+      const fabric = p.trait === 2 ? trim : robe;
+      leg.orb(0x574537, 0, -0.093, 0, 0.049, 0.12, 0.056, true);
+      boot.orb(0x564537, 0, -0.052, -0.005, 0.039, 0.092, 0.045, true);
+      boot.orb(dark, 0, -0.145, 0.002, 0.037, 0.065, 0.04, true);
+      boot.orb(timber, 0, -0.187, 0.029, 0.043, 0.034, 0.079, true);
+      boot.orb(dark, 0, -0.21, 0.037, 0.046, 0.014, 0.078);
+      sleeve.orb(fabric, 0, -0.043, 0, 0.049, 0.088, 0.052, true);
+      sleeve.orb(fabric, 0, -0.123, 0, 0.037, 0.065, 0.04, true);
+      cuff.orb(fabric, 0, -0.041, 0, 0.039, 0.075, 0.039, true);
+      cuff.orb(trim, 0, -0.102, 0, 0.034, 0.025, 0.034, true);
+      cuff.orb(face, 0, -0.14, 0.006, 0.027, 0.046, 0.03, true);
+      cuff.orb(face, -side * 0.024, -0.134, 0.019, 0.013, 0.025, 0.013);
+      const hip = leg.mesh(),
+        knee = boot.mesh(),
+        shoulder = sleeve.mesh(),
+        elbow = cuff.mesh();
+      hip.position.set(side * 0.054, 0.412, 0);
+      knee.position.set(0, -0.193, 0);
+      shoulder.position.set(side * shoulders, 0.2, 0);
+      elbow.position.set(0, -0.158, 0);
+      g.add(hip);
+      hip.add(knee);
+      spine.add(shoulder);
+      shoulder.add(elbow);
+      limbs.push({ side, hip, knee, shoulder, elbow });
     }
-    g.userData = { limbs, person: p.id, stage: p.age >= 65 ? 2 : p.age >= 16 ? 1 : 0 };
-    g.scale.setScalar(p.age < 16 ? 0.61 + p.age * 0.018 : 1);
+    const tool = new Batch(mat);
+    tool.beam(lightWood, [0, 0, -0.07], [0, -0.403, 0.14], 0.023);
+    tool.box(0x4c5151, 0, -0.393, 0.151, 0.133, 0.04, 0.101, -0.3);
+    const hoe = tool.mesh();
+    hoe.position.set(0, -0.147, 0);
+    limbs[1].elbow.add(hoe);
+    g.userData = {
+      height,
+      width,
+      limbs,
+      head,
+      spine,
+      hoe,
+      skirt,
+      person: p.id,
+      stage: p.age >= 65 ? 2 : p.age >= 16 ? 1 : 0,
+    };
     return g;
   }
-  return { Batch, fence, site, citizen, tunics, skin, hair };
+  function animate(g, p, time, mode) {
+    const { height, width, limbs, head, spine, hoe, rod, skirt } = g.userData;
+    const { moving, casting, gathering, mourning, working, chatting } = mode;
+    const dance = gathering && !mourning;
+    const phase = time * 9.2 + p.id * 1.7,
+      beat = time * 5 + p.id;
+    const sway = sin(beat),
+      stride = sin(phase),
+      pull = (1 + sin(time * 3.2 + p.id)) * 0.5;
+    const bend = working
+      ? 0.27 + 0.68 * pull
+      : mourning
+        ? 0.21 + 0.085 * sin(time * 2)
+        : moving
+          ? 0.077
+          : p.age >= 65
+            ? 0.105
+            : 0.01;
+    spine.rotation.x = bend + 0.017 * sin(beat * 0.47);
+    spine.rotation.y = moving ? stride * 0.146 : dance ? sway * 0.32 : working ? -0.28 * pull : 0;
+    spine.rotation.z = dance ? 0.157 * sway : 0.021 * sin(phase * 0.25);
+    head.rotation.x = mourning
+      ? 0.38
+      : working
+        ? 0.15
+        : chatting
+          ? 0.129 * sin(beat)
+          : casting
+            ? 0.12
+            : 0.032 * sway;
+    head.rotation.y = moving ? 0.05 * stride : casting ? 0 : 0.24 * sin(0.37 * beat);
+    hoe.visible = working;
+    if (dance) g.position.y += 0.064 * Math.abs(sway);
+    if (rod) {
+      rod.visible = !!casting;
+      rod.scale.set(1 / width, 1 / height, 1 / width);
+      rod.rotation.x = -0.044 * pull - 0.089 * Math.pow(pull, 7);
+      rod.position.set(0.14, 0.455, 0.223);
+    }
+    for (const { side, hip, knee, shoulder, elbow } of limbs) {
+      const swing = stride * side;
+      hip.rotation.x = moving
+        ? (skirt ? 0.22 : 0.54) * swing
+        : dance
+          ? 0.35 * side * sway
+          : working
+            ? -0.16 - 0.17 * pull
+            : -0.025;
+      hip.rotation.z = side * (dance ? 0.13 + 0.09 * sway : 0.035);
+      knee.rotation.x = moving
+        ? 0.06 + 0.71 * Math.max(0, cos(phase) * side)
+        : dance
+          ? 0.33 + 0.26 * sway * side
+          : working
+            ? 0.43 * pull
+            : 0.05;
+      shoulder.rotation.z = side * (dance ? 0.75 + 0.28 * sway : working ? 0.1 : 0.124);
+      shoulder.rotation.x = moving
+        ? -0.47 * swing
+        : dance
+          ? -0.9 + 0.47 * side * sway
+          : working
+            ? -0.65 - 0.35 * pull
+            : casting && side === 1
+              ? -0.56 - 0.1 * pull
+              : chatting
+                ? -0.29 + 0.3 * side * sway
+                : mourning
+                  ? -0.32
+                  : -0.09;
+      elbow.rotation.x = moving
+        ? -0.27 - 0.14 * cos(phase)
+        : dance
+          ? -0.84 + 0.36 * sway
+          : working
+            ? -0.53 + 0.33 * pull
+            : casting && side === 1
+              ? -0.87 - 0.08 * pull
+              : chatting
+                ? -0.91 + 0.27 * sway
+                : mourning
+                  ? -0.53
+                  : -0.16;
+      if (side === 1 && working) hoe.rotation.x = -bend - shoulder.rotation.x - elbow.rotation.x;
+    }
+  }
+  return { Batch, fence, site, citizen, animate, look, tunics, skin, hair };
 })();

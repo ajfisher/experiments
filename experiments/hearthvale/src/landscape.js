@@ -39,7 +39,11 @@ const Landscape = (() => {
           #include <color_fragment>
           vec2 st=grainCoord.xz + grainCoord.y*vec2(.53,.87);
           float g=texture2D(grain,st*.38).x*.7 + texture2D(grain,st*.083).x*.57 + texture2D(grain,st*.016).x*.6;
-          diffuseColor.rgb *= g - .29;
+          float bloom=texture2D(grain,st*.007).x-.7;
+          float pigment=texture2D(grain,st*.024+vec2(bloom*.016)).x-.7;
+          diffuseColor.rgb *= g - .29 + pigment*.36;
+          diffuseColor.rgb += bloom*vec3(.085,.032,-.052);
+          diffuseColor.rgb = max(vec3(0.),diffuseColor.rgb);
         `,
           );
       };
@@ -102,6 +106,19 @@ const Landscape = (() => {
       };
       return mat;
     };
+    const leaves = foliage(leafy),
+      canopy = { value: new T.Vector2(1, 0) };
+    const lighting = leaves.onBeforeCompile;
+    leaves.onBeforeCompile = (shader) => {
+      lighting(shader);
+      shader.uniforms.canopy = canopy;
+      shader.vertexShader =
+        'attribute vec3 bud; attribute vec3 fall; uniform vec2 canopy;\n' +
+        shader.vertexShader.replace(
+          '#include <color_vertex>',
+          '#include <color_vertex>\nvColor.rgb=mix(mix(vColor.rgb,bud,canopy.x),fall,canopy.y);',
+        );
+    };
     const growth = { value: 1 };
     const crop = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
     crop.onBeforeCompile = (shader) => {
@@ -118,7 +135,8 @@ const Landscape = (() => {
       crop,
       solid: rough(),
       ground: rough(),
-      leaves: foliage(leafy),
+      leaves,
+      canopy,
       pine: foliage(pine),
       grass: new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
       faces: new T.MeshLambertMaterial({ vertexColors: true }),
@@ -157,11 +175,12 @@ const Landscape = (() => {
       colors = [],
       faces = [],
       n = coords.length;
-    const dirt = new T.Color(0xc09b6d),
-      sand = new T.Color(0xc5b68b),
+    const high = map.kind === 1;
+    const dirt = new T.Color(high ? 0x9e8d7a : 0xc09b6d),
+      sand = new T.Color(high ? 0x888888 : 0xc5b68b),
       cliff = new T.Color(0x817d6a);
-    const light = new T.Color(map.kind === 1 ? 0x82914b : 0xabb956),
-      shade = new T.Color(map.kind === 1 ? 0x476346 : 0x698a39);
+    const light = new T.Color(map.kind === 1 ? 0x889764 : map.kind === 2 ? 0xbeb76b : 0xabb956),
+      shade = new T.Color(map.kind === 1 ? 0x37554e : 0x698a39);
     for (const [iz, z] of coords.entries())
       for (const [ix, x] of coords.entries()) {
         const i = iz * n + ix,
@@ -184,7 +203,14 @@ const Landscape = (() => {
         if (abs(x) < 18 && abs(z) < 18) {
           // Soft contact shadows stay in the turf beneath walls and hedges.
           for (const s of map.sites) {
-            if (s.required || !s.id || s.type === 'Field' || abs(x - s.x) > 2.6 || abs(z - s.z) > 2.6)
+            if (
+              s.id >= map.yard ||
+              s.required ||
+              !s.id ||
+              s.type === 'Field' ||
+              abs(x - s.x) > 2.6 ||
+              abs(z - s.z) > 2.6
+            )
               continue;
             const dx = x - s.x,
               dz = z - s.z;
@@ -208,7 +234,7 @@ const Landscape = (() => {
   }
   function stream(map) {
     const water = new T.MeshPhongMaterial({
-      color: 0x398c89,
+      color: map.kind === 1 ? 0x406786 : 0x398c89,
       shininess: 32,
       specular: 0x779e9a,
       vertexColors: true,
@@ -253,7 +279,26 @@ const Landscape = (() => {
     return mesh;
   }
   function bridge(map, b) {
+    if (map.creek) {
+      const mid = map.creek(0);
+      for (let j = -10; j <= 10; j++) {
+        const z = mid + j * 0.2,
+          y = map.ground(0, z);
+        b.box(j % 2 ? 0x8e623d : 0x72452a, 0, y - 0.077, z, 1.8, 0.155, 0.195);
+        for (const x of [-0.83, 0.83]) {
+          b.box(0x745138, x, y + 0.43, z, 0.079, 0.085, 0.206);
+          if (j % 5 === 0) b.box(0x66432c, x, y - 0.24, z, 0.1, 1.55, 0.1);
+        }
+      }
+    }
     const { bx, bz, end } = map.bridge;
+    const middle = (bx + end) / 2;
+    if (map.kind !== 2) {
+      for (let i = -4; i <= 4; i++)
+        b.box(i % 2 ? 0x9e7145 : 0x815439, middle + i * 0.216, 1.29, bz + 1.37, 0.21, 0.14, 1.12);
+      for (const side of [-1, 1])
+        b.box(0x63422a, middle + side * 0.86, 0.63, bz + 1.82, 0.124, 2.04, 0.126);
+    }
     const n = Math.ceil((bx - end) / 0.25),
       length = (bx - end) / n;
     for (let i = 0; i < n; i++) {
@@ -272,6 +317,7 @@ const Landscape = (() => {
         0.23 * cos((i / n) * PI),
       );
       for (const s of [-1, 1]) {
+        if (map.kind !== 2 && s === 1 && Math.abs(x - middle) < 0.91) continue;
         const z = bz + s * 0.821;
         if (i % 4 === 0) b.box(0x64452d, x, y - 0.31, z, 0.115, 1.97, 0.115);
         b.box(0x60402c, x, y + 0.53, z, length + 0.04, 0.079, 0.085, 0, 0, 0.23 * cos((i / n) * PI));
@@ -357,11 +403,22 @@ const Landscape = (() => {
       batch.uv.push(0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1);
     }
     const treeColours = [0x6b8c35, 0x789630, 0x879e3c, 0x53803b, 0x667e2b, 0x95a338, 0x738e43];
-    function crown(x, y, z, r, c, layers) {
+    const bud = [],
+      fall = [];
+    function crown(x, y, z, r, c, layers, aspect = 0.85, blossom = false, autumn = 0xb78033) {
       for (let i = 0; i < layers; i++) {
         const a = i * 2.4,
           l = 0.5 * r * rand();
-        const color = new T.Color(c).multiplyScalar(0.75 + rand() * 0.46);
+        const value = 0.71 + rand() * 0.55;
+        const color = new T.Color(c).multiplyScalar(value);
+        const spring = new T.Color(
+          blossom && i % 3 !== 0 ? (i % 2 ? 0xffe3dc : 0xe7b5ac) : c,
+        ).multiplyScalar(value);
+        const gold = new T.Color(autumn).multiplyScalar(value);
+        for (let j = 0; j < 6; j++) {
+          bud.push(spring.r, spring.g, spring.b);
+          fall.push(gold.r, gold.g, gold.b);
+        }
         spray(
           broad,
           color,
@@ -369,7 +426,7 @@ const Landscape = (() => {
           y + r * (rand() - 0.5) * 0.66,
           z + l * cos(a),
           r,
-          r * 0.85,
+          r * aspect,
           a,
         );
       }
@@ -378,18 +435,25 @@ const Landscape = (() => {
       const y = map.level(x, z) - 0.12;
       const evergreen = rand() < (map.kind === 1 ? 0.78 : 0.23);
       const far = hypot(x, z) > 24;
-      b.pole(0x5e452e, x, y + h * 0.38, z, h * 0.045, h * 0.83, h * 0.013, 6);
+      const variety = Math.abs(Math.floor(x * 5.1 + z * 31.4)) % 9;
+      const birch = variety === 0 || variety === 3,
+        fruit = variety === 4 || variety === 7;
+      const bark = birch && !evergreen ? 0xb2a384 : 0x604935;
+      if (!evergreen && fruit) h *= 0.78;
+      b.pole(bark, x, y + h * 0.38, z, h * 0.045, h * 0.83, h * 0.013, 6);
       if (evergreen) {
         for (let i = 0; i < 5; i++) {
           const k = i / 5;
           for (let j = 0; j < 4; j++)
             spray(
               pines,
-              new T.Color(0x2d5838).multiplyScalar(0.79 + k * 0.77 + rand() * 0.2),
+              new T.Color([0x345644, 0x3f5d45, 0x2e5041][variety % 3]).multiplyScalar(
+                0.79 + k * 0.77 + rand() * 0.2,
+              ),
               x,
               y + h * (0.4 + k * 0.52),
               z,
-              h * (0.33 - k * 0.21),
+              h * (0.33 - k * 0.21) * (0.75 + variety * 0.054),
               h * 0.25,
               j * 0.87 + i,
             );
@@ -398,12 +462,41 @@ const Landscape = (() => {
         const c = treeColours[Math.floor(rand() * treeColours.length)];
         for (let i = 0; i < (far ? 3 : 6); i++) {
           const a = i * 2.4,
-            l = i === 0 ? 0 : h * (0.16 + 0.1 * rand()),
+            l = i === 0 ? 0 : h * (0.16 + 0.1 * rand()) * (birch ? 0.53 : 1),
             px = x + l * cos(a),
             pz = z + l * sin(a);
           const py = y + h * (i === 0 ? 0.875 : 0.53 + rand() * 0.29);
-          if (!far) b.beam(0x5c432e, [x, y + h * 0.29, z], [px, py, pz], h * 0.044);
-          crown(px, py, pz, h * (0.29 + rand() * 0.095), c, far ? 4 : 7);
+          const elbow = [x + (px - x) * 0.56, y + h * 0.45, z + (pz - z) * 0.62];
+          b.beam(bark, [x, y + h * 0.31, z], elbow, h * 0.032);
+          b.beam(bark, elbow, [px, py, pz], h * 0.022);
+          if (!far)
+            for (const side of [-1, 1]) {
+              const tip = [
+                px + h * 0.128 * cos(a + side),
+                py + h * (0.094 + i * 0.018),
+                pz + h * 0.128 * sin(a + side),
+              ];
+              b.beam(bark, [px, py, pz], tip, h * 0.011);
+              b.beam(
+                bark,
+                tip,
+                [tip[0] + h * 0.08 * sin(a), tip[1] + h * 0.062, tip[2] - h * 0.08 * cos(a)],
+                h * 0.006,
+              );
+            }
+          const size = birch ? 0.145 : fruit ? 0.242 : 0.289;
+          const autumn = [0xbd6536, 0xb57c31, 0xd49742, 0x9d402b, 0xd9aa51, 0x9f7335][variety % 6];
+          crown(
+            px,
+            py,
+            pz,
+            h * (size + rand() * 0.084),
+            c,
+            far ? 4 : 7,
+            birch ? 1.76 : fruit ? 0.72 : 0.89,
+            fruit,
+            autumn,
+          );
         }
       }
     }
@@ -430,10 +523,25 @@ const Landscape = (() => {
         y = map.level(x, z);
       const shore = map.river(x, z);
       if (shore < -0.72 || road(x, z) < 0.27 || !clearance(x, z, -0.36)) continue;
-      if (shore < 1.1 || rand() < 0.21) {
+      if (map.kind === 1 && shore >= 1.1 && rand() < 0.38) {
+        const tint = [0xa26586, 0x976594, 0xba7ea0, 0x865484, 0x805467][i % 5];
+        crown(x, y + 0.18, z, 0.39 + rand() * 0.47, tint, 5, 0.56, false, 0x955c53);
+      } else if (shore < 1.1 || rand() < 0.21) {
         const r = (shore < 1.1 ? 0.44 : 0.27) * rand() + 0.068;
         b.orb(rand() < 0.5 ? 0x938a75 : 0x827d6d, x, y, z, r, r * 0.7, r * 0.83);
       } else if (rand() < 0.52) crown(x, y + 0.23, z, 0.27 + rand() * 0.52, treeColours[i % 7], 5);
+    }
+    if (map.kind === 1) {
+      // Granite shelves at the water's edge and above the pasture.
+      for (let j = 0; j < 220; j++) {
+        const z = rand() * 39 - 20;
+        const x = j < 95 ? map.bank(z) - rand() * 1.22 : rand() * 39 - 18;
+        if (!clearance(x, z, 0.04) || road(x, z) < 1.12 || hypot(x, z) < 6) continue;
+        const r = j < 95 ? 0.34 + rand() * 0.77 : 0.48 + rand() * 0.89;
+        const y = map.level(x, z);
+        b.orb(0x747679, x, y, z, r, r * (j < 95 ? 0.87 : 1.28), r * 0.91);
+        b.orb(0x979797, x - 0.42 * r, y, z + 0.32 * r, r * 0.88, r * 0.88, r * 0.84);
+      }
     }
     const up = new T.Vector3(0, 1, 0);
     for (let i = 0; i < 15700; i++) {
@@ -442,7 +550,7 @@ const Landscape = (() => {
         y = map.level(x, z);
       if (y < 0.14 || road(x, z) < -0.04 || !clearance(x, z, -0.42)) continue;
       const h = 0.06 + rand() ** 2 * 0.23;
-      const c = i % 2 ? 0x94a840 : 0xb5b854;
+      const c = map.kind === 1 ? (i % 2 ? 0x73866b : 0x8c955d) : i % 2 ? 0x94a840 : 0xb5b854;
       for (let j = 0; j < 5; j++) {
         const dx = rand() * 0.16 - 0.08,
           dz = rand() * 0.16 - 0.08;
@@ -461,6 +569,21 @@ const Landscape = (() => {
     for (const batch of [broad, pines]) {
       const mesh = batch.mesh();
       mesh.geometry.setAttribute('uv', new T.Float32BufferAttribute(batch.uv, 2));
+      if (batch === broad) {
+        // Interleave leaf sprays from different crowns. Adjusting the draw
+        // range changes the canopy and its shadow without rebuilding the wood.
+        const count = batch.vertices.length / 18;
+        const order = Array.from({ length: count }, (_, i) => i);
+        for (let i = count - 1; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          [order[i], order[j]] = [order[j], order[i]];
+        }
+        const indices = new Uint32Array(count * 6);
+        for (let i = 0; i < indices.length; i++) indices[i] = order[Math.floor(i / 6)] * 6 + (i % 6);
+        mesh.geometry.setIndex(new T.BufferAttribute(indices, 1));
+        mesh.geometry.setAttribute('bud', new T.Float32BufferAttribute(bud, 3));
+        mesh.geometry.setAttribute('fall', new T.Float32BufferAttribute(fall, 3));
+      }
       trees.push(mesh);
     }
     return trees;
@@ -473,7 +596,9 @@ const Landscape = (() => {
     const water = stream(map);
     group.add(terrain(map, mat, road, rand), water);
     bridge(map, b);
-    group.add(...forest(map, mat, road, b, rand));
+    const woods = forest(map, mat, road, b, rand);
+    const leaves = woods.find((mesh) => mesh.material === mat.leaves).geometry;
+    group.add(...woods);
     for (const s of map.sites) {
       if (s.type !== 'Cottage') continue;
       const corner = (u, v) => {
@@ -494,6 +619,7 @@ const Landscape = (() => {
       [10.58, -10.4],
       [8, -10.3],
     ]) {
+      if (map.river(x, z) < 1.22) continue;
       const wool = new Batch(mat.solid),
         head = new Batch(mat.solid),
         sheep = new T.Group();
@@ -516,7 +642,7 @@ const Landscape = (() => {
       flock.push(nod);
     }
     group.add(b.mesh());
-    return { group, water, flock };
+    return { group, water, flock, leaves };
   }
   return { materials, scenery, field };
 })();

@@ -3,10 +3,11 @@ function valleyView(canvas, onPick, onPan) {
     V = Village;
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: false,
     alpha: false,
     powerPreference: 'high-performance',
   });
+  const paint = watercolour(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene(),
@@ -23,6 +24,48 @@ function valleyView(canvas, onPick, onPan) {
   const sky = new T.HemisphereLight(0xfff9f1, 0xb4b5a4, 1.28);
   scene.add(sun, sky);
   const mat = Landscape.materials();
+  // Reuse one light particle field for drifting leaves and winter flurries.
+  const weather = new T.BufferGeometry(),
+    rng = Land.random(2971);
+  const flakes = new Float32Array(2400 * 3);
+  const source = Float32Array.from(flakes, () => rng());
+  weather.setAttribute('position', new T.BufferAttribute(flakes, 3));
+  const drift = new T.Points(weather, new T.PointsMaterial({ transparent: true, depthWrite: false }));
+  drift.frustumCulled = false;
+  scene.add(drift);
+  const ramp = (a, b, t) => T.MathUtils.smoothstep(t, a, b);
+  function seasonsEffect(t, clock) {
+    const year = t % 60;
+    const fall = ramp(34, 41, year) * (1 - ramp(44, 47, year));
+    const snow = ramp(45, 50, year) * (1 - ramp(56, 60, year));
+    const frost = ramp(45, 54, year) * (1 - ramp(57, 60, year));
+    const density = 1 - ramp(36, 47, year) + ramp(56, 60, year);
+    const geo = landscape.leaves;
+    geo.setDrawRange(0, 6 * Math.floor((geo.index.count * density) / 6));
+    mat.ground.emissive.setHex(0x9ba7af).multiplyScalar(frost);
+    mat.pine.emissive.setHex(0x748088).multiplyScalar(frost);
+    mat.canopy.value.set(
+      1 - ramp(10, 17, year) + ramp(56, 60, year),
+      ramp(27, 36, year) * (1 - ramp(45, 48, year)),
+    );
+    const winter = year >= 46;
+    const count = Math.round(winter ? snow * 2400 : fall * 430);
+    drift.visible = count > 0;
+    if (!drift.visible) return;
+    drift.material.color.setHex(winter ? 0xfffafa : 0xcd6425);
+    drift.material.opacity = winter ? 0.86 : 0.83;
+    drift.material.size = winter ? 0.088 : 0.132;
+    for (let i = 0; i < count * 3; i += 3) {
+      const phase = i + clock * (winter ? 1.35 : 2.4);
+      const fraction = (source[i + 1] + clock * (winter ? 0.155 : 0.235)) % 1;
+      const x = (source[i] - 0.5) * 40;
+      flakes[i] = x + Math.sin(phase) * 0.32 + fraction * 0.91;
+      flakes[i + 1] = (1 - fraction) * (winter ? 10 : 4.6) + 0.58;
+      flakes[i + 2] = (source[i + 2] - 0.5) * 40 + 0.22 * Math.cos(phase);
+    }
+    weather.setDrawRange(0, count);
+    weather.attributes.position.needsUpdate = true;
+  }
   const buildings = new Map(),
     people = new Map();
   let world, landscape, sails, village, focus;
@@ -57,6 +100,10 @@ function valleyView(canvas, onPick, onPan) {
         people.clear();
       }
       village = v;
+      const high = v.map.kind === 1;
+      scene.fog.color.setHex(high ? 0xb0c3ce : 0xd7e4dd);
+      scene.background.setHex(high ? 0x9eb9cd : 0xc6e0e9);
+      sky.color.setHex(high ? 0xd6e9ff : 0xfff9f1);
       sails = null;
       landscape = Landscape.scenery(v.map, mat);
       world = landscape.group;
@@ -66,13 +113,20 @@ function valleyView(canvas, onPick, onPan) {
     for (const s of v.map.sites) {
       const stage = v.project?.id === s.id ? Math.floor(v.project.work / 9) : null;
       if (!v.built.includes(s.id) && stage === null) continue;
-      if (['Woodland', 'Fishing pier'].includes(s.type)) continue;
+      if (s.type === 'Woodland') continue;
       const existing = buildings.get(s.id);
-      if (existing?.userData.stage === stage) continue;
+      const grave = V.graveAt(v, s.id);
+      if (s.type === 'Grave' && !grave) continue;
+      const household = s.type === 'Cottage' ? v.people.filter((p) => p.home === s.id) : [];
+      const details = grave?.id ?? household.map((p) => p.id + '-' + p.trade).join(',');
+      if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
-      const g = isField ? Landscape.field(v.map, s, mat) : Models.site(s, mat.solid, v.map.seed, stage);
-      if (!isField) g.position.set(s.x, v.map.level(s.x, s.z), s.z);
+      const g = isField
+        ? Landscape.field(v.map, s, mat)
+        : Models.site(s, mat.solid, v.map, stage, household, grave);
+      g.userData.details = details;
+      if (!isField) g.position.set(s.x, v.map.ground(s.x, s.z), s.z);
       g.userData.stage = stage;
       if (g.userData.chimney) {
         g.userData.smoke = [];
@@ -88,14 +142,30 @@ function valleyView(canvas, onPick, onPan) {
     }
     for (const [id, g] of people) {
       const p = V.person(v, id);
-      if (!p || g.userData.stage !== (p.age >= 65 ? 2 : p.age >= 16 ? 1 : 0)) {
+      if (
+        !p ||
+        g.userData.job !== p.job ||
+        g.userData.stage !== (p.age >= 65 ? 2 : p.age >= 16 ? 1 : 0)
+      ) {
         remove(g);
         people.delete(id);
       }
     }
     for (const p of v.people)
-      if (!people.has(p.id)) {
-        const g = Models.citizen(p, mat.faces);
+      if (p.age >= 3 && !people.has(p.id)) {
+        const g = Models.citizen(p, mat.faces, V.role(v, p));
+        g.userData.job = p.job;
+        if (p.job === v.map.fishing) {
+          const pole = new Models.Batch(mat.faces);
+          const tip = [0.17, 1.26, 1.13],
+            depth = v.map.kind === 2 ? 0.72 : 1.36;
+          pole.beam(0x966337, [0.17, 0.4, 0.13], tip, 0.026);
+          pole.beam(0xb3ac87, tip, [0.17, -depth, 1.42], 0.006);
+          pole.orb(0xce3e2c, 0.17, -depth + 0.04, 1.42, 0.048);
+          g.userData.rod = pole.mesh(false);
+          g.userData.rod.geometry.translate(-0.17, -0.4, -0.13);
+          g.add(g.userData.rod);
+        }
         world.add(g);
         people.set(p.id, g);
       }
@@ -140,9 +210,20 @@ function valleyView(canvas, onPick, onPan) {
   function locate(s) {
     focus = null;
     target.set(s.x, village.map.ground(s.x, s.z) + 0.97, s.z);
-    zoom = 12;
-    pitch = 0.58;
+    zoom = s.type === 'Grave' ? 4 : s.type === 'Graveyard' ? 9 : 12;
+    if (s.type.startsWith('Grave')) target.y -= 0.54;
+    if (s.type === 'Fishing pier') {
+      zoom = 5.6;
+      target.y -= 0.76;
+    }
+    pitch = s.type === 'Graveyard' ? 0.9 : 0.58;
     yaw = s.angle;
+    if (['Smithy', 'Bakehouse', 'Weaver'].includes(s.type)) {
+      zoom = 7.3;
+      pitch = 0.31;
+      yaw -= 0.21;
+      target.y += 0.18;
+    }
   }
   function pan(dx, dz) {
     if (focus) {
@@ -195,7 +276,12 @@ function valleyView(canvas, onPick, onPan) {
       { x: (x / canvas.clientWidth) * 2 - 1, y: 1 - (y / canvas.clientHeight) * 2 },
       camera,
     );
-    const hit = ray.intersectObjects([...buildings.values()], true).find((h) => h.object.isMesh);
+    const hit = ray
+      .intersectObjects(
+        [...buildings.values()].filter((g) => g.visible),
+        true,
+      )
+      .find((h) => h.object.isMesh);
     if (hit) {
       let g = hit.object;
       while (g.parent !== world) g = g.parent;
@@ -248,7 +334,7 @@ function valleyView(canvas, onPick, onPan) {
   const seasons = [
     [0xffffff, 0xffffff, 0xffffff, 0xffe2b7, 2.66],
     [0xfff4c9, 0xf9eeac, 0xffedbb, 0xffe3b6, 2.42],
-    [0xffcfaa, 0xff9c50, 0xffc997, 0xffd091, 2.12],
+    [0xffcfaa, 0xfff0db, 0xffc997, 0xffd091, 2.12],
     [0xd4deec, 0xbbc3bc, 0xcfcdd2, 0xffecd4, 1.73],
   ];
   let lastTick = -1;
@@ -269,14 +355,15 @@ function valleyView(canvas, onPick, onPan) {
       .setHex(0xffffff)
       .lerp(new T.Color(0x76ff93), season === 0 ? 1 : season === 1 ? 1 - fraction : 0);
     const transition = changed ? 1 : k * 0.24;
-    mat.ground.emissive.lerp(new T.Color(season === 3 ? 0x6c7373 : 0), transition);
-    mat.leaves.emissive.lerp(new T.Color(season === 3 ? 0x303434 : 0), transition);
+    seasonsEffect(t, clock);
     for (const [i, m] of [mat.ground, mat.leaves, mat.grass, sun].entries())
       m.color.lerp(new T.Color(scheme[i]), transition);
-    sun.intensity += (scheme[4] - sun.intensity) * k;
+    if (v.map.kind === 1) sun.color.lerp(new T.Color(0xfff5f1), 0.42);
+    sun.intensity += (scheme[4] * (v.map.kind === 1 ? 0.88 : 1) - sun.intensity) * k;
     const offsets = new Map();
     // Separate neighbours who share a doorstep or pass on a narrow lane.
     for (const p of v.people) {
+      if (p.age < 3) continue;
       const pos = V.position(v, p, t);
       for (const other of offsets.values()) {
         const dx = pos.x - other.x,
@@ -293,30 +380,41 @@ function valleyView(canvas, onPick, onPan) {
     }
     for (const p of v.people) {
       const g = people.get(p.id);
+      if (!g) continue;
       const { x, z, angle, moving } = offsets.get(p.id);
       const y = v.map.ground(x, z);
       const partner = offsets.get(p.withId);
+      const mourning = !moving && V.graveAt(v, p.to);
+      const gathering = V.attending(v, p);
+      const site = v.map.sites[p.to];
+      const look =
+        partner ||
+        (mourning || (!moving && site.type === 'Field')
+          ? site
+          : gathering
+            ? v.map.points[site.door]
+            : null);
+      const working = !moving && p.job === site.id && site.type === 'Field' && !partner && !gathering;
       const phase = t * 10 + p.id;
       g.position.set(x, y + (moving ? Math.abs(Math.sin(phase)) * 0.037 : 0), z);
-      const facing = moving
-        ? angle
-        : partner
-          ? Math.atan2(partner.x - x, partner.z - z)
-          : p.id * 2.4 + Math.PI;
+      const casting = g.userData.rod && !moving && p.to === p.job && !partner;
+
+      const facing = casting
+        ? v.map.kind === 2
+          ? -Math.PI / 2
+          : 0
+        : moving
+          ? angle
+          : look
+            ? Math.atan2(look.x - x, look.z - z)
+            : p.id * 2.4 + Math.PI;
       g.rotation.y +=
         Math.atan2(Math.sin(facing - g.rotation.y), Math.cos(facing - g.rotation.y)) *
         (changed ? 1 : k * 1.13);
-      g.scale.setScalar(p.age < 16 ? 0.61 + p.age * 0.018 : 1);
-      for (const [j, limb] of g.userData.limbs.entries()) {
-        const walking = Math.sin(phase) * [0.58, -0.51, -0.58, 0.51][j];
-        limb.rotation.x = moving
-          ? walking
-          : j % 2
-            ? partner
-              ? -0.91 + 0.38 * Math.sin(t * 4 + j)
-              : -0.1 + 0.046 * Math.sin(t * 2 + p.id)
-            : 0;
-      }
+      const size = p.age < 16 ? 0.54 + p.age * 0.027 : 1;
+      const { height, width } = g.userData;
+      g.scale.set(width * size, height * size, width * size);
+      Models.animate(g, p, clock, { moving, casting, gathering, mourning, working, chatting: !!partner });
     }
     const who = people.get(focus);
     if (who) target.copy(who.position).add(new T.Vector3(0, 0.45, 0));
@@ -345,7 +443,9 @@ function valleyView(canvas, onPick, onPan) {
     landscape.flock.forEach(
       (head, i) => (head.rotation.x = 0.3 + 0.85 * Math.max(0, Math.sin(clock * 0.95 + 5 * i))),
     );
-    const selected = people.get(selection?.person);
+    const selected =
+      people.get(selection?.person) ||
+      (V.graveAt(v, selection?.site) ? buildings.get(selection.site) : null);
     ring.visible = !!selected;
     if (selected) ring.position.copy(selected.position).add(new T.Vector3(0, 0.045, 0));
     for (const [id, g] of buildings) {
@@ -358,22 +458,35 @@ function valleyView(canvas, onPick, onPan) {
         sprite.scale.setScalar(0.2 + u * 0.74);
       }
     }
-    if (who) {
-      const dir = target.clone().sub(camera.position);
-      ray.set(camera.position, dir.clone().normalize());
-      ray.far = dir.length() - 0.15;
-      for (const g of buildings.values()) {
-        if (
-          ray.intersectObjects(
-            g.children.filter((child) => child.isMesh),
-            false,
-          ).length
-        )
-          g.visible = false;
+    const inspected = v.map.sites[selection?.site];
+    const upClose =
+      inspected && radius < 13 && Math.hypot(inspected.x - target.x, inspected.z - target.z) < 0.2;
+    if (who || upClose) {
+      // Check both edges of a shopfront. A roof can miss the centre
+      // line but still obscure the oven or anvil.
+      const wide = upClose && ['Bakehouse', 'Smithy', 'Weaver'].includes(inspected.type);
+      for (const side of wide ? [-1, 0, 1] : [0]) {
+        const dir = target.clone();
+        if (upClose) dir.y -= 0.6;
+        dir.x += side * Math.cos(angle);
+        dir.z -= side * Math.sin(angle);
+        dir.sub(camera.position);
+        ray.set(camera.position, dir.clone().normalize());
+        ray.far = dir.length() - 0.15;
+        for (const g of buildings.values()) {
+          if (!g.visible || (upClose && g.userData.site === inspected.id)) continue;
+          if (
+            ray.intersectObjects(
+              g.children.filter((child) => child.isMesh),
+              false,
+            ).length
+          )
+            g.visible = false;
+        }
       }
       ray.far = Infinity;
     }
-    renderer.render(scene, camera);
+    paint(scene, camera);
     return angle;
   }
   return { render, follow, locate, tag, reset, magnify, rotate, pan };

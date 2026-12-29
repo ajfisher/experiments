@@ -2,9 +2,10 @@
 // The same compact rows back local autosaves and compressed, serverless links.
 const Share = ((land, sim) => {
   const keys =
-    'id first last age span home job trait wish from to depart arrive until links withId meeting'.split(
+    'id first last age span home job trait wish from to depart arrive until links withId meeting parents partner trade'.split(
       ' ',
     );
+  const memorialKeys = 'id first last home age trade trait partner parents died'.split(' ');
   function pack(v) {
     return JSON.stringify([
       v.map.seed,
@@ -17,6 +18,9 @@ const Share = ((land, sim) => {
       v.project ? [v.project.id, v.project.work] : null,
       v.news,
       v.people.map((p) => keys.map((k) => p[k])),
+      v.graves.map((p) => memorialKeys.map((k) => p[k])),
+      v.gathering,
+      v.map.revision,
     ]);
   }
   function check(ok) {
@@ -24,7 +28,11 @@ const Share = ((land, sim) => {
   }
   function unpack(data) {
     check(typeof data === 'string' && data.length <= 32000);
-    const [seed, kind, tick, rng, next, food, built, site, news, rows] = JSON.parse(data);
+    const state = JSON.parse(data),
+      legacy = state.length === 10;
+    check(Array.isArray(state) && (legacy || state.length === 12 || state.length === 13));
+    const [seed, kind, tick, rng, next, food, built, site, news, rows, graves = [], gathering = null] =
+      state;
     const int = (n, max = 4294967295, min = 0) => Number.isInteger(n) && n >= min && n <= max;
     check(
       int(seed) &&
@@ -36,7 +44,9 @@ const Share = ((land, sim) => {
         food >= 0 &&
         food <= 150,
     );
-    const map = land.make(seed, kind);
+    const revision = state.length === 13 ? state[12] : 0;
+    check(int(revision, 1));
+    const map = land.make(seed, kind, revision);
     const plot = (n) => int(n, map.sites.length - 1);
     check(
       Array.isArray(built) &&
@@ -44,6 +54,8 @@ const Share = ((land, sim) => {
         built.every(plot) &&
         new Set(built).size === built.length,
     );
+    if (legacy) built.push(...map.sites.slice(map.yard).map((s) => s.id));
+    if (!built.includes(map.fishing) && map.fishing !== map.wild) built.push(map.fishing);
     check(map.sites.every((s) => s.required || built.includes(s.id)));
     check(
       site === null ||
@@ -59,18 +71,46 @@ const Share = ((land, sim) => {
             int(e[0], tick) &&
             typeof e[1] === 'string' &&
             e[1].length < 180 &&
-            int(e[2], next - 1),
+            int(e[2], next - 1) &&
+            (e.length === 3 || (e.length === 5 && (e[3] === null || plot(e[3])) && int(e[4], next - 1))),
         ),
     );
     check(Array.isArray(rows) && int(rows.length, 40, 1));
-    const v = { map, tick, rng, next, food, built, project, news, people: [] };
+    const v = { map, tick, rng, next, food, built, project, news, people: [], graves: [], gathering };
+    const validFamily = (p) =>
+      int(p.partner, next - 1) &&
+      p.partner !== p.id &&
+      Array.isArray(p.parents) &&
+      p.parents.length <= 2 &&
+      p.parents.every((n) => int(n, next - 1, 1) && n !== p.id) &&
+      built.includes(p.trade);
+    check(Array.isArray(graves) && graves.length <= 12);
+    for (const row of graves) {
+      check(Array.isArray(row) && row.length === memorialKeys.length);
+      const g = Object.fromEntries(memorialKeys.map((k, i) => [k, row[i]]));
+      check(
+        int(g.id, next - 1, 1) &&
+          !sim.relative(v, g.id) &&
+          int(g.first, sim.first.length - 1) &&
+          int(g.last, sim.last.length - 1) &&
+          int(g.age, 91) &&
+          int(g.died, tick) &&
+          int(g.trait, 2) &&
+          built.includes(g.home) &&
+          map.sites[g.home].type === 'Cottage' &&
+          validFamily(g),
+      );
+      v.graves.push(g);
+    }
     const visible = (i) => built.includes(i) || i === project?.id;
     for (const row of rows) {
-      check(Array.isArray(row) && row.length === keys.length);
+      check(Array.isArray(row) && row.length === keys.length - (legacy ? 3 : 0));
       const p = Object.fromEntries(keys.map((k, i) => [k, row[i]]));
+      if (legacy) Object.assign(p, { parents: [], partner: 0, trade: p.job });
+      check(validFamily(p));
       check(
         int(p.id, next - 1, 1) &&
-          !sim.person(v, p.id) &&
+          !sim.relative(v, p.id) &&
           int(p.first, sim.first.length - 1) &&
           int(p.last, sim.last.length - 1),
       );
@@ -92,6 +132,38 @@ const Share = ((land, sim) => {
       );
       check(p.links.every((l) => Array.isArray(l) && int(l[0], next - 1, 1) && int(l[1], 6, -6)));
       v.people.push(p);
+    }
+    if (legacy) {
+      sim.founders(v);
+      for (const p of v.people.filter((p) => p.age < 3)) {
+        for (const q of v.people) if (q.withId === p.id) q.withId = 0;
+        Object.assign(p, {
+          from: p.home,
+          to: p.home,
+          arrive: tick,
+          depart: tick,
+          until: tick + 1,
+          withId: 0,
+          job: 0,
+        });
+      }
+    }
+    for (const p of v.people) {
+      check(!p.partner || sim.person(v, p.partner)?.partner === p.id);
+      check(p.age >= 3 || (p.from === p.home && p.to === p.home && !p.job && !p.withId));
+    }
+    if (gathering !== null) {
+      check(Array.isArray(gathering) && gathering.length === 5);
+      const [occasion, id, where, end, guests] = gathering;
+      check(
+        ['Celebrating the wedding of', 'Welcoming', 'Remembering'].includes(occasion) &&
+          sim.relative(v, id) &&
+          built.includes(where) &&
+          int(end, tick + 23, tick + 1) &&
+          Array.isArray(guests) &&
+          guests.length <= 6 &&
+          guests.every((n) => int(n, next - 1, 1)),
+      );
     }
     check(sim.homes(v).every((h) => v.people.filter((p) => p.home === h.id).length <= 4));
     return v;

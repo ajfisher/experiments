@@ -110,6 +110,19 @@
     $('season').textContent = season;
     $('seasonIcon').innerHTML = icon(season.toLowerCase());
     $('year').textContent = 'Year ' + V.yearAt(v.tick);
+    const gathering = $('gathering');
+    gathering.hidden = !v.gathering;
+    if (v.gathering) {
+      const [occasion, id, where] = v.gathering;
+      const p = V.relative(v, id);
+      const spouse = V.relative(v, p.partner);
+      const label =
+        occasion === 'Celebrating the wedding of' && spouse
+          ? V.first[p.first] + ' & ' + V.first[spouse.first] + ' · Wedding'
+          : occasion + ' ' + V.name(p);
+      gathering.innerHTML = icon('people') + label + icon('next');
+      gathering.onclick = () => goTo(where);
+    }
     $('dot').hidden = !v.news.length || v.news[0][0] <= seen;
     if (panel === 'person' || panel === 'site' || panel === 'roster' || panel === 'news') refresh();
   }
@@ -152,7 +165,8 @@
   function face(p) {
     const fill = hex(Models.skin[p.first % 4]);
     const hair = p.age >= 65 ? '#c4bdb1' : hex(Models.hair[p.last % 5]);
-    const shirt = hex(Models.tunics[p.id % 8]);
+    const { robe, hat, beard, trim } = Models.look(p, p.died != null ? V.trade(v, p) : V.role(v, p));
+    const shirt = hex(robe);
     return `<svg class="face" viewBox="0 0 40 40" aria-hidden="true">
       <path fill="${shirt}" d="M2 42q2-14 18-14t18 14z"/>
       <path fill="#ecdab9" d="M12 29l8 8 8-8z"/>
@@ -161,7 +175,9 @@
       <path fill="${hair}" d="M9 17Q6 5 19 5t12 12q-7-1-10-6-5 5-12 6"/>
       <path d="M16 19v1m8-1v1" stroke="#382b1c" stroke-width="2" stroke-linecap="round"/>
       <path d="M18 25q2 1 4 0" fill="none" stroke="#904438"/>
-      ${p.id % 3 === 0 ? '<path fill="#dbb066" d="M3 14l8-3 2-7h14l2 7 8 3z"/>' : ''}
+      ${beard ? `<path fill="${hair}" d="M10 21q10 9 20 0Q27 33 20 33T10 21"/>` : ''}
+      ${hat === 'linen' || hat === 'cap' || hat === 'hood' ? `<path fill="${hat === 'linen' ? '#f1deba' : hex(trim)}" d="M8 15Q8 3 20 3t12 12q-12-5-24 0"/>` : ''}
+      ${hat === 'straw' ? '<path fill="#dbb066" d="M3 14l8-3 2-7h14l2 7 8 3z"/>' : ''}
     </svg>`;
   }
   const row = (p, sub) =>
@@ -171,6 +187,110 @@
   function conversation(p) {
     const words = V.words(v, p);
     return words ? '<q>' + words + '</q>' : '';
+  }
+  // Keep arbitrary chronicle text from saves out of HTML. Only known people and
+  // places become buttons. An old entry can still point to a memorial.
+  function linkEntry(span, [, text, subject, location, second]) {
+    const links = [];
+    function match(label, key, id) {
+      const at = text.search(new RegExp('\\b' + label + '\\b'));
+      if (at < 0 || links.some((l) => at < l.end && at + label.length > l.at)) return false;
+      links.push({ at, end: at + label.length, label, key, id });
+      return true;
+    }
+    for (const id of [subject, second]) {
+      const p = V.relative(v, id);
+      if (p) match(V.name(p), 'jump', id) || match(V.first[p.first], 'jump', id);
+    }
+    for (const site of location != null
+      ? [v.map.sites[location]]
+      : v.map.sites.slice(0, v.map.yard + 1)) {
+      if ((v.built.includes(site.id) || v.project?.id === site.id) && match(site.label, 'place', site.id))
+        break;
+    }
+    let at = 0;
+    for (const link of links.sort((a, b) => a.at - b.at)) {
+      const b = document.createElement('button');
+      b.dataset[link.key] = link.id;
+      b.textContent = link.label;
+      span.append(text.slice(at, link.at), b);
+      at = link.end;
+    }
+    span.append(text.slice(at));
+  }
+  const deathDate = (p) => (p.died ? 'Year ' + V.yearAt(p.died) : 'Before the founding');
+  function memorial(g) {
+    return `<div class="bio">${face(g)}<div><strong>${V.trade(v, g)} · Aged ${g.age}</strong><small>${deathDate(g)}</small></div></div>
+    <p>Remembered as a ${V.traits[g.trait].toLowerCase()} neighbour of ${v.map.sites[g.home].label}.</p>
+    <button class="primary" id="locate">${icon('follow')}View resting place</button>
+    ${web(g)}${placeButton(g.home, 'Former home')}`;
+  }
+  let expanded = false;
+  function web(p) {
+    const kin = V.kin(v, p);
+    const related = (label) => kin.filter(([, tie]) => tie === label).map(([q]) => q);
+    const parents = related('Parent'),
+      children = related('Child');
+    const spouses = kin.filter(([, tie]) => tie.endsWith('artner'));
+    const siblings = related('Sibling');
+    function node(q, tie) {
+      if (!q) return '<span class="unknown">Unrecorded<small>Parent</small></span>';
+      const label = tie + (q.died != null ? ' · Memorial' : ' · ' + q.age);
+      const body = face(q) + '<span>' + V.name(q) + '<small>' + label + '</small></span>';
+      return q === p
+        ? '<strong>' + body + '</strong>'
+        : '<button class="kin" data-jump="' + q.id + '">' + body + '</button>';
+    }
+    const tier = (nodes, kind = '') =>
+      nodes.length ? '<section class="' + kind + '">' + nodes.join('') + '</section>' : '';
+    const more = (people, relation, label) => {
+      const extended = people.flatMap((q) =>
+        V.kin(v, q)
+          .filter(([, tie]) => tie === relation)
+          .map(([r]) => r),
+      );
+      return [...new Set(extended)].filter((q) => q !== p).map((q) => node(q, label));
+    };
+    const previous = parents.map((q) => node(q, 'Parent'));
+    if (parents.length === 1) previous.push(node(null));
+    if (!kin.length) return '<h3>Family</h3><small>No family recorded here.</small>';
+    const grandparents = more(parents, 'Parent', 'Grandparent'),
+      grandchildren = more(children, 'Child', 'Grandchild');
+    const toggle =
+      grandparents.length || grandchildren.length
+        ? '<button id="depth" aria-expanded="' +
+          expanded +
+          '">' +
+          (expanded ? '− Fewer generations' : '+ More generations') +
+          '</button>'
+        : '';
+    return (
+      '<h3 class="treeHeader">Family ' +
+      toggle +
+      '</h3><div class="web">' +
+      (expanded ? tier(grandparents) : '') +
+      tier(previous) +
+      tier([node(p, 'Self'), ...spouses.map(([q, tie]) => node(q, tie))], 'couple') +
+      tier(children.map((q) => node(q, 'Child'))) +
+      (expanded ? tier(grandchildren) : '') +
+      tier(
+        siblings.map((q) => node(q, 'Sibling')),
+        'siblings',
+      ) +
+      '</div>'
+    );
+  }
+  function jump(id) {
+    const p = V.relative(v, id);
+    if (!p) return;
+    if (p.died != null) return goTo(V.stone(v, p));
+    inspect(id);
+    if (p.age < 3) view.locate(v.map.sites[p.home]);
+    else toggleFollow();
+  }
+  function goTo(id) {
+    site(id);
+    view.locate(v.map.sites[id]);
   }
   function refresh(force = false) {
     if (!panel) return;
@@ -185,44 +305,71 @@
         return;
       }
       title = V.name(p);
-      if (!force && $('activity') && body.dataset.id === p.id + '-' + p.job) {
+      if (!force && $('activity') && body.dataset.id === p.id + '-' + p.job + '-' + (p.age < 3)) {
         $('activity').innerHTML = V.action(v, p) + conversation(p);
-        $('follow').innerHTML =
-          icon('follow') + (following ? 'Stop following' : 'Follow ' + V.first[p.first]);
+        if ($('follow'))
+          $('follow').innerHTML =
+            icon('follow') + (following ? 'Stop following' : 'Follow ' + V.first[p.first]);
         $('job').textContent = V.role(v, p) + ' · Age ' + p.age;
-        $('relations').innerHTML = relations(p);
+        const ties = relations(p);
+        if (ties !== refresh.ties) $('relations').innerHTML = refresh.ties = ties;
         return;
       }
-      body.dataset.id = p.id + '-' + p.job;
+      body.dataset.id = p.id + '-' + p.job + '-' + (p.age < 3);
       html = `<div class="bio">${face(p)}<div><strong id="job">${V.role(v, p)} · Age ${p.age}</strong><small>${V.traits[p.trait]} · ${v.map.sites[p.home].label}</small></div></div>
         <div class="status"><i>${icon('people')}</i><span id="activity">${V.action(v, p)}${conversation(p)}</span></div>
-        <button class="primary" id="follow">${icon('follow')}${following ? 'Stop following' : 'Follow ' + V.first[p.first]}</button>
+        ${
+          p.age < 3
+            ? `<button class="primary" data-place="${p.home}">${icon('house')}Visit home</button>`
+            : `<button class="primary" id="follow">${icon('follow')}${following ? 'Stop following' : 'Follow ' + V.first[p.first]}</button>
         <label for="wish">Encourage</label>
         <select id="wish">${V.wishes.map((t, i) => `<option value="${i}" ${i === p.wish ? 'selected' : ''}>${t}</option>`).join('')}</select>
-        <small>A gentle preference for future visits.</small>
-        <h3>Neighbours</h3><div id="relations">${relations(p)}</div>${placeButton(p.home, 'Home')}${p.job ? placeButton(p.job, 'Workplace') : ''}`;
+        <small>A gentle preference for future visits.</small>`
+        }
+        <div id="relations">${(refresh.ties = relations(p))}</div>${placeButton(p.home, 'Home')}${p.job ? placeButton(p.job, 'Workplace') : ''}`;
     } else if (panel === 'site') {
       const s = v.map.sites[selection.site],
         building = s.id === v.project?.id;
       title = s.label;
       const list = v.people.filter((p) => p.home === s.id || (p.job === s.id && p.job) || p.to === s.id);
-      html =
-        `<button class="primary" id="locate">${icon('follow')}View up close</button>
+      const g = V.graveAt(v, s.id);
+      if (s.type === 'Graveyard') {
+        html =
+          `<button class="primary" id="locate">${icon('follow')}View graveyard</button>
+        <h3>In remembrance</h3>` +
+          (v.graves
+            .slice()
+            .sort((a, b) => b.died - a.died)
+            .map(
+              (g) =>
+                `<button class="row" data-jump="${g.id}">${face(g)}<span>${V.name(g)}<small>${V.trade(v, g)} · ${deathDate(g)}</small></span>${icon('next')}</button>`,
+            )
+            .join('') || '<p>No burials recorded yet.</p>');
+      } else if (g) {
+        title = V.name(g);
+        html =
+          memorial(g) +
+          (list.length
+            ? '<h3>Paying respects</h3>' + list.map((p) => row(p, V.action(v, p))).join('')
+            : '');
+      } else
+        html =
+          `<button class="primary" id="locate">${icon('follow')}View up close</button>
       <h3>${building ? 'Under construction · ' + Math.floor((v.project.work / 27) * 100) + '%' : s.type === 'Cottage' ? 'Household and guests' : 'Workers and visitors'}</h3>` +
-        (list
-          .map((p) =>
-            row(
-              p,
-              p.home === s.id
-                ? 'Resident'
-                : p.job && p.job === s.id
-                  ? V.role(v, p)
-                  : p.arrive > v.tick
-                    ? 'On the way'
-                    : 'Visiting',
-            ),
-          )
-          .join('') || '<p>All quiet here for now.</p>');
+          (list
+            .map((p) =>
+              row(
+                p,
+                p.home === s.id
+                  ? 'Resident'
+                  : p.job && p.job === s.id
+                    ? V.role(v, p)
+                    : p.arrive > v.tick
+                      ? 'On the way'
+                      : 'Visiting',
+              ),
+            )
+            .join('') || '<p>All quiet here for now.</p>');
     } else if (panel === 'roster') {
       title = 'Villagers · ' + v.people.length;
       html = v.people
@@ -234,15 +381,20 @@
       title = 'Chronicle';
       seen = v.tick;
       $('dot').hidden = true;
-      html = v.news
-        .map(
-          ([t]) =>
-            `<div class="entry"><small>${V.seasons[V.seasonAt(t)]} · Year ${V.yearAt(t)}</small><span></span></div>`,
-        )
-        .join('');
+      html =
+        (v.gathering
+          ? `<button class="primary" data-place="${v.gathering[2]}">${$('gathering').innerHTML}</button>`
+          : '') +
+        `<button class="outline" data-place="${v.map.yard}">${icon('book')}Visit the graveyard</button>` +
+        v.news
+          .map(
+            ([t]) =>
+              `<div class="entry"><small>${V.seasons[V.seasonAt(t)]} · Year ${V.yearAt(t)}</small><span></span></div>`,
+          )
+          .join('');
     } else if (panel === 'village') {
       title = v.map.name;
-      html = `<p>${Land.kinds[v.map.kind]} · Seed ${v.map.seed}</p>
+      html = `<p>${Land.kinds[v.map.kind]} · ${v.map.pattern} · Seed ${v.map.seed}</p>
         <div class="status">${V.fields(v).length} fields · ${V.homes(v).length} cottages · ${Math.round(v.food)} food</div>
         <h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
         <h3>New village</h3>
@@ -253,6 +405,7 @@
     } else if (panel === 'help') {
       title = 'Field guide';
       html = `<h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
+      <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. The graveyard holds twelve stones, renewed as generations pass.</p>
       <h3>Look around</h3><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
       <h3>Let time pass</h3><p>One minute is a year at 1×. The village runs while this tab is visible. Food, homes and harvests shape how many people stay. New workshops appear as the village grows.</p>
       <p>${shared ? 'You’re visiting a shared village. Use Share to keep your changes.' : 'This village saves on this device. Choose its name to start another landscape.'}</p>
@@ -271,7 +424,7 @@
     body.innerHTML = html;
     body.scrollTop = scroll;
     if (panel === 'news')
-      body.querySelectorAll('.entry span').forEach((span, i) => (span.textContent = v.news[i][1]));
+      body.querySelectorAll('.entry span').forEach((span, i) => linkEntry(span, v.news[i]));
     if (panel === 'share') {
       const code = $('code'),
         copy = $('copy');
@@ -285,14 +438,18 @@
   }
   function relations(p) {
     return (
-      p.links
-        .map(([id, n]) => {
-          const q = V.person(v, id);
-          return q
-            ? row(q, n >= 3 ? 'Friend' : n < 0 ? 'Dislikes' : n > 0 ? 'Friendly' : 'Acquaintance')
-            : '';
-        })
-        .join('') || '<small>Still getting to know the village.</small>'
+      web(p) +
+      (p.age < 3
+        ? ''
+        : '<h3>Neighbours</h3>' +
+          (p.links
+            .map(([id, n]) => {
+              const q = V.person(v, id);
+              return q
+                ? row(q, n >= 3 ? 'Friend' : n < 0 ? 'Dislikes' : n > 0 ? 'Friendly' : 'Acquaintance')
+                : '';
+            })
+            .join('') || '<small>Still getting to know the village.</small>'))
     );
   }
   function start(world, isShared) {
@@ -309,7 +466,13 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.person) inspect(Number(b.dataset.person));
+    if (b.id === 'depth') {
+      expanded = !expanded;
+      refresh(true);
+      $('depth')?.focus({ preventScroll: true });
+    } else if (b.dataset.jump) jump(Number(b.dataset.jump));
+    else if (b.dataset.place) goTo(Number(b.dataset.place));
+    else if (b.dataset.person) inspect(Number(b.dataset.person));
     else if (b.dataset.site) site(Number(b.dataset.site));
     else if (b.id === 'follow') toggleFollow();
     else if (b.id === 'locate') view.locate(v.map.sites[selection.site]);

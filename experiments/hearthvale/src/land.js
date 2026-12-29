@@ -45,7 +45,7 @@ const Land = (() => {
       return seed / 4294967296;
     };
   }
-  function make(seed, kind) {
+  function make(seed, kind, revision = 1) {
     const roll = random(seed),
       jitter = (v) => (2 * roll() - 1) * v;
     const pick = (a) => a[Math.floor(roll() * a.length)];
@@ -55,13 +55,40 @@ const Land = (() => {
       bend = jitter(0.12);
     const high = kind === 1,
       coast = kind === 2;
+    // Keep the first view and previous saves stable. Use an independent
+    // stream for the street plan, meanders and topography.
+    const design = random(Math.imul(seed ^ 921, 18687) ^ (kind * 4189));
+    const varied = revision === 1 && !original;
+    const plan = varied ? Math.floor(design() * 3) : 0;
+    const pattern = ['Market ring', 'Riverside rows', 'Long street'][plan];
+    const creek =
+      plan === 1 ? (x) => -8.35 - 0.21 * sin(x * 0.8 + phase) - Math.max(0, x - 5.8) * 0.31 : null;
+    const branch = varied && !coast && plan === 2;
+    const flow = varied ? 0.56 + 0.77 * design() : 1;
     const bank = (z) =>
       Math.min(
         -9.68 - Math.max(0, Math.abs(z) - 10) * 0.29,
-        -11.5 + 1.32 * sin(z * 0.27 + phase) + z * (0.1 + bend) + (coast ? 0.65 * sin(z * 0.54) : 0),
+        -11.5 +
+          (varied ? 1.95 : 1.32) * sin(z * 0.27 + phase) +
+          z * (0.1 + bend) +
+          (coast ? 0.65 * sin(z * 0.54) : 0),
       );
-    const width = (z) => (coast ? 95 : (high ? 3.7 : 5.1) + 0.65 * cos(z * 0.42 + phase));
-    const river = (x, z) => Math.max(x - bank(z), bank(z) - width(z) - x);
+    const width = (z) => (coast ? 95 : (high ? 3.7 : 5.1) * flow + 0.65 * cos(z * 0.42 + phase));
+    const river = (x, z) => {
+      const near = bank(z),
+        far = near - width(z);
+      let d = Math.max(x - near, far - x);
+      if (creek && x >= near - 1.2) d = Math.min(d, Math.abs(z - creek(x)) - 0.86);
+      if (branch && z < -1) {
+        // A split in the current forms a wooded island above the bridge.
+        const split = Math.min(1, (-1 - z) * 0.21);
+        const bend = split * (3.7 + 1.45 * sin(z * 0.39 + phase));
+        d = Math.min(d, Math.abs(x - far + bend - 0.84) - 1.38);
+      }
+      return d;
+    };
+    const shelf = design() < 0.5 ? -1 : 1;
+    const lift = varied ? (high ? 1.95 : 1.03) * (0.6 + design() * 0.7) : 0;
     const level = (x, z) => {
       const d = hypot(x, z),
         r = river(x, z);
@@ -75,11 +102,18 @@ const Land = (() => {
         0.62 +
         knoll * knoll * 0.86 +
         relief * 0.14 +
+        lift * Math.min(1, Math.max(0, (shelf * z - 2) / 8)) +
+        (high && varied ? Math.max(0, Math.min(1, (d - 12) / 8)) * (1.7 + 0.78 * relief) : 0) +
         Math.min(hills * 0.126, 1.5) * (high ? 2.1 : 1) * (1.35 + 0.72 * relief) +
         Math.min(1, Math.max(0, (d - 19) * 0.07)) *
           (high ? 6 : 2.4) *
           (1 + sin(z * 0.14 + phase) * cos(x * 0.19));
       const lowBank = Math.min(1, Math.max(0, (r - 1.4) / 3));
+      if (high && varied && x < bank(z) - width(z)) {
+        const quarry = sites[wild];
+        const slope = Math.min(1, Math.max(0, (hypot(x - quarry.x, z - quarry.z) - 2.6) / 2.9));
+        return 0.66 + (land - 0.66) * slope * lowBank;
+      }
       return -0.5 + (1.16 + (land - 0.66) * lowBank) * Math.min(1, Math.max(0, (r + 0.92) / 2.05));
     };
     const points = [],
@@ -132,13 +166,23 @@ const Land = (() => {
           [7, 2],
           [10, 5],
         ][Math.floor(layout() * 4)];
-    const turn = original ? 0 : (layout() - 0.5) * 0.25;
+    const turn = original || plan ? 0 : (layout() - 0.5) * 0.25;
+    // Indexing by the same twelve junctions keeps routes and building IDs
+    // independent of whether this is a green or a pair of facing streets.
+    const rowX = [0, 2.15, 6.35, 6.35, 6.35, 2.15, 0, -2.15, -6.35, -6.35, -6.35, -2.15];
+    const rowZ = [-3.55, -3.55, -3.55, 0, 3.55, 3.55, 3.55, 3.55, 3.55, 0, -3.55, -3.55];
+    const shift = plan ? (design() - 0.5) * 0.82 : 0;
     for (let i = 0; i < 12; i++) {
       const a = (i * PI) / 6 + turn + ((i % 3) - 1) * 0.041 + jitter(0.027),
         r = 4.99 + jitter(0.34);
       const x = sin(a),
         z = -cos(a);
-      const n = node(x * r, z * r, i % 3 ? null : 0);
+      const slot = plan === 2 ? (i + 9) % 12 : i;
+      const sx = rowX[slot],
+        sz = rowZ[slot] + shift;
+      const u = plan === 1 ? sx : plan === 2 ? -sz : x * r;
+      const w = plan === 1 ? sz : plan === 2 ? sx : z * r;
+      const n = node(u, w, i % 3 ? null : 0);
       if (i) edges.push([n, ring[i - 1]]);
       ring.push(n);
       if (i % 3) {
@@ -151,7 +195,19 @@ const Land = (() => {
               : i === 11
                 ? 'Windmill'
                 : 'Cottage';
-        plot(t, x * radius, z * radius, n, 0, atan2(-x, -z) + jitter(0.15));
+        if (plan) {
+          const sign = Math.sign(rowZ[slot]),
+            setback = sign * (2.03 + design() * 0.52);
+          const face = plan === 1 ? (sign < 0 ? 0 : PI) : (sign * PI) / 2;
+          plot(
+            t,
+            u + (plan === 1 ? jitter(0.23) : -setback),
+            w + (plan === 2 ? jitter(0.23) : setback),
+            n,
+            0,
+            face + jitter(0.12),
+          );
+        } else plot(t, x * radius, z * radius, n, 0, atan2(-x, -z) + jitter(0.15));
       }
     }
     edges.push([ring[11], ring[0]]);
@@ -180,14 +236,16 @@ const Land = (() => {
         ],
       ],
     ]) {
-      const a = (spoke * PI) / 6 + turn + jitter(0.105),
+      const a = (spoke * PI) / 6 + turn + (plan ? 0 : jitter(0.105)),
         x = sin(a),
         z = -cos(a);
       let near = ring[spoke];
       for (const [i, row] of rows.entries()) {
-        const r = (i ? 15.8 : 10.76) + jitter(0.32);
-        const px = x * r,
-          pz = z * r;
+        const r =
+          (i ? 15.8 : 10.76) + jitter(0.32) + (plan ? (creek && spoke === 0 ? 1.5 : design() * 1.5) : 0);
+        const kink = plan && i ? (design() - 0.5) * 2.4 : 0;
+        const px = x * r + z * kink,
+          pz = z * r - x * kink;
         near = node(px, pz, near);
         for (const side of [-1, 1]) {
           const [t, req] = row.slice(side < 0 ? 0 : 2);
@@ -208,11 +266,45 @@ const Land = (() => {
     const approach = node(-7.75, bz * 0.56, ring[9]),
       pier = node(bx, bz, approach);
     const end = coast ? bx - 4 : bank(bz) - width(bz) - 1.43;
-    const far = node(end, bz, pier);
-    plot(coast ? 'Fishing pier' : 'Woodland', end, bz, null);
+    const middle = (end + bx) / 2;
+    const landing = coast ? pier : node(middle, bz, pier);
+    const far = node(end, bz, landing);
+    if (high && varied) plot('Quarry', end - 1.65, bz, null, 0, PI / 2);
+    else plot(coast ? 'Fishing pier' : 'Woodland', end, bz, null);
     sites.at(-1).door = far;
+    const wild = sites.length - 1,
+      yard = sites.length;
+    // Append plots so earlier saves keep exactly the same building numbers.
+    plot('Graveyard', 9, 9, null);
+    const fork = node(
+      plan === 1 ? 4.24 : plan === 2 ? 3.55 - shift : 3.6,
+      plan === 1 ? 3.55 + shift : plan === 2 ? 4.24 : 3.6,
+      ring[4],
+    );
+    edges.push([fork, ring[5]]);
+    const laneEnd = plan === 1 ? node(4.24, 7.35, fork) : plan === 2 ? node(7.35, 4.24, fork) : fork;
+    const gate = node(6.95, 7.05, laneEnd);
+    sites[yard].door = gate;
+    const roadCount = edges.length;
+    for (let row = 0; row < 3; row++) {
+      const z = 7.72 + 1.15 * row,
+        lane = node(7, z + 0.61, gate);
+      for (let col = 0; col < 4; col++) {
+        const x = 7.65 + col * 0.92;
+        plot('Grave', x, z, null);
+        sites.at(-1).door = node(x, z + 0.61, lane);
+      }
+    }
+    if (!coast) {
+      plot('Fishing pier', middle, bz + 1.35, null);
+      sites.at(-1).door = node(middle, bz + 1.35, landing);
+    }
+    const fishing = coast ? wild : sites.length - 1;
     const bridge = { bx, bz, end };
     function ground(x, z) {
+      if (creek && Math.abs(x) < 0.96 && Math.abs(z - creek(0)) < 2.1)
+        return 0.75 + 0.14 * cos((z - creek(0)) * 0.75);
+      if (!coast && Math.abs(x - middle) < 0.99 && z > bz + 0.76 && z < bz + 1.97) return 1.36;
       if (x <= bx && x >= end && Math.abs(z - bz) < 0.96)
         return 0.72 + Math.sin(((x - end) / (bx - end)) * PI) * 0.64;
       return level(x, z);
@@ -244,7 +336,27 @@ const Land = (() => {
         return { path, length: dist[a.door][b.door] };
       }),
     );
-    return { name, kind, seed, bank, width, river, level, ground, points, sites, edges, bridge, routes };
+    return {
+      name,
+      kind,
+      seed,
+      bank,
+      creek,
+      pattern,
+      revision,
+      width,
+      river,
+      level,
+      ground,
+      points,
+      sites,
+      edges: edges.slice(0, roadCount),
+      bridge,
+      routes,
+      wild,
+      fishing,
+      yard,
+    };
   }
   return { make, random, kinds, firstSeed };
 })();

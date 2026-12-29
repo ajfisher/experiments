@@ -18,11 +18,74 @@ const Village = ((land) => {
     Weaver: ['Weaver', 'Weaving linen'],
     Field: ['Farmer', 'Tending crops'],
     Woodland: ['Forester', 'Gathering firewood'],
+    Quarry: ['Quarry worker', 'Cutting stone'],
     'Fishing pier': ['Fisher', 'Casting a line'],
   };
   const seasonAt = (t) => Math.floor(t / 15) % 4;
   const yearAt = (t) => 1 + Math.floor(t / 60);
   const person = (v, id) => v.people.find((p) => p.id === id);
+  const relative = (v, id) => person(v, id) || v.graves.find((g) => g.id === id);
+  const graveAt = (v, id) => v.graves[id - v.map.yard - 1];
+  const stone = (v, p) => v.map.yard + 1 + v.graves.indexOf(p);
+  const trade = (v, p) => trades[v.map.sites[p.trade]?.type]?.[0] || 'Villager';
+  function kin(v, p) {
+    const family = [];
+    for (const q of [...v.people, ...v.graves]) {
+      if (p === q) continue;
+      const tie = p.parents.includes(q.id)
+        ? 'Parent'
+        : q.parents.includes(p.id)
+          ? 'Child'
+          : p.partner === q.id || q.partner === p.id
+            ? q.died != null
+              ? 'Late partner'
+              : 'Partner'
+            : p.parents.some((id) => q.parents.includes(id))
+              ? 'Sibling'
+              : '';
+      if (tie) family.push([q, tie]);
+    }
+    return family;
+  }
+  function ancestors(v, p) {
+    return [...p.parents, ...p.parents.flatMap((id) => relative(v, id)?.parents || [])];
+  }
+  function canMarry(v, a, b) {
+    if (
+      a.age < 18 ||
+      b.age < 18 ||
+      a.partner ||
+      b.partner ||
+      a.last === b.last ||
+      Math.abs(a.age - b.age) > 10
+    )
+      return false;
+    const family = [a.id, ...ancestors(v, a)];
+    return ![b.id, ...ancestors(v, b)].some((id) => family.includes(id));
+  }
+  function founders(v) {
+    for (const [a, b, child] of [
+      [1, 8, 15],
+      [2, 9, 16],
+      [4, 11, 18],
+      [10, 0, 3],
+      [10, 0, 17],
+      [12, 0, 5],
+      [5, 0, 19],
+      [6, 0, 13],
+      [14, 0, 7],
+      [7, 0, 21],
+    ]) {
+      const p = person(v, a),
+        q = person(v, b),
+        c = person(v, child);
+      if (p && q) {
+        p.partner = b;
+        q.partner = a;
+      }
+      if (c) c.parents = [p, q].filter(Boolean).map((r) => r.id);
+    }
+  }
   const buildings = (v) => v.map.sites.filter((s) => v.built.includes(s.id));
   const homes = (v) => buildings(v).filter((s) => s.type === 'Cottage');
   const fields = (v) => buildings(v).filter((s) => s.type === 'Field');
@@ -36,11 +99,21 @@ const Village = ((land) => {
   const capacity = (v) => Math.min(homes(v).length * 4, yieldOf(v));
   const name = (p) => first[p.first] + ' ' + last[p.last];
   const role = (v, p) =>
-    p.age < 16 ? 'Child' : p.age >= 65 ? 'Elder' : trades[v.map.sites[p.job]?.type]?.[0] || 'Helper';
+    p.age < 3
+      ? 'Infant'
+      : p.age < 16
+        ? 'Child'
+        : p.age >= 65
+          ? 'Elder'
+          : trades[v.map.sites[p.job]?.type]?.[0] || 'Helper';
   const place = (v, p) => v.map.sites[p.to];
   const action = (v, p) => {
     const other = person(v, p.withId);
-    if (p.arrive > v.tick) return 'Walking to ' + place(v, p).label;
+    if (p.age < 3) return 'Being cared for at home';
+    const grave = graveAt(v, p.to);
+    if (p.arrive > v.tick) return 'Walking to ' + (grave ? 'the graveyard' : place(v, p).label);
+    if (attending(v, p)) return v.gathering[0] + ' ' + name(relative(v, v.gathering[1]));
+    if (grave) return 'Paying respects to ' + name(grave);
     if (other && other.to === p.to && other.until > v.tick)
       return ['Chatting with ', 'Helping ', 'Disagreeing with '][p.meeting] + first[other.first];
     if (v.project?.id === p.to) return 'Helping with construction';
@@ -81,6 +154,7 @@ const Village = ((land) => {
       Windmill: ['Hold the sack open for me.', 'That millstone needs dressing.'],
       Bakehouse: ['I’ll knead the next batch.', 'Watch the oven while I fetch wood.'],
       Smithy: ['I’ll work the bellows.', 'Pass the tongs, please.'],
+      Quarry: ['Help me roll this block.', 'I’ll bring the wedges.'],
       Weaver: ['I’ll wind the thread.', 'A little more slack, please.'],
       'Fishing pier': ['I’ll haul in the net.', 'I can mend that tear.'],
     };
@@ -94,8 +168,8 @@ const Village = ((land) => {
             : help[task.type] || ['I’ll take the other end.', 'Two pairs of hands are better than one.'];
     return lines[(p.id + other.id + p.arrive + 100) % lines.length];
   }
-  function note(v, text, subject = 0) {
-    v.news.unshift([v.tick, text, subject]);
+  function note(v, text, subject = 0, site = null, other = 0) {
+    v.news.unshift([v.tick, text, subject, site, other]);
     v.news.length = Math.min(24, v.news.length);
   }
   function roll(v) {
@@ -112,6 +186,8 @@ const Village = ((land) => {
       next: 1,
       food: 55,
       news: [],
+      graves: [],
+      gathering: null,
       people: [],
       built: map.sites.filter((s) => !s.required).map((s) => s.id),
       project: null,
@@ -122,6 +198,27 @@ const Village = ((land) => {
       27, 31, 26, 39, 42, 45, 32, 23, 35, 55, 48, 67, 21, 73, 4, 8, 16, 12, 20, 60, 9,
     ].entries()) {
       add(v, age, cottages[i % 7].id, families[i % 7]);
+    }
+    founders(v);
+    // Two stones predate the village chronicle.
+    for (const [child, f, age, trade] of [
+      [10, 3, 79, map.wild],
+      [14, 37, 84, fields(v)[0].id],
+    ]) {
+      const p = person(v, child);
+      p.parents.push(v.next);
+      v.graves.push({
+        id: v.next++,
+        first: f,
+        last: p.last,
+        age,
+        trade,
+        home: p.home,
+        trait: child % 3,
+        parents: [],
+        partner: 0,
+        died: 0,
+      });
     }
     employ(v);
     for (const p of v.people) {
@@ -156,6 +253,9 @@ const Village = ((land) => {
       span: 68 + Math.floor(roll(v) * 21),
       home,
       job: 0,
+      trade: 0,
+      partner: 0,
+      parents: [],
       trait: Math.floor(roll(v) * 3),
       wish: 0,
       from: home,
@@ -189,6 +289,7 @@ const Village = ((land) => {
             ? a
             : b,
         ).id;
+      p.trade = p.job;
     }
   }
   function link(a, b, delta) {
@@ -207,12 +308,54 @@ const Village = ((land) => {
     }
     return a.links[0][1];
   }
+  // Guests finish their current walk before joining the group. Nothing teleports.
+  const invited = (v, p) => v.gathering?.[4].includes(p.id);
+  const attending = (v, p) => invited(v, p) && p.to === v.gathering[2] && p.arrive <= v.tick;
+  function gather(v, kind, subject, site) {
+    if (v.gathering) return;
+    const family = kin(v, subject).map(([q]) => q.id);
+    const guests = v.people.filter((q) => q.age >= 3);
+    const priority = (q) =>
+      q === subject || q.id === subject.partner
+        ? 3
+        : family.includes(q.id)
+          ? 2
+          : q.home === subject.home || subject.links?.some(([id, n]) => q.id === id && n > 0)
+            ? 1
+            : 0;
+    guests.sort(
+      (a, b) =>
+        priority(b) - priority(a) || v.map.routes[a.to][site].length - v.map.routes[b.to][site].length,
+    );
+    const ids = guests.slice(0, 6).map((p) => p.id);
+    v.gathering = [kind, subject.id, site, v.tick + 23, ids];
+    for (const p of guests.slice(0, 6)) {
+      if (p.arrive <= v.tick) {
+        const q = person(v, p.withId);
+        if (q) q.withId = 0;
+        p.withId = 0;
+        p.until = p.to === site ? v.tick + 23 : v.tick + 1;
+      } else p.until = p.to === site ? v.tick + 23 : p.arrive + 1;
+    }
+  }
   function meet(v, a) {
+    if (invited(v, a) || graveAt(v, a.to)) return;
     const b = v.people.find(
-      (p) => p !== a && p.to === a.to && p.arrive <= v.tick && p.until > v.tick && !p.withId,
+      (p) =>
+        p.age >= 3 &&
+        !invited(v, p) &&
+        p !== a &&
+        p.to === a.to &&
+        p.arrive <= v.tick &&
+        p.until > v.tick &&
+        !p.withId,
     );
     if (!b) return;
-    const working = !!a.to && (a.to === v.project?.id || a.to === a.job || a.to === b.job);
+    const working =
+      a.age >= 16 &&
+      b.age >= 16 &&
+      !!a.to &&
+      (a.to === v.project?.id || a.to === a.job || a.to === b.job);
     const feeling = a.links.find((l) => l[0] === b.id)?.[1] || 0;
     const clash = roll(v) < (feeling < 0 ? 0.6 : a.trait === b.trait ? 0.09 : 0.21);
     const change = clash ? -2 : 1;
@@ -222,6 +365,20 @@ const Village = ((land) => {
     b.withId = a.id;
     a.meeting = b.meeting = clash ? 2 : working ? 1 : 0;
     if (working && !clash) v.food = Math.min(150, v.food + 0.45);
+    if (
+      !v.gathering &&
+      !clash &&
+      affinity >= 2 &&
+      b.links[0][1] >= 2 &&
+      canMarry(v, a, b) &&
+      roll(v) < 0.65
+    ) {
+      a.partner = b.id;
+      b.partner = a.id;
+      note(v, name(a) + ' and ' + name(b) + ' wed at the Market green.', a.id, 0, b.id);
+      gather(v, 'Celebrating the wedding of', a, 0);
+      return;
+    }
     if ((affinity === 3 || affinity === -3 || affinity === -4) && roll(v) < 0.28)
       note(
         v,
@@ -232,6 +389,8 @@ const Village = ((land) => {
           place(v, a).label +
           '.',
         a.id,
+        a.to,
+        b.id,
       );
   }
   function leave(v, p) {
@@ -244,20 +403,26 @@ const Village = ((land) => {
       const friend = person(v, p.links.find((l) => l[1] >= 2)?.[0]);
       choices.push(
         0,
-        friend?.to ?? 0,
+        friend && !graveAt(v, friend.to) ? friend.to : 0,
         friend?.home ?? v.map.sites.find((s) => s.type === 'The Stag Inn').id,
       );
     } else if (preference === 2) choices.push(p.job, p.job, p.job);
-    else choices.push(p.home, p.home, v.map.sites.at(-1).id);
+    else choices.push(p.home, p.home, v.map.wild);
     if (v.project && p.age >= 16 && p.age < 65 && preference !== 3) choices.push(v.project.id);
     p.from = p.to;
     const destinations = choices.filter((id) => id !== p.from);
     const avoid = p.links.filter((l) => l[1] < -1).map((l) => person(v, l[0])?.to);
     const preferred = destinations.filter((id) => id === p.home || id === p.job || !avoid.includes(id));
     p.to = pick(v, preferred.length ? preferred : destinations);
+    const ancestor = ancestors(v, p)
+      .map((id) => relative(v, id))
+      .find((q) => q?.died != null && stone(v, q) !== p.from);
+    if (ancestor && roll(v) < 0.045) p.to = stone(v, ancestor);
+    if (invited(v, p)) p.to = v.gathering[2];
     p.depart = v.tick;
     p.arrive = v.tick + Math.max(1, Math.ceil(v.map.routes[p.from][p.to].length / 1.65));
     p.until = p.arrive + 3 + Math.floor(roll(v) * 5);
+    if (invited(v, p)) p.until = Math.max(p.arrive + 1, v.gathering[3]);
   }
   function plan(v) {
     if (v.project || v.food < 12) return;
@@ -266,7 +431,7 @@ const Village = ((land) => {
       .sort((a, b) => a.required - b.required)[0];
     if (site) {
       v.project = { id: site.id, work: 0 };
-      note(v, 'The neighbours laid foundations for ' + site.label + '.');
+      note(v, 'The neighbours laid foundations for ' + site.label + '.', 0, site.id);
     }
   }
   function depart(v, p, reason) {
@@ -274,8 +439,21 @@ const Village = ((land) => {
     for (const q of v.people) {
       q.links = q.links.filter((l) => l[0] !== p.id);
       if (q.withId === p.id) q.withId = 0;
+      if (q.partner === p.id) q.partner = 0;
     }
-    note(v, name(p) + reason);
+    if (v.gathering?.[1] === p.id) v.gathering = null;
+    if (p.age >= p.span) {
+      const { id, first, last, home, age, trade, trait, partner, parents } = p;
+      const memorial = { id, first, last, home, age, trade, trait, partner, parents, died: v.tick };
+      if (v.graves.length < 12) v.graves.push(memorial);
+      else {
+        const oldest = v.graves.slice().sort((a, b) => a.died - b.died);
+        const free = oldest.find((g) => !v.people.some((q) => q.to === stone(v, g))) || oldest[0];
+        v.graves[v.graves.indexOf(free)] = memorial;
+      }
+      note(v, name(p) + reason + ' Laid to rest in the Graveyard.', p.id, v.map.yard);
+      gather(v, 'Remembering', p, stone(v, memorial));
+    } else note(v, name(p) + reason, p.id, p.home);
   }
   function season(v) {
     const count = v.people.length;
@@ -305,17 +483,37 @@ const Village = ((land) => {
       roll(v) < Math.min(0.82, 0.18 + room * 0.065)
     ) {
       const available = homes(v).filter((h) => v.people.filter((p) => p.home === h.id).length < 4);
+      // An adult without dependants may take a spare bed in another cottage
+      // to make room for a new baby. Keep any existing children at home.
+      const canMove = (q) =>
+        q.age >= 18 && !q.partner && !v.people.some((c) => c.age < 16 && c.parents.includes(q.id));
+      const lodger = (p) => v.people.find((q) => q.home === p.home && canMove(q));
       const parent = pick(
         v,
-        v.people.filter((p) => p.age >= 21 && p.age < 44 && available.some((h) => h.id === p.home)),
+        v.people.filter((p) => {
+          const q = person(v, p.partner);
+          return (
+            q &&
+            q.partner === p.id &&
+            Math.abs(p.age - q.age) <= 10 &&
+            [p, q].every((parent) => parent.age >= 20 && parent.age <= 43) &&
+            (available.some((h) => h.id === p.home) || lodger(p)) &&
+            !v.people.some(
+              (child) => child.age < 2 && child.parents.some((id) => id === p.id || id === q.id),
+            )
+          );
+        }),
       );
-      const birth = parent && roll(v) < 0.63 && v.people.length >= 16;
+      const birth = parent && roll(v) < 0.82 && v.people.length >= 16;
+      if (birth && !available.some((h) => h.id === parent.home)) {
+        lodger(parent).home = pick(v, available).id;
+      }
       const p = birth
         ? add(v, 0, parent.home, parent.last)
         : add(v, 19 + Math.floor(roll(v) * 16), pick(v, available).id, Math.floor(roll(v) * last.length));
       if (birth) {
-        link(parent, p, 5);
-        link(p, parent, 5);
+        p.parents = [parent.id, parent.partner];
+        gather(v, 'Welcoming', p, p.home);
       }
       note(
         v,
@@ -323,6 +521,7 @@ const Village = ((land) => {
           ? name(p) + ' was born at ' + v.map.sites[p.home].label + '.'
           : name(p) + ' moved into ' + v.map.sites[p.home].label + '.',
         p.id,
+        p.home,
       );
     }
     employ(v);
@@ -330,7 +529,13 @@ const Village = ((land) => {
   }
   function step(v) {
     v.tick++;
+    if (v.gathering && v.gathering[3] <= v.tick) v.gathering = null;
     for (const p of v.people) {
+      if (p.age < 3) {
+        p.depart = p.arrive = v.tick;
+        p.until = v.tick + 1;
+        continue;
+      }
       if (p.until <= v.tick) leave(v, p);
       else if (p.arrive === v.tick && !p.withId) meet(v, p);
       if (p.arrive <= v.tick && p.job && p.to === p.job) v.food = Math.min(150, v.food + 0.028);
@@ -343,7 +548,7 @@ const Village = ((land) => {
       if (v.project.work >= 27) {
         const id = v.project.id;
         v.built.push(id);
-        note(v, 'The village finished ' + v.map.sites[id].label + '.', builders[0].id);
+        note(v, 'The village finished ' + v.map.sites[id].label + '.', builders[0].id, id);
         v.project = null;
         employ(v);
       }
@@ -365,8 +570,31 @@ const Village = ((land) => {
     const angle = Math.atan2(b.x - a.x, b.z - a.z);
     const spread = (id) => (id === 0 ? 1.05 : 0.37);
     const radius = spread(p.from) * (1 - progress) + spread(p.to) * progress;
-    const x = a.x + Math.sin(angle) * left + Math.sin(p.id * 2.4) * radius;
-    const z = a.z + Math.cos(angle) * left + Math.cos(p.id * 2.4) * radius;
+    let x = a.x + Math.sin(angle) * left;
+    let z = a.z + Math.cos(angle) * left;
+    const end = graveAt(v, p.to) && v.map.sites[p.to];
+    const start = graveAt(v, p.from) && v.map.sites[p.from];
+    const inAisle = (stone) => stone && x >= 7 && Math.abs(z - stone.z - 0.61) < 0.001;
+    const arriving = inAisle(end);
+    if (arriving || inAisle(start)) {
+      // Line up along the aisle, leaving the flowers clear. Spread the group
+      // over the final path segment and gather back together on departure.
+      const marker = arriving ? end : start;
+      const guests = v.people.filter((q) =>
+        arriving ? q.to === p.to : q.from === p.from && q.depart === p.depart,
+      );
+      const gap = Math.min(0.47, 3.67 / Math.max(1, guests.length - 1));
+      const width = (guests.length - 1) * gap;
+      const left = Math.max(7.19, Math.min(10.86 - width, marker.x - width / 2));
+      const spot = left + guests.indexOf(p) * gap;
+      x = 7 + ((x - 7) * (spot - 7)) / (marker.x - 7);
+    } else {
+      // Fade out the ordinary walking offset near the gate. Every walk through
+      // the yard follows the crossing path or the clear strip between rows.
+      const distance = Math.max(0, Math.min(1, 7 - Math.min(x, z)));
+      x += Math.sin(p.id * 2.4) * radius * distance;
+      z += Math.cos(p.id * 2.4) * radius * distance;
+    }
     // Keep feet on the pier even at the outermost mooring.
     const edge = v.map.bridge;
     const px = Math.abs(z - edge.bz) < 0.96 ? Math.max(edge.end + 0.09, x) : x;
@@ -381,6 +609,13 @@ const Village = ((land) => {
     seasonAt,
     yearAt,
     create,
+    founders,
+    kin,
+    relative,
+    trade,
+    stone,
+    graveAt,
+    attending,
     step,
     position,
     person,
