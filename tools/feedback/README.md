@@ -25,6 +25,12 @@ Filter by status. Drag an open note before or after another, or use its
 arrow buttons. The local log preserves this order for the command line too.
 The overlay checks for updates every three seconds while the page is visible.
 
+Once you've verified a fix, choose **Archive** on a completed note. The
+default view hides archived notes. Choose **Archived** to see the note,
+its follow-ups and the resolution. **Restore to Done** puts it back among
+the completed notes. **Reopen** returns it to the active queue with a
+follow-up. Archiving preserves the full local log.
+
 **Live** watches the built preview. Run `make build NAME=hearthvale` to
 apply compatible changes to simulation logic, generated scenery, models or
 CSS in place. **Updated** confirms the change. The adapter validates the
@@ -57,7 +63,7 @@ text, current status, message and update time to its queue via a GET with
 the project’s X-Playtest header. Anyone with access to the local service
 can read those fields. Use **Reopen** on a completed note to type or
 dictate a follow-up. Saving returns the same ID to the queue, retaining
-the original text and recording the new context. All other status changes
+the original text and recording the new context. Work status changes
 come from the command line.
 
 ## Reuse

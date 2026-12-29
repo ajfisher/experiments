@@ -140,7 +140,7 @@ class Preview(SimpleHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_host() or self.headers.get('Origin') != 'http://' + self.server.authority:
             return self.send_error(403)
-        if self.path not in ('/_feedback/notes', '/_feedback/move'):
+        if self.path not in ('/_feedback/notes', '/_feedback/move', '/_feedback/archive'):
             return self.send_error(404)
         if self.headers.get_content_type() != 'application/json' or 'Transfer-Encoding' in self.headers:
             return self.send_error(415)
@@ -149,7 +149,11 @@ class Preview(SimpleHTTPRequestHandler):
             if not 0 < length <= MAX_BYTES:
                 return self.send_error(413)
             data = json.loads(self.rfile.read(length))
-            if self.path == '/_feedback/move':
+            if self.path == '/_feedback/archive':
+                if not isinstance(data, dict) or not isinstance(data.get('archived'), bool):
+                    raise ValueError('Invalid archive request')
+                row = dict(type='archive' if data['archived'] else 'restore', id=data.get('id'))
+            elif self.path == '/_feedback/move':
                 if not isinstance(data, dict):
                     raise ValueError('Invalid move')
                 row = dict(type='move', id=data.get('id'), target=data.get('target'), after=data.get('after'))

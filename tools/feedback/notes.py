@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[2]
 STATES = ('queued', 'working', 'required', 'done')
+FILING = {'archive': 'archived', 'restore': 'done'}
 
 
 def log_path(name, root=ROOT):
@@ -37,16 +38,23 @@ def append(path, event):
                 raise ValueError('Invalid priority target')
         if event['type'] != 'note' and not history:
             raise ValueError('Unknown note ID')
+        if event['type'] in FILING or event['type'] == 'followup':
+            latest = next(row for row in reversed(history) if row['type'] != 'move')
+            completed = latest['type'] == 'done' or latest['type'] in FILING
+        if event['type'] in FILING:
+            if not completed:
+                raise ValueError('Only completed notes can be archived or restored')
+            if FILING.get(latest['type'], 'done') == FILING[event['type']]:
+                return latest
         if event['type'] == 'followup':
             for row in history:
                 if row.get('submission') == event['submission']:
                     if row['text'] != event['text']:
                         raise ValueError('Follow-up already saved with different text')
                     return row
-            latest = next(row for row in reversed(history) if row['type'] != 'move')
-            if latest['type'] != 'done':
+            if not completed:
                 raise ValueError('Only completed notes can be reopened')
-        if event['type'] not in ('note', 'move', 'followup') and event['type'] not in STATES:
+        if event['type'] not in ('note', 'move', 'followup', *FILING, *STATES):
             raise ValueError('Use queued, working, required or done')
         if event['type'] == 'required' and not event.get('message', '').strip():
             raise ValueError('Include a question in MESSAGE')
@@ -82,13 +90,15 @@ def queue(path):
             elif row['type'] == 'move':
                 order.remove(row['id'])
                 order.insert(order.index(row['target']) + row['after'], row['id'])
+            elif row['type'] in FILING:
+                notes[row['id']].update(status=FILING[row['type']], updated=row['at'])
             else:
                 notes[row['id']].update(status=row['type'], message=row.get('message', ''), updated=row['at'])
         return {key: notes[key] for key in order}
 
 
 def pending(path):
-    items = [row for row in queue(path).values() if row['status'] != 'done']
+    items = [row for row in queue(path).values() if row['status'] not in ('done', 'archived')]
     return {row['id']: dict(row, priority=i) for i, row in enumerate(items, 1)}
 
 

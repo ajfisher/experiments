@@ -34,6 +34,16 @@ async function run() {
     if (process.argv.includes('--reopen')) {
       await page.goto(url);
       await click('#queue');
+      const filter = overlay.locator('#filter');
+      await overlay.getByText('Archive', { exact: true }).click();
+      await overlay.getByText('No matching notes.').waitFor();
+      assert.equal(await overlay.locator('#queue').innerText(), 'Queue · 0');
+      await filter.selectOption('archived');
+      await overlay.locator('article[data-state=archived]').filter({ hasText: 'Original' }).waitFor();
+      await overlay.getByText('Restore to Done').click();
+      await overlay.getByText('No matching notes.').waitFor();
+      await filter.selectOption('done');
+      await overlay.locator('article[data-state=done]').waitFor();
       await overlay.getByText('Reopen', { exact: true }).click();
       await input.fill('A follow-up');
       await click('#save');

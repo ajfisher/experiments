@@ -110,12 +110,13 @@
     <section id="tray" hidden>
       <header><strong>Playtest queue</strong><button id="hide">Close</button></header>
       <select id="filter" aria-label="Filter notes by status">
-        <option value="all">All notes</option>
+        <option value="all">All except archived</option>
         <option value="open">Open notes</option>
         <option value="working">In progress</option>
         <option value="queued">Queued</option>
         <option value="required">Feedback required</option>
         <option value="done">Done</option>
+        <option value="archived">Archived</option>
       </select>
       <div id="queueError" role="status"></div>
       <div id="items"></div>
@@ -214,29 +215,32 @@
     }
   }
   let dragged,
-    ordering = false;
+    updating = false;
   filter.value = sessionStorage.getItem('feedback-filter-' + project) || 'all';
   filter.onchange = () => {
     sessionStorage.setItem('feedback-filter-' + project, filter.value);
     previous = '';
     updateQueue();
   };
-  async function reorder(id, target, after) {
-    if (ordering || !id || !target || id === target) return;
-    ordering = true;
+  function reorder(id, target, after) {
+    if (id && target && id !== target) changeQueue('move', { id, target, after });
+  }
+  async function changeQueue(action, data) {
+    if (updating) return;
+    updating = true;
     try {
-      const result = await fetch('/_feedback/move', {
+      const result = await fetch('/_feedback/' + action, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, target, after }),
+        body: JSON.stringify(data),
         signal: AbortSignal.timeout(5000),
       });
       if (!result.ok) throw Error();
       $('#queueError').textContent = '';
     } catch {
-      $('#queueError').textContent = 'Could not change priority. Try again.';
+      $('#queueError').textContent = 'Could not update the queue. Try again.';
     } finally {
-      ordering = false;
+      updating = false;
       dragged = null;
       previous = '';
       updateQueue();
@@ -290,39 +294,40 @@
       });
       if (!res.ok) throw Error();
       await updateBuild(res.headers.get('X-Preview-Version'));
-      if (dragged || ordering) return;
+      if (dragged || updating) return;
       const data = await res.text();
       if (previous === data) return;
-      const states = ['required', 'working', 'queued', 'done'];
-      const labels = ['Feedback required', 'In progress', 'Queued', 'Done'];
+      const labels = {required: 'Feedback required', working: 'In progress', queued: 'Queued',
+        done: 'Done', archived: 'Archived'};
       const all = JSON.parse(data);
-      const pending = all.filter((r) => r.status !== 'done');
+      const isOpen = (r) => r.status !== 'done' && r.status !== 'archived';
+      const pending = all.filter(isOpen);
       pending.forEach((row, index) => (row.priority = index + 1));
       const completed = all
-        .filter((r) => r.status === 'done')
+        .filter((r) => !isOpen(r))
         .sort((a, b) => b.updated.localeCompare(a.updated));
       const rows = [...pending, ...completed];
       const needs = rows.some((r) => r.status === 'required');
-      const openCount = rows.filter((r) => r.status !== 'done').length;
+      const openCount = pending.length;
       queueButton.classList.toggle('alert', needs);
       queueButton.textContent = needs ? 'Feedback required' : 'Queue · ' + openCount;
       const list = $('#items');
       list.replaceChildren();
       const shown = rows.filter(
         (r) =>
-          filter.value === 'all' ||
+          (filter.value === 'all' && r.status !== 'archived') ||
           r.status === filter.value ||
-          (filter.value === 'open' && r.status !== 'done'),
+          (filter.value === 'open' && isOpen(r)),
       );
       if (!shown.length) list.textContent = rows.length ? 'No matching notes.' : 'No saved notes yet.';
-      const active = shown.filter((r) => r.status !== 'done');
+      const active = shown.filter(isOpen);
       for (const row of shown) {
         const article = document.createElement('article');
         article.dataset.state = row.status;
-        if (row.status !== 'done') priority(article, row, active);
+        if (isOpen(row)) priority(article, row, active);
         const label = document.createElement('b'),
           stamp = document.createElement('time');
-        label.textContent = labels[states.indexOf(row.status)];
+        label.textContent = labels[row.status];
         stamp.textContent = new Date(row.updated).toLocaleTimeString([], {
           hour: '2-digit',
           minute: '2-digit',
@@ -333,7 +338,12 @@
           detail.textContent = row.message + (row.status === 'required' ? ' Reply in the chat.' : '');
           article.append(detail);
         }
-        if (row.status === 'done') {
+        if (!isOpen(row)) {
+          const archive = document.createElement('button');
+          const archived = row.status === 'archived';
+          archive.textContent = archived ? 'Restore to Done' : 'Archive';
+          archive.style.marginRight = '8px';
+          archive.onclick = () => changeQueue('archive', { id: row.id, archived: !archived });
           const reopen = document.createElement('button');
           reopen.textContent = 'Reopen';
           reopen.style.marginTop = '10px';
@@ -345,7 +355,7 @@
             $('#queueError').textContent = '';
             open(row);
           };
-          article.append(document.createElement('br'), reopen);
+          article.append(document.createElement('br'), archive, reopen);
         }
         list.append(article);
       }

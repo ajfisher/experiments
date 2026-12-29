@@ -80,6 +80,28 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(item['status'], 'queued')
         self.assertEqual(self.post(dict(extra, text='New')), 400)
 
+    def test_archive(self):
+        self.assertEqual(self.post(self.note), 204)
+        key = self.note['id']
+        def archive(value):
+            return self.request('POST', '/_feedback/archive', json.dumps(dict(id=key, archived=value)),
+                                Origin='http://' + self.http.authority, **{'Content-Type': 'application/json'})[0]
+        self.assertEqual(archive(True), 400)
+        append(self.http.log, dict(type='done', id=key, message='Updated the mill'))
+        self.assertEqual(archive('yes'), 400)
+        for value in (True, False, True):
+            self.assertEqual(archive(value), 204)
+            self.assertEqual(archive(value), 204)
+            self.assertEqual(pending(self.http.log), {})
+            _, data = self.request('GET', '/_feedback/queue', **{'X-Playtest': 'sample'})
+            item, = json.loads(data)
+            self.assertEqual(item['status'], 'archived' if value else 'done')
+            self.assertEqual(item['message'], 'Updated the mill')
+        self.assertEqual(len(self.http.log.read_text().splitlines()), 5)
+        self.assertEqual(self.post(dict(self.note, id='222222222222', reopen=key, text='Again')), 204)
+        self.assertEqual(archive(True), 400)
+        self.assertIn('Again', pending(self.http.log)[key]['text'])
+
     def test_priority(self):
         self.assertEqual(self.post(self.note), 204)
         self.assertEqual(self.post(dict(self.note, id='222222222222')), 204)
