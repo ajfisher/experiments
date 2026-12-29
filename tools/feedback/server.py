@@ -1,0 +1,144 @@
+"""Serve one built experiment with an in-memory note overlay on loopback."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from urllib.parse import unquote, urlsplit
+
+from notes import ROOT, append, log_path
+
+HERE = Path(__file__).resolve().parent
+MAX_BYTES = 32768
+
+
+def note(data, name):
+    if not isinstance(data, dict):
+        raise ValueError()
+    text = data.get('text')
+    key = data.get('id')
+    context = data.get('context')
+    if not isinstance(key, str) or not re.fullmatch('[a-f0-9]{12}', key):
+        raise ValueError()
+    if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+        raise ValueError()
+    if not isinstance(context, dict) or len(context) > 16 or any(
+        not re.fullmatch('[a-zA-Z]+', k) or not isinstance(v, str) or len(v) > 320
+        for k, v in context.items()
+    ):
+        raise ValueError()
+    row = dict(type='note', id=key, project=name, text=text.strip(), context=context,
+               dictated=data.get('dictated') is True)
+    # Reject unpaired surrogates before touching the log.
+    json.dumps(row, ensure_ascii=False).encode()
+    return row
+
+
+class Preview(SimpleHTTPRequestHandler):
+    timeout = 10
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+        super().end_headers()
+
+    def log_message(self, fmt, *args):
+        # Never echo URLs, query strings or note text into HTTP logs.
+        pass
+
+    def valid_host(self):
+        return self.headers.get('Host') == self.server.authority
+
+    def respond(self, body, content_type):
+        self.send_response(200)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        return BytesIO(body)
+
+    def send_head(self):
+        if not self.valid_host():
+            return self.send_error(403)
+        name = self.server.project
+        path = unquote(urlsplit(self.path).path)
+        if path == '/':
+            self.send_response(302)
+            self.send_header('Location', f'/{name}/')
+            self.end_headers()
+            return None
+        if path == '/_feedback/overlay.js':
+            return self.respond((HERE / 'overlay.js').read_bytes(), 'text/javascript; charset=utf-8')
+        if path in (f'/{name}', f'/{name}/', f'/{name}/index.html'):
+            index = Path(self.directory) / 'index.html'
+            if index.is_symlink():
+                return self.send_error(404)
+            try:
+                html = index.read_bytes()
+            except FileNotFoundError:
+                return self.send_error(404, 'Build the experiment first')
+            overlay = f'<script src="/_feedback/overlay.js" data-project="{name}"></script>'.encode()
+            end = html.lower().rfind(b'</body>')
+            if end < 0:
+                end = len(html)
+            return self.respond(html[:end] + overlay + html[end:], 'text/html; charset=utf-8')
+        # Limit static assets to this project, including after symlink resolution.
+        if not path.startswith(f'/{name}/') or '\0' in path:
+            return self.send_error(404)
+        asset = (Path(self.directory) / path[len(name)+2:]).resolve()
+        if not asset.is_relative_to(self.directory) or not asset.is_file():
+            return self.send_error(404)
+        file = asset.open('rb')
+        self.send_response(200)
+        self.send_header('Content-Type', self.guess_type(str(asset)))
+        self.send_header('Content-Length', str(os.fstat(file.fileno()).st_size))
+        self.end_headers()
+        return file
+
+    def do_POST(self):
+        if not self.valid_host() or self.headers.get('Origin') != 'http://' + self.server.authority:
+            return self.send_error(403)
+        if self.path != '/_feedback/notes':
+            return self.send_error(404)
+        if self.headers.get_content_type() != 'application/json' or 'Transfer-Encoding' in self.headers:
+            return self.send_error(415)
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= MAX_BYTES:
+                return self.send_error(413)
+            row = note(json.loads(self.rfile.read(length)), self.server.project)
+            append(self.server.log, row)
+        except (ValueError, RecursionError):
+            return self.send_error(400, 'Invalid note')
+        except OSError:
+            return self.send_error(500, 'Cannot write local log')
+        self.send_response(204)
+        self.end_headers()
+
+
+def preview(name, port, root=ROOT):
+    log = log_path(name, root)
+    folder = root / 'dist' / name
+    if folder.is_symlink() or not (folder / 'index.html').is_file():
+        raise ValueError(f'Run make build NAME={name} first')
+    server = ThreadingHTTPServer(('127.0.0.1', port), partial(Preview, directory=str(folder.resolve())))
+    server.authority = '127.0.0.1:' + str(server.server_port)
+    server.project = name
+    server.log = log
+    return server
+
+
+if __name__ == '__main__':
+    try:
+        slug = os.getenv('NAME', '')
+        with preview(slug, int(os.getenv('PORT', '8765'))) as http:
+            print(f'http://{http.authority}/{slug}/  →  {http.log}', flush=True)
+            http.serve_forever()
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
+    except KeyboardInterrupt:
+        pass
