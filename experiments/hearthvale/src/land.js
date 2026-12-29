@@ -388,7 +388,13 @@ const Land = (() => {
         return { path, length: dist[a.door][b.door] };
       }),
     );
+    const fair = random(seed ^ 22591);
+    const stalls = [
+      { x: 1.37 + fair() * 0.74, z: -1.58 - fair() * 0.54 },
+      { x: -2.26 + fair() * 0.69, z: 1.41 + fair() * 0.51 },
+    ];
     return {
+      stalls,
       name,
       kind,
       seed,

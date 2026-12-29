@@ -140,14 +140,14 @@ function valleyView(canvas, onPick, onPan) {
       const wear = house ? V.weathering(v, s) : 0;
       const details = house
         ? [house.keeper, keeper?.trait, house.improved, wear].join(',')
-        : s.id === 0 ? v.gathering?.[0] === 'Feasting with' : grave?.id;
+        : s.id === 0 ? [v.gathering?.[0], ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave?.id;
       if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
       const g = isField
         ? Landscape.field(v.map, s, mat)
-        : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper);
-      if (s.id === 0 && details) g.add(Models.feast(mat.solid));
+        : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper, v.stock);
+      if (s.id === 0 && v.gathering?.[0] === 'Feasting with') g.add(Models.feast(mat.solid));
       g.userData.details = details;
       if (!isField) g.position.set(s.x, v.map.ground(s.x, s.z), s.z);
       g.userData.stage = stage;
@@ -404,6 +404,15 @@ function valleyView(canvas, onPick, onPan) {
     for (const p of v.people) {
       if (p.age < 3) continue;
       const pos = V.position(v, p, t);
+      const lot = V.delivery(v, p), order = v.baskets.find(([id]) => id === p.id);
+      pos.basket = lot != null || !!order;
+      if (pos.basket && p.to === 0 && !pos.moving && !V.attending(v, p)) {
+        const stall = v.map.stalls[lot ?? order[1]];
+        const mix = clamp(Math.min(t - p.arrive, p.until - t), 0, 1);
+        pos.stall = stall;
+        pos.x += (stall.x + (p.id % 3 - 1) * 0.43 - pos.x) * mix;
+        pos.z += (stall.z + (lot != null ? -0.66 : 0.66) - pos.z) * mix;
+      }
       for (const other of offsets.values()) {
         const dx = pos.x - other.x,
           dz = pos.z - other.z,
@@ -420,7 +429,7 @@ function valleyView(canvas, onPick, onPan) {
     for (const p of v.people) {
       const g = people.get(p.id);
       if (!g) continue;
-      let { x, z, angle, moving, work } = offsets.get(p.id);
+      let { x, z, angle, moving, work, stall, basket } = offsets.get(p.id);
       let y = v.map.ground(x, z);
       const chair = V.innSeat(v, p);
       const seated = chair === null ? 0 : Math.max(0, Math.min(1, t - p.arrive, p.until - t));
@@ -451,7 +460,7 @@ function valleyView(canvas, onPick, onPan) {
       const gathering = V.attending(v, p);
       const site = v.map.sites[p.to];
       const look =
-        partner ||
+        stall || partner ||
         (mourning || (!moving && site.type === 'Field')
           ? site
           : gathering
@@ -479,7 +488,7 @@ function valleyView(canvas, onPick, onPan) {
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
-        vows: gathering && V.vows(v), seated, moving, casting, gathering, mourning, working, work, chatting: !!partner,
+        basket, vows: gathering && V.vows(v), seated, moving, casting, gathering, mourning, working, work, chatting: !!partner,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
         meal: V.meal(v, p),
       });

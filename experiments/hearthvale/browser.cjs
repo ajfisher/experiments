@@ -216,6 +216,9 @@ async function run() {
     await page.waitForFunction(() => document.getElementById('name').innerText === 'Hearthvale');
     await click('#news');
     await shot('chronicle');
+    await click('[data-edition=story]');
+    assert.ok(await page.locator('.entry.prose [data-place]').count());
+    await click('[data-edition=facts]');
     await click('.entry [data-place]');
     assert.ok(await page.locator('#locate').isVisible());
     await click('#back');

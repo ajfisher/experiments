@@ -434,3 +434,53 @@ test('both partners face each other for vows before the wedding dance', () => {
   }
   assert.fail('Expected a wedding');
 });
+
+test('the chronicle turns recorded harvests and visits into linked history', () => {
+  const v = V.create();
+  while (v.tick < 30) V.step(v);
+  const harvest = v.news.find(e => e[1].includes('harvest brought'));
+  const guest = v.news.find(e => e[1].includes('took a room'));
+  assert.match(V.story(harvest)[1], /measures of food/);
+  assert.ok(V.story(harvest)[1].includes(harvest[1].match(/\d+/)[0]));
+  assert.deepEqual(V.story(guest).slice(2), guest.slice(2));
+  assert.ok(V.story(guest)[1].includes('The Stag Inn'));
+});
+
+test('market deliveries replenish the stalls and neighbours bring purchases home', () => {
+  const v = V.create();
+  let replenished = false, delivered = false, saved = false;
+  for (let i = 0; i < 360; i++) {
+    const stock = [...v.stock], orders = [...v.baskets];
+    V.step(v);
+    if (v.stock.some((n, i) => n > stock[i])) replenished = true;
+    assert.ok(v.stock.every(n => n >= 0 && n <= 12));
+    if (orders.some(([id]) => {
+      const p = V.person(v, id);
+      return p && p.to === p.home && p.arrive === v.tick && !v.baskets.some(([q]) => q === id);
+    })) delivered = true;
+    if (!saved && v.baskets.length) {
+      assert.equal(Share.pack(Share.unpack(Share.pack(v))), Share.pack(v));
+      saved = true;
+    }
+  }
+  assert.ok(replenished && delivered && saved);
+  const data = JSON.parse(Share.pack(v));
+  data[14][0][0] = -1;
+  assert.throws(() => Share.unpack(JSON.stringify(data)));
+});
+
+test('conversation pairs a seller and a shopper and follows the seasons in the fields', () => {
+  const v = V.create(), [a, b] = v.people;
+  const field = V.fields(v)[0].id;
+  Object.assign(a, { to: 0, from: field, withId: b.id, meeting: 0 });
+  Object.assign(b, { to: 0, from: b.home, withId: a.id, meeting: 0 });
+  assert.match(V.words(v, a), /Field/);
+  assert.match(V.words(v, b), /basket/);
+  const lines = new Set();
+  for (const tick of [0, 15, 30, 45]) {
+    for (const p of [a,b]) Object.assign(p, { to: field, arrive: tick, meeting: 1 });
+    lines.add(V.words(v, a));
+    assert.notEqual(V.words(v, a), V.words(v, b));
+  }
+  assert.equal(lines.size, 4);
+});

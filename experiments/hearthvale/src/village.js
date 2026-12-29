@@ -220,6 +220,27 @@ const Village = ((land) => {
     if (type === 'The Stag Inn') return (v.tick - p.arrive) % 5 < 3 ? 'drinking' : 'eating';
     return type === 'Bakehouse' ? 'eating' : '';
   };
+  const goods = ['grain', 'vegetables'];
+  const delivery = (v, p) => p.to === 0 && v.map.sites[p.from].type === 'Field' &&
+    p.age >= 16 ? (p.from % 3 === 0 ? 1 : 0) : null;
+  function exchange(v, p) {
+    const order = v.baskets.find(([id]) => id === p.id);
+    if (order && p.to === p.home) {
+      v.food = Math.min(150, v.food + 0.5);
+      v.baskets.splice(v.baskets.indexOf(order), 1);
+    }
+    if (p.to !== 0 || p.age < 16 || invited(v, p) || order) return;
+    const lot = delivery(v, p);
+    if (lot != null) {
+      v.stock[lot] = Math.min(12, v.stock[lot] + 3);
+      return;
+    }
+    const choice = v.stock[p.id % 2] ? p.id % 2 : 1 - p.id % 2;
+    if (v.stock[choice] > 0) {
+      v.stock[choice]--;
+      v.baskets.push([p.id, choice]);
+    }
+  }
   const wedding = (v) => v.gathering?.[0] === 'Celebrating the wedding of';
   const vows = (v) => wedding(v) && v.tick < v.gathering[3] - 7;
   const newlywed = (v, p) => wedding(v) &&
@@ -228,6 +249,12 @@ const Village = ((land) => {
     const other = person(v, p.withId);
     if (p.age < 3) return 'Being cared for at home';
     const grave = graveAt(v, p.to);
+    if (!attending(v, p) && !other) {
+      const lot = delivery(v, p), order = v.baskets.find(([id]) => id === p.id);
+      if (lot != null) return p.arrive > v.tick ? 'Taking ' + goods[lot] + ' to market' : 'Selling ' + goods[lot];
+      if (order && p.to === 0 && p.arrive <= v.tick) return 'Buying ' + goods[order[1]];
+      if (order && p.to === p.home && p.arrive > v.tick) return 'Carrying ' + goods[order[1]] + ' home';
+    }
     if (p.arrive > v.tick) return 'Walking to ' + (grave ? 'the graveyard' : place(v, p).label);
     if (attending(v, p)) {
       if (vows(v)) return newlywed(v, p) ? 'Exchanging vows' : 'Witnessing the marriage';
@@ -254,43 +281,92 @@ const Village = ((land) => {
   function words(v, p) {
     const other = person(v, p.withId);
     if (!other) return '';
-    const task = place(v, p);
-    const friendship = p.links.find((l) => l[0] === other.id)?.[1] || 0;
-    const chat =
-      friendship >= 3
-        ? [
-            'Come round for stew this evening.',
-            'I saved you the first loaf.',
-            'I was hoping to see you today.',
-          ]
-        : [
-            'Have you heard the news from the inn?',
-            'Will you be at the market?',
-            'Fine weather for a walk.',
-          ];
-    const quarrel = [
-      'That was my turn at the well!',
-      'We’ve been over this before.',
-      'You still owe me a favour.',
-    ];
-    const help = {
-      Field: ['I’ll take the next row.', 'Let me carry that basket.'],
-      Windmill: ['Hold the sack open for me.', 'That millstone needs dressing.'],
-      Bakehouse: ['I’ll knead the next batch.', 'Watch the oven while I fetch wood.'],
-      Smithy: ['I’ll work the bellows.', 'Pass the tongs, please.'],
-      Quarry: ['Help me roll this block.', 'I’ll bring the wedges.'],
-      Weaver: ['I’ll wind the thread.', 'A little more slack, please.'],
-      'Fishing pier': ['I’ll haul in the net.', 'I can mend that tear.'],
+    // Both speakers choose the same subject and opposite halves of an exchange.
+    // The encounter has its own stable key, independent of the simulation RNG.
+    const site = place(v, p);
+    const seller = delivery(v, p) != null ? p : delivery(v, other) != null ? other : null;
+    const lead = seller && (delivery(v, p) == null || delivery(v, other) == null)
+      ? seller : p.id < other.id ? p : other;
+    const reply = p === lead ? other : p;
+    const affinity = lead.links.find(([id]) => id === reply.id)?.[1] || 0;
+    const tick = Math.max(p.arrive, other.arrive);
+    const key = (tick + lead.id * 17 + reply.id * 7 + v.map.seed) >>> 0;
+    const season = seasonAt(tick);
+    const around = {
+      'Market green': ['Is that the last of the grain?', 'Let’s look behind the baskets.'],
+      'The Stag Inn': ['What’s in the pot today?', 'Barley soup. I can smell the leeks.'],
+      Field: [
+        ['How deep do you sow it?', 'Just a thumb’s length here.'],
+        ['Is that a weed?', 'A thistle. Mind your fingers.'],
+        ['Shall we bind the sheaves?', 'I’ll bring the twine.'],
+        ['Did the frost lift that post?', 'Yes, I’ll pack the earth down.'],
+      ][season],
+      Woodland: ['Hear that tapping?', 'A woodpecker, up in the ash.'],
+      Cottage: ['Shall I put more wood on?', 'One log should see us through.'],
+      Windmill: ['Is there wind enough to grind?', 'Look at the sails picking up.'],
+      Bakehouse: ['How long until the bread is out?', 'Just until the crust turns gold.'],
+      Smithy: ['Can you mend this buckle?', 'Let me heat the iron first.'],
+      Brewhouse: ['Has the malt cooled?', 'Almost. Have a look in the copper.'],
+      Quarry: ['Where do we split it?', 'Along that pale seam there.'],
+      Weaver: ['Is that woad on your fingers?', 'It takes days to wash away.'],
+      Pasture: ['Have you counted the flock?', 'Twice, and once more for luck.'],
+      'Fishing pier': ['Did you see that ripple?', 'A fish, or the wind playing tricks.'],
     };
-    const lines =
-      p.meeting === 2
-        ? quarrel
-        : p.meeting === 0
-          ? chat
-          : task.id === v.project?.id
-            ? ['Hold that beam steady.', 'I’ll fetch the next timber.']
-            : help[task.type] || ['I’ll take the other end.', 'Two pairs of hands are better than one.'];
-    return lines[(p.id + other.id + p.arrive + 100) % lines.length];
+    const options = [
+      around[site.type] || ['Would you lend me a hand?', 'Of course. Show me where.'],
+      [
+        ['Will you join us for supper?', 'Save me a seat by the fire.'],
+        ['What needs doing next?', 'Let’s finish this together first.'],
+        ['Do you ever miss the quiet?', 'Sometimes, just before dawn.'],
+      ][lead.trait],
+      [
+        ['Have you seen the first swallow?', 'Just this morning, over the rooftops.'],
+        ['Long days, aren’t they?', 'Long enough for a walk after supper.'],
+        ['How did the harvest go?', v.food < v.people.length ? 'We’ll have to be careful.' : 'There’s food in store.'],
+        ['Is your hearth warm enough?', 'Yes, we laid in plenty of wood.'],
+      ][season],
+    ];
+    if (lead.partner === reply.id) options.push(['Shall we walk home together?', 'Meet me by the door.']);
+    else if (affinity >= 3) options.push(['It’s good to see you again.', 'I’ve missed our long talks.']);
+    let lines = options[key % options.length];
+    if (site.id === v.project?.id) lines = ['Hold that beam steady.', 'Ready when you are.'];
+    else if (site.id === 0 && seller) {
+      const crop = goods[delivery(v, lead)];
+      lines = ['Fresh ' + crop + ' from ' + v.map.sites[lead.from].label + '.', 'I’ll have a look at that basket.'];
+    } else if (p.meeting === 1 || key % 5 === 0) lines = options[0];
+    if (p.meeting === 2) lines = [
+      ['You promised you’d help.', 'I have work of my own.'],
+      ['Must we argue about this again?', 'You never heard my side.'],
+      ['That was my turn!', 'You were nowhere to be seen.'],
+    ][key % 3];
+    const greeting = lead.trait === 0 && key % 2 ? first[reply.first] + ', ' : '';
+    return p === lead ? greeting + (greeting ? lines[0][0].toLowerCase() + lines[0].slice(1) : lines[0]) : lines[1];
+  }
+  // Derive the reading view from the same compact, linkable records as the log.
+  function story([t, text, ...links]) {
+    const flourishes = [
+      [' was born at ', ' A new name was entered in the household roll.'],
+      [' wed at ', ' Their neighbours stood witness before the dancing began.'],
+      [' passed away aged ', ' The village marked the passing in its book of remembrance.'],
+      [' laid a harvest feast ', ' The long table was set with fruit and loaves.'],
+      [' took a room at ', ' For a little while the village had another voice at supper.'],
+      [' finished ', ' Many hands had gone into the building.'],
+      [' began building ', ' There was timber to carry and stone to dress.'],
+      [' started a dance ', ' The green became a dancing floor.'],
+      [' made friends with ', ' So began a friendship between neighbours.'],
+      [' moved into ', ' A new household name was heard in the lanes.'],
+    ];
+    const harvest = text.match(/^The (lean|fair|plentiful) harvest brought (\d+) food from (\d+) fields\.$/);
+    if (harvest) {
+      const [, outcome, food, count] = harvest;
+      text = 'When the last sheaves were gathered, the yield was ' + outcome +
+        '. From ' + count + ' fields the village counted ' + food + ' measures of food.';
+    } else if (text.includes(' begins with ')) {
+      text = 'The earliest roll tells how ' + text.replace(' begins with ', ' began with ');
+    } else {
+      text += flourishes.find(([key]) => text.includes(key))?.[1] || '';
+    }
+    return [t, text, ...links];
   }
   function note(v, text, subject = 0, site = null, other = 0) {
     v.news.unshift([v.tick, text, subject, site, other]);
@@ -309,6 +385,8 @@ const Village = ((land) => {
       rng: seed,
       next: 1,
       food: 55,
+      stock: [3, 3],
+      baskets: [],
       news: [],
       graves: [],
       gathering: null,
@@ -537,6 +615,7 @@ const Village = ((land) => {
     p.withId = 0;
     const preference = p.wish || p.trait + 1;
     const choices = [0, p.home, p.job, p.job];
+    if (p.to === p.job && role(v, p) === 'Farmer') choices.push(0, 0);
     if (preference === 1) {
       const friend = person(v, p.links.find((l) => l[1] >= 2)?.[0]);
       choices.push(
@@ -560,6 +639,7 @@ const Village = ((land) => {
       .map((id) => relative(v, id))
       .find((q) => q?.died != null && stone(v, q) !== p.from);
     if (ancestor && roll(v) < 0.045) p.to = stone(v, ancestor);
+    if (v.baskets.some(([id]) => id === p.id)) p.to = p.home;
     if (invited(v, p)) p.to = v.gathering[2];
     p.depart = v.tick;
     p.arrive = v.tick + Math.max(1, Math.ceil(v.map.routes[p.from][p.to].length / 1.65));
@@ -577,6 +657,7 @@ const Village = ((land) => {
     }
   }
   function depart(v, p, reason) {
+    v.baskets = v.baskets.filter(([id]) => id !== p.id);
     v.people.splice(v.people.indexOf(p), 1);
     for (const q of v.people) {
       q.links = q.links.filter((l) => l[0] !== p.id);
@@ -605,6 +686,11 @@ const Village = ((land) => {
     const harvest =
       supply * productivity * (0.65 + roll(v) * 0.5) * [0.9, 1.08, 1.7, 0.32][seasonAt(v.tick)];
     v.food = Math.min(150, Math.max(0, v.food + harvest - count));
+    if (seasonAt(v.tick) === 2) {
+      const outcome = harvest < supply * 1.14 ? 'lean' : harvest < supply * 1.55 ? 'fair' : 'plentiful';
+      note(v, 'The ' + outcome + ' harvest brought ' + Math.round(harvest) +
+        ' food from ' + fields(v).length + ' fields.');
+    }
     if (seasonAt(v.tick) === 2 && yearAt(v.tick) % 3 === 1 && !v.gathering && v.food > count + 8) {
       const host = v.people.find(p => role(v, p) === 'Innkeeper') ||
         v.people.find(p => role(v, p) === 'Farmer');
@@ -693,7 +779,10 @@ const Village = ((land) => {
         continue;
       }
       if (p.until <= v.tick) leave(v, p);
-      else if (p.arrive === v.tick && !p.withId) meet(v, p);
+      else if (p.arrive === v.tick) {
+        exchange(v, p);
+        if (!p.withId) meet(v, p);
+      }
       if (catches(v, p)) v.food = Math.min(150, v.food + 1);
       if (p.arrive <= v.tick && p.job && p.to === p.job) v.food = Math.min(150, v.food + 0.028);
     }
@@ -802,11 +891,13 @@ const Village = ((land) => {
     last,
     traits,
     wishes,
+    story,
     wardrobe,
     hasRod,
     catches,
     meal,
     visitor,
+    delivery,
     innSeat,
     vows,
     newlywed,

@@ -188,7 +188,10 @@
     `<button class="row" data-site="${id}">${icon('house')}<span>${v.map.sites[id].label}<small>${sub}</small></span>${icon('next')}</button>`;
   function conversation(p) {
     const words = V.words(v, p);
-    return words ? '<q>' + words + '</q>' : '';
+    const other = V.person(v, p.withId);
+    if (!words || !other) return '';
+    return '<q>' + words + '</q><small>' + V.first[other.first] + ' replies</small><q>' +
+      V.words(v, other) + '</q>';
   }
   // Keep arbitrary chronicle text from saves out of HTML. Only known people and
   // places become buttons. An old entry can still point to a memorial.
@@ -313,7 +316,9 @@
     site(id);
     view.locate(v.map.sites[id]);
   }
+  let reading = false;
   function refresh(force = false) {
+    const entries = panel === 'news' && reading ? v.news.slice().reverse().map(V.story) : v.news;
     if (!panel) return;
     const body = $('body'),
       scroll = body.scrollTop;
@@ -376,6 +381,8 @@
       } else {
         let history = '';
         const house = v.houses[s.id];
+        if (s.id === 0) history = '<h3>On the stalls</h3><p>' + v.stock[0] + ' grain · ' +
+          v.stock[1] + ' vegetables · ' + v.baskets.length + ' baskets sold and on their way home</p>';
         const guest = s.type === 'The Stag Inn' && V.visitor(v);
         if (guest) history = '<h3>Passing through</h3><p>' + V.name(guest) + ' · ' + guest.occupation +
           (guest.tick < 6 ? ' · arriving' : guest.tick < 24 ? ' · at the table' : ' · heading out') + '</p>';
@@ -424,11 +431,15 @@
           ? `<button class="primary" data-place="${v.gathering[2]}">${$('gathering').innerHTML}</button>`
           : '') +
         `<button class="outline" data-place="${v.map.yard}">${icon('book')}Visit the graveyard</button>` +
-        v.news
-          .map(
-            ([t]) =>
-              `<div class="entry"><small>${V.seasons[V.seasonAt(t)]} · Year ${V.yearAt(t)}</small><span></span></div>`,
-          )
+        `<div class="editions" role="group" aria-label="Chronicle view">
+          <button data-edition="facts" aria-pressed="${!reading}">Facts</button>
+          <button data-edition="story" aria-pressed="${reading}">Story</button></div>` +
+        entries
+          .map(([t], i) => {
+            const date = V.seasons[V.seasonAt(t)] + ' · Year ' + V.yearAt(t);
+            const heading = !reading || !i || Math.floor(entries[i - 1][0] / 15) !== Math.floor(t / 15);
+            return `<div class="entry${reading ? ' prose' : ''}">${heading ? '<small>' + date + '</small>' : ''}<span></span></div>`;
+          })
           .join('');
     } else if (panel === 'village') {
       title = v.map.name;
@@ -462,7 +473,7 @@
     body.innerHTML = html;
     body.scrollTop = scroll;
     if (panel === 'news')
-      body.querySelectorAll('.entry span').forEach((span, i) => linkEntry(span, v.news[i]));
+      body.querySelectorAll('.entry span').forEach((span, i) => linkEntry(span, entries[i]));
     if (panel === 'share') {
       const code = $('code'),
         copy = $('copy');
@@ -504,7 +515,12 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.id === 'depth') showTree(V.relative(v, Number(b.dataset.root)));
+    if (b.dataset.edition) {
+      reading = b.dataset.edition === 'story';
+      refresh(true);
+      $('body').scrollTop = 0;
+      $('body').querySelector('[data-edition][aria-pressed=true]').focus({ preventScroll: true });
+    } else if (b.id === 'depth') showTree(V.relative(v, Number(b.dataset.root)));
     else if (b.dataset.jump) jump(Number(b.dataset.jump));
     else if (b.dataset.place) goTo(Number(b.dataset.place));
     else if (b.dataset.person) inspect(Number(b.dataset.person));

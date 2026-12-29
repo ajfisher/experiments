@@ -690,10 +690,14 @@ const Models = (() => {
     mesh.position.set(0, 3.45, 1.47);
     return mesh;
   }
-  function market(b) {
+  function awningFlag(b, x, z, c) {
+    b.pole(timber, x, 1.9, z, 0.023, 0.67);
+    b.triangle(c, [x, 2.21, z], [x, 1.95, z], [x + 0.43, 2.03, z + 0.067]);
+  }
+  function market(b, map, roll, stock) {
     // Market handcart with iron-rimmed spoked wheels.
-    const cx = 2.18,
-      cz = 1.86;
+    const cx = 1.78 + roll() * 0.52,
+      cz = 1.49 + 0.46 * roll();
     b.box(lightWood, cx, 0.38, cz, 0.89, 0.105, 1.28);
     for (const sign of [-1, 1]) {
       b.box(timber, cx + 0.3 * sign, 0.324, cz + 0.49, 0.066, 0.093, 2.22);
@@ -719,21 +723,23 @@ const Models = (() => {
     for (const s of [-1, 1])
       b.box(0x87432c, -1.52 + s * 0.31, 1.65, -1.47, 0.84, 0.085, 1.24, 0, 0, -s * 0.56);
     b.pole(0x332e29, -1.52, 0.31, -1.47, 0.36, 0.026);
-    for (const [x, z, c] of [
-      [1.8, -1.78, 0xaa3e29],
-      [-2.07, 1.72, 0x4f827b],
-    ]) {
+    const palette = [0xba522d, 0x486c59, 0x385878, 0x9d3b58, 0xd09432];
+    const tone = Math.floor(roll() * palette.length);
+    for (const [index, { x, z }] of map.stalls.entries()) {
+      const c = palette[(tone + 2 * index) % palette.length];
+      const stripes = roll() < 0.58;
+      if (roll() < 0.5) awningFlag(b, x, z, c);
       b.box(lightWood, x, 0.32, z, 1.66, 0.58, 0.68);
       for (const s of [-1, 1])
         for (const k of [-1, 1]) b.box(timber, x + s * 0.78, 0.82, z + k * 0.34, 0.061, 1.64, 0.061);
       for (let i = -3; i <= 3; i++) {
-        const color = i % 2 ? 0xf9e4bb : c;
+        const color = stripes && i % 2 ? 0xf9e4bb : c;
         for (const s of [-1, 1])
           b.box(color, x + i * 0.268, 1.61, z + s * 0.293, 0.269, 0.05, 0.69, s * 0.45);
         b.box(color, x + i * 0.268, 1.388, z + 0.61, 0.269, 0.18, 0.05);
-        for (let j = 0; j < 3; j++)
+        for (let j = 0; j < 3 && Math.abs(i) < Math.ceil(stock[index] / 3); j++)
           b.orb(
-            [0xc55628, 0xe4ab31, 0x9da240][j],
+            index ? [0xc55628, 0xe4ab31, 0x9da240][j] : [0xc5893c, 0xe7b863, 0xe0ae57][j],
             x + i * 0.196,
             0.662,
             z + 0.18 - j * 0.18,
@@ -841,7 +847,7 @@ const Models = (() => {
       b.orb(i % 2 ? flower : 0xffefe3, side + 0.105 * sin(i * 5), 0.214, 0.14 + 0.06 * cos(i * 5), 0.032);
     }
   }
-  function site(s, mat, map, progress, house, wear, grave, keeper) {
+  function site(s, mat, map, progress, house, wear, grave, keeper, stock) {
     const group = new T.Group(),
       b = new Batch(mat);
     const roll = Land.random(map.seed + s.id * 7887);
@@ -857,7 +863,7 @@ const Models = (() => {
     } else if (s.type === 'Windmill') {
       group.userData.sails = mill(b, mat);
       group.add(group.userData.sails);
-    } else if (s.id === 0) market(b);
+    } else if (s.id === 0) market(b, map, roll, stock);
     else if (s.type === 'Pasture') {
       for (const sign of [-1, 1])
         fence(b, [sign * 0.64, 0, 0.68], [sign * 1.56, 0, 0.68]);
@@ -1119,6 +1125,13 @@ const Models = (() => {
     tool.box(0x4c5151, 0, -0.393, 0.151, 0.133, 0.04, 0.101, -0.3);
     const hoe = tool.mesh();
     hoe.position.set(0, -0.147, 0);
+    const wicker = new Batch(mat);
+    wicker.pole(0xbd823b, 0, -0.054, 0, 0.101, 0.115, 0.076);
+    wicker.pole(0x805128, 0, 0, 0, 0.107, 0.016);
+    for (const i of [-1, 0, 1]) wicker.orb(i ? 0xa92f26 : 0x84984a, i * 0.051, 0.024, 0, 0.043);
+    const basket = wicker.mesh();
+    basket.position.y = -0.162;
+    limbs[0].elbow.add(basket);
     const cupBatch = new Batch(mat), loafBatch = new Batch(mat), blade = new Batch(mat);
     cupBatch.pole(0x975629, 0, 0, 0, 0.055, 0.117, 0.047);
     cupBatch.pole(0xf4ddb4, 0, 0.059, 0, 0.054, 0.011);
@@ -1141,7 +1154,7 @@ const Models = (() => {
       limbs,
       head,
       spine,
-      hoe, cup, loaf, sickle,
+      hoe, cup, loaf, sickle, basket,
       skirt,
       person: p.id,
       wedding,
@@ -1184,6 +1197,7 @@ const Models = (() => {
             ? 0.12
             : 0.032 * sway;
     head.rotation.y = moving ? 0.05 * stride : casting ? 0 : 0.24 * sin(0.37 * beat);
+    g.userData.basket.visible = !!mode.basket;
     hoe.visible = work === 1 || work === 3;
     sickle.visible = work === 2;
     cup.visible = meal === 'drinking';
@@ -1248,6 +1262,11 @@ const Models = (() => {
                   : -0.16;
       hip.rotation.x += (-1.44 - hip.rotation.x) * seated;
       knee.rotation.x += (1.52 - knee.rotation.x) * seated;
+      if (side === -1 && mode.basket) {
+        shoulder.rotation.x = -0.48;
+        elbow.rotation.x = -1.24;
+        g.userData.basket.rotation.x = 1.72 - bend;
+      }
       if (side === 1 && working) {
         if (work === 0) {
           spine.rotation.x *= 0.22;

@@ -25,6 +25,7 @@ const Share = ((land, sim) => {
         const h = v.houses[id];
         return [h.built, h.keeper, h.improved, h.changed];
       }),
+      [v.stock, v.baskets],
     ]);
   }
   function check(ok) {
@@ -34,7 +35,7 @@ const Share = ((land, sim) => {
     check(typeof data === 'string' && data.length <= 32000);
     const state = JSON.parse(data),
       legacy = state.length === 10;
-    check(Array.isArray(state) && (legacy || [12, 13, 14].includes(state.length)));
+    check(Array.isArray(state) && (legacy || [12, 13, 14, 15].includes(state.length)));
     const [
       seed,
       kind,
@@ -203,6 +204,14 @@ const Share = ((land, sim) => {
         v.houses[id] = { built, keeper, improved, changed };
       });
     }
+    const commerce = state.length >= 15 ? state[14] : [[3, 3], []];
+    check(Array.isArray(commerce) && commerce.length === 2);
+    [v.stock, v.baskets] = commerce;
+    check(Array.isArray(v.stock) && v.stock.length === 2 && v.stock.every(n => int(n, 12)));
+    check(Array.isArray(v.baskets) && v.baskets.length <= v.people.length &&
+      v.baskets.every(row => Array.isArray(row) && row.length === 2 &&
+        sim.person(v, row[0]) && int(row[1], 1)) &&
+      new Set(v.baskets.map(([id]) => id)).size === v.baskets.length);
     return v;
   }
   async function encode(v) {

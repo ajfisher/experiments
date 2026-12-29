@@ -609,6 +609,22 @@ select {
     display: none;
   }
 }
+.editions {
+  display: flex;
+  margin: 14px 0 6px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.editions button { flex: 1; min-height: 34px; border-radius: 9px; }
+.editions [aria-pressed='true'] { background: var(--gold); color: #272d20; }
+#body .entry.prose {
+  font: 17px/1.47 Georgia, serif;
+  padding: 4px 0;
+  border: 0;
+}
+#body .prose small { display: block; margin-top: 12px; font: 600 13px system-ui; }
+#body .prose button { font: inherit; }
 .entry button {
   display: inline;
   color: var(--ink);
