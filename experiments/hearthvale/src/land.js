@@ -119,6 +119,18 @@ const Land = (() => {
     const points = [],
       edges = [],
       sites = [];
+    // Neighbouring plot IDs produce correlated first draws. Deal each
+    // street a shuffled set of designs without changing the terrain stream.
+    const designRoll = random(Math.imul(seed ^ (kind + 17), 31847));
+    const styles = [];
+    let previousStyle;
+    function houseStyle() {
+      if (!styles.length) styles.push(0, 1, 2, 3, 4);
+      let index = Math.floor(designRoll() * styles.length);
+      if (styles[index] === previousStyle) index = (index + 1) % styles.length;
+      previousStyle = styles.splice(index, 1)[0];
+      return previousStyle;
+    }
     function node(x, z, from) {
       const id = points.length;
       points.push({ x, z });
@@ -153,6 +165,7 @@ const Land = (() => {
               ] + ' Field'
             : type;
       sites.push({ id, type, label, x, z, angle, door, required });
+      if (type === 'Cottage') sites[id].style = houseStyle();
     }
     node(0, 0);
     plot('Market green', 0, 0, null);

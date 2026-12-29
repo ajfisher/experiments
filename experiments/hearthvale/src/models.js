@@ -310,7 +310,7 @@ const Models = (() => {
       baker = s.type === 'Bakehouse',
       shop = s.type !== 'Cottage';
     // Architecture is tied to the plot. Occupants bring new colours and furnishings.
-    const style = Math.floor(roll() * 5);
+    const style = s.style ?? Math.floor(roll() * 5);
     const tall = inn || (!shop && (style === 1 || style === 4));
     const high = kind === 1;
     const thatch = !high && !shop && (style === 2 || style === 0);

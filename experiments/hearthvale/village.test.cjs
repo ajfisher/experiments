@@ -185,6 +185,7 @@ test('families, infants, gatherings and graves survive a shared snapshot', () =>
 test('cottages weather independently and pass improvements to the next household', () => {
   const v = V.create();
   const homes = V.homes(v);
+  assert.equal(new Set(homes.slice(0, 5).map((s) => s.style)).size, 5);
   const h = homes[0];
   const house = v.houses[h.id];
   const former = V.person(v, house.keeper);
@@ -234,6 +235,9 @@ test('different street plans keep homes, workplaces and all routes above water',
   for (let seed = 0; seed < 24; seed++)
     for (let kind = 0; kind <= 2; kind++) {
       const map = Land.make(seed, kind);
+      const styles = map.sites.filter((s) => s.type === 'Cottage').map((s) => s.style);
+      assert.equal(new Set(styles.slice(0, 5)).size, 5);
+      assert.ok(styles.every((style, i) => style !== styles[i - 1]));
       patterns.add(map.pattern);
       if (kind === 1) assert.equal(map.sites[map.wild].type, 'Quarry');
       for (const s of map.sites) {
