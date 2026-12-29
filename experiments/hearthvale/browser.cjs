@@ -123,6 +123,47 @@ async function run() {
     }
     await visit(origin + '/');
     await shot('village');
+    if (process.argv.includes('--poses')) {
+      fs.mkdirSync('build', { recursive: true });
+      await click('#pause');
+      await page.evaluate(() => {
+        const scene = new THREE.Scene();
+        const camera = new THREE.OrthographicCamera(-1.55, 1.55, 0.67, -0.67, 0.1, 24);
+        const render = new THREE.WebGLRenderer({ antialias: true });
+        render.setSize(1320, 575);
+        render.setClearColor(0xd9d9c7);
+        render.domElement.style.cssText = 'position:fixed;left:0;top:0;z-index:5000';
+        document.body.append(render.domElement);
+        camera.position.set(0, 0.85, 6);
+        camera.lookAt(0, 0.5, 0);
+        const light = new THREE.DirectionalLight(0xffeedc, 2.5);
+        light.position.set(2, 4, 3);
+        scene.add(light, new THREE.HemisphereLight(0xfffaff, 0xd9c4a9, 1.75));
+        const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+        const v = Village.create();
+        for (const [i, index] of [9, 2, 18, 0, 11, 15].entries()) {
+          const p = v.people[index];
+          const g = Models.citizen(p, mat, Village.role(v, p));
+          const { height, width } = g.userData;
+          const size = p.age < 16 ? 0.54 + p.age * 0.027 : 1;
+          g.scale.set(size * width, size * height, size * width);
+          g.position.x = (i - 2.5) * 0.5;
+          g.rotation.y = [0.22, -0.62, 1.12, -0.21, 0.63, -0.85][i];
+          Models.animate(g, p, 1.85, { moving: i === 2 || i === 5, chatting: i === 3 });
+          g.updateMatrixWorld(true);
+          g.traverse(m => {
+            if (!m.matrixWorld.elements.every(Number.isFinite) ||
+                (m.isMesh && !m.geometry.attributes.position.array.every(Number.isFinite)))
+              throw Error('Invalid mesh on villager ' + p.id);
+          });
+          scene.add(g);
+        }
+        render.render(scene, camera);
+      });
+      await page.screenshot({path: 'build/poses.jpg', quality: 94, clip: { x: 0, y: 0, width: 1320, height: 575 }});
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.argv.includes('--portraits')) {
       await click('#pause');
       await click('#roster');

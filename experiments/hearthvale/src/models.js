@@ -893,8 +893,8 @@ const Models = (() => {
   }
   function look(p, role) {
     const roll = Land.random(Math.imul(p.id, 191311) + p.first * 475831);
-    const height = 0.867 + roll() * 0.293,
-      width = 0.79 + roll() * 0.42;
+    const height = 0.91 + roll() * 0.19,
+      width = 0.78 + roll() * 0.21;
     const dress = Village.wardrobe(p);
     const robe = dyes[dress.swatch], trim = dyes[dress.lining];
     const hat = role === 'Baker' ? 'linen' : role === 'Smith' ? 'bare' :
@@ -921,21 +921,36 @@ const Models = (() => {
     };
   }
   // Join elliptical cross-sections, gathering the cloth into folds at the hem.
-  function cloth(batch, colour, sections, count = 16) {
-    const ring = ([y, w, d, fold = 0, z = 0], j) => {
-      const angle = (2 * PI * j) / count;
-      const pleat = 1 + fold * cos(6 * angle);
-      return [sin(angle) * w * pleat, y, cos(angle) * d * pleat + z];
+  function cloth(batch, colour, sections, count = 16, arc = PI) {
+    const rings = sections.map(([y, w, d, fold = 0, z = 0, dip = 0]) =>
+      Array.from({ length: count + 1 }, (_, j) => {
+        const a = arc * (j * 2 / count - 1);
+        const pleat = 1 + fold * (0.62 * cos(9 * a + y * 7) + 0.38 * cos(13 * a - y * 4));
+        return [sin(a) * w * pleat, y - dip * sin(a) ** 2, cos(a) * d * pleat + z];
+      }));
+    // Share a normal across adjacent panels. Keep the colour edges crisp,
+    // while the light travels continuously across a sleeve, cheek or calf.
+    const normals = rings.map((row, i) => row.map((point, j) => {
+      const prev = rings[Math.max(0, i - 1)][j], next = rings[Math.min(rings.length - 1, i + 1)][j];
+      const l = row[j - 1] || (arc === PI ? row[count - 1] : point);
+      const r = row[j + 1] || (arc === PI ? row[1] : point);
+      const across = new T.Vector3(r[0] - l[0], r[1] - l[1], r[2] - l[2]);
+      const up = new T.Vector3(next[0] - prev[0], next[1] - prev[1], next[2] - prev[2]);
+      return across.cross(up).normalize();
+    }));
+    const tint = new T.Color(colour);
+    const vertex = (i, j) => {
+      batch.vertices.push(...rings[i][j]);
+      const n = normals[i][j];
+      batch.normals.push(n.x, n.y, n.z);
+      batch.colors.push(tint.r, tint.g, tint.b);
     };
-    for (let row = 1; row < sections.length; row++)
+    for (let i = 1; i < rings.length; i++) {
       for (let j = 0; j < count; j++) {
-        const a = ring(sections[row - 1], j),
-          b = ring(sections[row - 1], j + 1);
-        const c = ring(sections[row], j),
-          d = ring(sections[row], j + 1);
-        batch.triangle(colour, a, b, c);
-        batch.triangle(colour, b, d, c);
+        vertex(i - 1, j); vertex(i - 1, j + 1); vertex(i, j);
+        vertex(i - 1, j + 1); vertex(i, j + 1); vertex(i, j);
       }
+    }
   }
   const lifeStage = (p) => p.age >= 65 ? 4 : p.age >= 20 ? 3 : p.age >= 18 ? 2 : p.age >= 16 ? 1 : 0;
   function citizen(p, mat, role, wedding = false) {
@@ -952,22 +967,30 @@ const Models = (() => {
     const chest = new Batch(mat),
       lower = new Batch(mat);
     const proportions = Land.random(Math.imul(p.id + p.last, 7733919));
-    const shoulders = (masculine ? 0.108 : 0.093) + proportions() * 0.024;
-    const waist = (masculine ? 0.077 : 0.066) + proportions() * 0.02;
-    const hipWidth = (masculine ? 0.095 : 0.104) + proportions() * 0.014;
-    cloth(chest, robe, [
-      [0, waist + 0.009, 0.073],
-      [0.064, waist, 0.064],
-      [0.163, shoulders * 0.92, 0.08],
-      [0.213, shoulders, 0.067],
-      [0.249, 0.052, 0.044],
-    ]);
+    const build = proportions();
+    const shoulders = (masculine ? 0.097 : 0.087) + build * 0.017;
+    const waist = (masculine ? 0.071 : 0.063) + build * 0.024;
+    const hipWidth = (masculine ? 0.093 : 0.102) + proportions() * 0.012;
+    const belly = 0.052 + build * 0.018;
+    const chestline = [
+      [-0.013, waist + 0.017, belly + 0.007, 0.036, 0.002],
+      [0.045, waist, belly, 0.035, 0.003],
+      [0.071, waist + 0.004, belly + 0.002, 0.093, 0.003],
+      [0.107, waist + 0.007, belly, 0.056, 0.004],
+      [0.153, shoulders * 0.9, 0.069 + build * 0.01, 0.023, 0.004],
+      [0.193, shoulders, 0.064, 0.021, -0.003, 0.009],
+      [0.217, shoulders * 0.955, 0.053, 0.014, -0.004, 0.018],
+      [0.241, 0.061, 0.042, 0.01, -0.006, 0.009],
+      [0.244, 0.029, 0.032, 0, 0.002],
+    ];
+    cloth(chest, robe, chestline, 24);
     const linen = 0xebdcbb, brass = 0xd7ad60;
     if (collar === 1 || hat === 'hood') {
       // A short, pleated shoulder cape, pinned on one side.
-      cloth(chest, trim, [[0.132, shoulders + 0.046, 0.106, 0.039],
-        [0.202, shoulders + 0.032, 0.088], [0.258, 0.049, 0.049]]);
-      chest.orb(brass, 0.055, 0.181, 0.092, 0.016);
+      cloth(chest, trim, [[0.157, shoulders + 0.028, 0.088, 0.068, 0, 0.025],
+        [0.181, shoulders + 0.024, 0.086, 0.035, 0, 0.019],
+        [0.224, shoulders + 0.013, 0.069, 0.015, 0, 0.021], [0.249, 0.039, 0.044]]);
+      chest.orb(brass, 0.042, 0.183, 0.082, 0.012);
     } else if (collar === 3 && !apron) {
       // Open neck with crossed braid. Adults only.
       chest.triangle(face, [-0.066, 0.239, 0.063], [0, 0.151, 0.087], [0.066, 0.239, 0.063]);
@@ -975,35 +998,42 @@ const Models = (() => {
         chest.beam(trim, [sign * 0.075, 0.241, 0.062], [-sign * 0.008, 0.14, 0.087], 0.014);
     } else {
       cloth(chest, collar === 2 ? trim : linen, [
-        [0.216, shoulders + 0.005, 0.071], [0.249, 0.063, 0.051], [0.266, 0.04, 0.041],
+        [0.209, shoulders * 0.76, 0.067, 0.017, 0, -0.012], [0.237, 0.068, 0.054], [0.248, 0.037, 0.04],
       ]);
       if (collar === 2)
         for (let i = 0; i < 4; i++) chest.orb(brass, 0, 0.095 + 0.032 * i, 0.081, 0.008);
     }
-    chest.orb(face, 0, 0.254, 0.003, 0.04, 0.064, 0.039, true);
-    const hem = [0.339, 0.287, 0.233, 0.197, 0.113, 0.068][cut];
-    const radius = [0.113, 0.132, 0.141, 0.155, 0.178, 0.191][cut];
-    const depth = radius * 0.786;
-    cloth(lower, cut === 3 || cut === 1 ? trim : robe, [
-      [hem, radius, depth, 0.087], [0.36, hipWidth, 0.084, 0.028], [0.453, waist, 0.067],
-    ]);
+    cloth(chest, face, [[0.218, 0.051, 0.038], [0.257, 0.033, 0.034, 0, 0.006],
+      [0.305, 0.034, 0.034, 0, 0.014]]);
+    const hem = [0.321, 0.286, 0.216, 0.186, 0.114, 0.067][cut];
+    const radius = [0.115, 0.121, 0.128, 0.139, 0.156, 0.169][cut];
+    const depth = radius * 0.72;
+    const drape = [
+      [hem, radius, depth, 0.109],
+      [hem + 0.012, radius, depth, 0.103],
+      [hem + (0.38 - hem) * 0.48, (radius + hipWidth) * 0.51, (depth + 0.082) * 0.51, 0.082],
+      [0.371, hipWidth + 0.006, 0.089, 0.045, -0.003],
+      [0.405, hipWidth, 0.082, 0.037],
+      [0.445, waist + 0.003, belly + 0.004, 0.059],
+    ];
+    cloth(lower, cut === 3 || cut === 1 ? trim : robe, drape, 32);
     cloth(lower, cut === 3 ? robe : cut === 1 ? linen : trim, [
-      [hem, radius + 0.004, depth + 0.004, 0.087],
-      [hem + (cut === 4 ? 0.037 : 0.014), radius + 0.001, depth + 0.002, 0.08],
-    ]);
-    if (cut === 4 || cut === 2) {
-      cloth(lower, trim, [[0.356, 0.119, 0.095, 0.057], [0.446, waist + 0.01, 0.075]]);
-      lower.box(trim, 0.057, 0.347, 0.104, 0.046, 0.202, 0.012, -0.179, 0, 0.14);
-    }
-    cloth(lower, timber, [
-      [0.441, waist + 0.011, 0.077],
-      [0.477, waist + 0.006, 0.071],
-    ]);
-    lower.box(0xcaa05e, 0, 0.462, 0.077, 0.041, 0.032, 0.009);
+      [hem - 0.002, radius + 0.002, depth + 0.002, 0.109],
+      [hem + 0.011, radius + 0.002, depth + 0.002, 0.103],
+    ], 32);
+    cloth(lower, timber, [[0.439, waist + 0.013, belly + 0.012], [0.469, waist + 0.009, belly + 0.011]]);
+    lower.box(0xcaa05e, 0, 0.453, belly + 0.013, 0.034, 0.022, 0.008);
+    lower.box(timber, 0, 0.453, belly + 0.018, 0.024, 0.013, 0.005);
     if (apron) {
-      chest.box(apron, 0, 0.134, 0.078, 0.104, 0.134, 0.009);
-      lower.box(apron, 0, 0.35, 0.084, 0.151, 0.203, 0.012, -0.133);
-    } else if (p.trait === 1) lower.orb(0x8e5a37, 0.104, 0.415, 0.03, 0.042, 0.05, 0.04, true);
+      const outer = ([y,w,d,f,z = 0]) => [y, w + 0.013, d + 0.015, f * 0.8, z + 0.003];
+      cloth(chest, apron, chestline.slice(1, 6).map(outer), 14, 0.64);
+      cloth(lower, apron, drape.map(outer), 16, 0.88);
+      for (const side of [-1, 1])
+        chest.beam(apron, [side * 0.061, 0.192, 0.062], [side * 0.062, 0.233, -0.01], 0.014);
+    } else if (p.trait === 1) {
+      lower.orb(0x734023, 0.095, 0.401, 0.05, 0.035, 0.046, 0.033, true);
+      lower.orb(brass, 0.114, 0.409, 0.073, 0.007);
+    }
     if (!masculine) {
       for (const side of [-1, 1])
         for (let j = 0; j < 4; j++)
@@ -1025,11 +1055,24 @@ const Models = (() => {
       b.box(color, side * 0.041, 0.696, 0.11, 0.037, 0.007, 0.009, 0, side * 0.26, -side * 0.093);
       if (collar === 3) b.orb(brass, side * 0.106, 0.611, 0.009, 0.01, 0.018, 0.009);
     }
-    b.orb(color, 0, 0.72, -0.013, 0.115, 0.102, 0.124, true);
+    b.orb(color, 0, 0.73, -0.013, 0.115, 0.096, 0.124, true);
+    const part = p.id % 2 ? 1 : -1;
+    for (let i = 0; i < 7; i++) {
+      const a = part * (i * 0.22 - 0.36);
+      b.orb(color, 0.097 * sin(a), 0.75 - 0.016 * sin(i * 0.75),
+        0.099 * cos(a), 0.033, 0.026 + 0.001 * i, 0.022, true);
+    }
     b.orb(color, 0, 0.659, -0.065, 0.104, 0.117, 0.076);
     b.orb(face, 0, 0.653, 0.116, 0.016, 0.031, 0.022, true);
-    b.box(0x81422d, 0, 0.627, 0.112, 0.038, 0.007, 0.008);
-    if (beard) b.orb(color, 0, 0.601, 0.078, 0.083, 0.081, 0.06, true);
+    for (const side of [-1, 1]) {
+      b.orb(0x904432, side * 0.01, 0.61, 0.111, 0.014, 0.004, 0.004, true);
+      b.orb(0xf6e8c4, side * 0.041, 0.681, 0.117, 0.0033);
+    }
+    if (beard) {
+      cloth(b, color, [[0.51, 0.009, 0.009, 0, 0.064], [0.536, 0.05, 0.051, 0.11, 0.06],
+        [0.576, 0.074, 0.079, 0.074, 0.046], [0.607, 0.083, 0.092, 0.057, 0.022]]);
+      for (const side of [-1, 1]) b.orb(color, 0.027 * side, 0.628, 0.108, 0.034, 0.014, 0.013, true);
+    }
     if (p.id % 5 === 2) b.orb(color, 0, 0.66, -0.14, 0.076, 0.096, 0.083, true);
     for (const s of [-1, 1]) b.orb(0x34281e, s * 0.043, 0.679, 0.109, 0.009, 0.012, 0.009);
     if (hat === 'wreath') {
@@ -1041,7 +1084,8 @@ const Models = (() => {
         b.beam(robe, [0, 0.743, -0.126], [0.047 * side, 0.422, -0.143], 0.034);
     } else if (hat === 'hood') {
       b.orb(trim, 0, 0.73, -0.034, 0.137, 0.146, 0.135, true);
-      b.pole(trim, 0, 0.553, -0.039, 0.181, 0.136, 0.1, 10);
+      cloth(b, trim, [[0.461, 0.115, 0.095, 0.031, -0.048],
+        [0.555, 0.104, 0.083, 0.016, -0.044], [0.667, 0.113, 0.083, 0, -0.053]]);
     } else if (hat === 'linen') {
       b.orb(0xf7e6c6, 0, 0.775, -0.02, 0.136, 0.093, 0.145, true);
       b.pole(0xe9d6b0, 0, 0.757, 0, 0.129, 0.04, 0.124, 12);
@@ -1058,12 +1102,14 @@ const Models = (() => {
     } else if (hat === 'cap') b.pole(trim, 0, 0.785, -0.004, 0.126, 0.074, 0.062, 10);
     const spine = chest.mesh(),
       head = b.mesh();
-    g.add(spine, lower.mesh());
+    const garment = lower.mesh();
+    const rest = garment.geometry.attributes.position.array.slice();
+    g.add(spine, garment);
     spine.position.y = 0.418;
     head.geometry.translate(0, -0.56, 0);
-    const headSize = p.age < 16 ? 0.81 : 0.616;
+    const headSize = p.age < 16 ? 0.773 : 0.554;
     head.scale.set(headSize / Math.sqrt(width), headSize / Math.sqrt(height), headSize);
-    head.position.set(0, 0.251, 0.014);
+    head.position.set(0, 0.269, 0.016);
     spine.add(head);
     const limbs = [];
     for (const side of [-1, 1]) {
@@ -1085,23 +1131,27 @@ const Models = (() => {
         [-0.065, 0.038, 0.044, 0, -0.011], [-0.016, 0.033, 0.04],
         [0.026, 0.031, 0.032],
       ], 12);
-      const shaft = cut === 0 ? -0.071 : -0.13;
+      const shoe = new Batch(mat);
+      const shaft = cut === 0 ? -0.078 : -0.125;
       cloth(boot, timber, [
-        [-0.213, 0.041, 0.077, 0, 0.032], [-0.186, 0.041, 0.075, 0, 0.032],
-        [-0.162, 0.032, 0.042, 0, 0.004], [shaft, 0.044, 0.05, 0, -0.005],
+        [-0.185, 0.03, 0.033], [-0.163, 0.031, 0.035], [shaft, 0.036, 0.039, 0.032, -0.003],
       ], 12);
-      boot.orb(dark, 0, -0.211, 0.032, 0.046, 0.016, 0.085, true);
-      const puff = sleeves === 1 ? 0.062 : 0.044;
+      cloth(shoe, timber, [
+        [-0.044, 0.039, 0.068, 0, 0.028], [-0.03, 0.039, 0.071, 0, 0.029],
+        [-0.016, 0.034, 0.056, 0, 0.017], [0.014, 0.032, 0.036], [0.03, 0.029, 0.034],
+      ], 16);
+      shoe.orb(dark, 0, -0.044, 0.029, 0.041, 0.008, 0.073, true);
+      const puff = sleeves === 1 ? 0.046 : 0.037;
       cloth(sleeve, fabric, [
-        [-0.179, 0.022, 0.023], [-0.155, 0.036, 0.037], [-0.1, 0.039, 0.039],
+        [-0.175, 0.023, 0.024], [-0.151, 0.03, 0.031], [-0.1, 0.035, 0.036],
         [-0.073, puff, puff, 0.07], [-0.026, puff * 1.04, puff, 0.032],
-        [0.015, 0.04, 0.039], [0.032, 0.014, 0.012], [0.033, 0, 0],
+        [0.006, 0.037, 0.043, 0, 0, 0.004], [0.029, 0.027, 0.024], [0.035, 0.008, 0.008],
       ], 12);
       cloth(cuff, sleeves === 2 ? face : fabric, [
-        [-0.125, 0.022, 0.023], [-0.092, 0.025, 0.026],
-        [-0.042, 0.034, 0.036], [0.011, 0.033, 0.034], [0.025, 0.024, 0.027],
+        [-0.125, 0.019, 0.019], [-0.092, 0.022, 0.024],
+        [-0.042, 0.029, 0.03], [0.011, 0.028, 0.029], [0.025, 0.024, 0.027],
       ], 12);
-      cuff.pole(trim, 0, sleeves === 2 ? -0.006 : -0.102, 0, sleeves === 2 ? 0.038 : 0.03, 0.024);
+      cuff.pole(trim, 0, sleeves === 2 ? -0.006 : -0.102, 0, sleeves === 2 ? 0.032 : 0.024, 0.016);
       cuff.orb(face, 0, -0.14, 0.005, 0.024, 0.034, 0.029, true);
       cuff.orb(face, -side * 0.022, -0.139, 0.018, 0.011, 0.023, 0.012);
       for (let k = 0; k < 3; k++)
@@ -1112,13 +1162,16 @@ const Models = (() => {
         elbow = cuff.mesh();
       hip.position.set(side * hipWidth * 0.49, 0.412, 0);
       knee.position.set(0, -0.193, 0);
-      shoulder.position.set(side * shoulders, 0.2, 0);
+      shoulder.position.set(side * (shoulders - 0.006), 0.175, -0.006);
       elbow.position.set(0, -0.158, 0);
       g.add(hip);
+      const ankle = shoe.mesh();
+      ankle.position.set(0, -0.171, 0);
+      knee.add(ankle);
       hip.add(knee);
       spine.add(shoulder);
       shoulder.add(elbow);
-      limbs.push({ side, hip, knee, shoulder, elbow });
+      limbs.push({ side, hip, knee, ankle, shoulder, elbow });
     }
     const tool = new Batch(mat);
     tool.beam(lightWood, [0, 0, -0.07], [0, -0.403, 0.14], 0.023);
@@ -1151,7 +1204,7 @@ const Models = (() => {
     g.userData = {
       height,
       width,
-      limbs,
+      limbs, garment, drapeRest: rest,
       head,
       spine,
       hoe, cup, loaf, sickle, basket,
@@ -1170,7 +1223,8 @@ const Models = (() => {
     const seated = mode.seated || 0;
     g.position.y -= (0.41 * g.scale.y - 0.34) * seated;
     const dance = gathering && !mourning && !meal && !mode.vows;
-    const phase = time * 9.2 + p.id * 1.7,
+    const cadence = (p.age >= 65 ? 7.4 : p.age < 16 ? 10.8 : 8.92) + 0.24 * (p.id % 5);
+    const phase = time * cadence + p.id * 1.7,
       beat = time * 5 + p.id;
     const sway = sin(beat),
       stride = sin(phase),
@@ -1184,9 +1238,15 @@ const Models = (() => {
           : p.age >= 65
             ? 0.105
             : 0.01;
+    if (moving) g.position.y -= stride * stride * (skirt ? 0.01 : 0.027) * g.scale.y;
+    const relaxed = !(moving || seated || dance || working || mourning || casting || mode.vows || meal);
+    const lean = relaxed ? (p.id % 2 ? 1 : -1) * (0.045 + 0.03 * sin(beat * 0.19)) : 0;
+    spine.position.x = lean * 0.14;
     spine.rotation.x = bend + 0.017 * sin(beat * 0.47);
+    if (p.age >= 65) spine.rotation.x += 0.061;
+    spine.scale.y = 1 + 0.011 * sin(time * 2.7 + p.id);
     spine.rotation.y = moving ? stride * 0.146 : dance ? sway * 0.32 : working ? -0.28 * pull : 0;
-    spine.rotation.z = dance ? 0.157 * sway : 0.021 * sin(phase * 0.25);
+    spine.rotation.z = dance ? 0.157 * sway : moving ? cos(phase) * 0.045 : lean;
     head.rotation.x = mourning
       ? 0.38
       : working
@@ -1196,7 +1256,8 @@ const Models = (() => {
           : casting
             ? 0.12
             : 0.032 * sway;
-    head.rotation.y = moving ? 0.05 * stride : casting ? 0 : 0.24 * sin(0.37 * beat);
+    head.rotation.z = -spine.rotation.z * 0.67;
+    head.rotation.y = moving ? -spine.rotation.y * 0.68 : casting ? 0 : 0.24 * sin(0.37 * beat);
     g.userData.basket.visible = !!mode.basket;
     hoe.visible = work === 1 || work === 3;
     sickle.visible = work === 2;
@@ -1216,26 +1277,29 @@ const Models = (() => {
       fish.rotation.z = sin(time * 31) * 0.46;
       rod.position.set(0.14, 0.455, 0.223);
     }
-    for (const { side, hip, knee, shoulder, elbow } of limbs) {
+    for (const { side, hip, knee, ankle, shoulder, elbow } of limbs) {
       const swing = stride * side;
+      const swingFoot = Math.max(0, -cos(phase) * side);
+      const kneeLift = (skirt ? 0.48 : 0.84) * swingFoot ** 2;
+      const shift = lean * side;
       hip.rotation.x = moving
-        ? (skirt ? 0.22 : 0.54) * swing
+        ? (skirt ? 0.238 : 0.42) * swing - 0.5 * kneeLift
         : dance
           ? 0.35 * side * sway
           : working
             ? -0.16 - 0.17 * pull
-            : -0.025;
-      hip.rotation.z = side * (dance ? 0.13 + 0.09 * sway : 0.035);
+            : -0.058 - shift * 1.68;
+      hip.rotation.z = side * (dance ? 0.13 + 0.09 * sway : 0.032) + lean * 0.41;
       knee.rotation.x = moving
-        ? 0.06 + 0.71 * Math.max(0, cos(phase) * side)
+        ? 0.066 + kneeLift
         : dance
           ? 0.33 + 0.26 * sway * side
           : working
             ? 0.43 * pull
-            : 0.05;
-      shoulder.rotation.z = side * (dance ? 0.75 + 0.28 * sway : working ? 0.1 : 0.124);
+            : 0.085 + Math.max(0, shift * 2.93);
+      shoulder.rotation.z = side * (dance ? 0.75 + 0.28 * sway : working ? 0.1 : 0.152 + 0.035 * sway) - lean;
       shoulder.rotation.x = moving
-        ? -0.47 * swing
+        ? -0.33 * swing + 0.094
         : dance
           ? -0.9 + 0.47 * side * sway
           : working
@@ -1246,7 +1310,7 @@ const Models = (() => {
                 ? -0.29 + 0.3 * side * sway
                 : mourning
                   ? -0.32
-                  : -0.09;
+                  : 0.057 + shift;
       elbow.rotation.x = moving
         ? -0.27 - 0.14 * cos(phase)
         : dance
@@ -1259,9 +1323,18 @@ const Models = (() => {
                 ? -0.91 + 0.27 * sway
                 : mourning
                   ? -0.53
-                  : -0.16;
+                  : -0.34 - shift - 0.09 * sway;
+      elbow.rotation.z = relaxed || moving ? -0.058 * side : 0;
+      if (relaxed && !chatting && !mode.basket && side === (p.trait === 1 ? 1 : -1)) {
+        shoulder.rotation.z += side * 0.088;
+        elbow.rotation.x -= 0.27 + 0.22 * sin(beat * 0.34);
+        elbow.rotation.z -= side * 0.146;
+      }
       hip.rotation.x += (-1.44 - hip.rotation.x) * seated;
       knee.rotation.x += (1.52 - knee.rotation.x) * seated;
+      ankle.rotation.x = -hip.rotation.x - knee.rotation.x + 0.31 * (moving ? swingFoot : 0);
+      ankle.rotation.y = side * (moving ? 0.055 : 0.151);
+      ankle.rotation.z = -hip.rotation.z;
       if (side === -1 && mode.basket) {
         shoulder.rotation.x = -0.48;
         elbow.rotation.x = -1.24;
@@ -1292,6 +1365,29 @@ const Models = (() => {
         head.rotation.x = -0.19 * raise;
       }
     }
+    // Let the woven panels follow the hips and knees, with a looser hem.
+    // Rest coordinates keep motion reversible on pause and after a change of task.
+    const { garment, drapeRest: rest } = g.userData;
+    if (g.userData.lastPose === time && mode.moving === g.userData.lastMoving) return;
+    g.userData.lastPose = time;
+    g.userData.lastMoving = moving;
+    const clothPosition = garment.geometry.attributes.position;
+    const motion = moving ? stride : dance ? sway : 0;
+    const left = limbs[0].hip.rotation.x, right = limbs[1].hip.rotation.x;
+    const mid = (left + right) * 0.5, spread = (right - left) * 0.5;
+    const ease = sin(phase - 0.6) * (moving ? 0.012 : 0);
+    for (let i = 0; i < rest.length; i += 3) {
+      const x = rest[i], y = rest[i + 1], z = rest[i + 2];
+      const drop = Math.max(0, 0.409 - y), distance = Math.min(0.195, drop);
+      const turn = mid + spread * Math.max(-1, Math.min(1, x * 9));
+      const aboveKnee = y + drop - distance;
+      const flex = 1 - Math.min(1, drop * 4);
+      const hemSway = drop * motion;
+      clothPosition.setXYZ(i / 3, x + lean * 0.12 * flex + hemSway * 0.06,
+        aboveKnee - distance * (cos(turn) - 1) - (drop - distance) - z * sin(turn) * (1 - flex),
+        z - distance * sin(turn) + ease * drop + Math.abs(hemSway) * z * 0.34);
+    }
+    clothPosition.needsUpdate = true;
   }
   return { Batch, fence, feast, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();

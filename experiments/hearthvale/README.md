@@ -7,8 +7,10 @@ to the water, or **Start an impromptu celebration** for a chance to lead a
 dance on the green. Friends and outgoing neighbours are more likely to join.
 Choose **Their own way** to clear the preference.
 Select a building to see its residents, workers and visitors. **Chronicle**
-keeps the last 24 events. Choose a linked name or place to go there. Select
-a relative in **Family** to move between profiles and memorials.
+keeps the last 24 events. **Facts** shows the latest news first. **Story**
+starts with the oldest record. Select a linked name or place in either view.
+**View family tree** opens a larger view with pan, zoom and links to
+relatives and memorials. The clock holds still while you explore the tree.
 
 ## Look around
 
@@ -30,6 +32,13 @@ five neighbours. Repeated meetings can lead to friendship or feuds. Friends
 seek each other out. People who get along can work together to add food
 to the stores. Building sites need actual visits from working-age villagers.
 
+Farmers sow, weed, harvest and repair fences. They bring grain and vegetables
+to the green. Click a stall to see what remains for sale. Shoppers take their
+purchases home. Fishers can land a catch for the village. Look for the
+brewer’s copper vat and the shepherd’s trough as new workplaces open.
+Travellers call at the Stag Inn and sit outside with villagers. They leave
+again without using a cottage bed.
+
 Cottages keep their shape as families come and go. Each home has an adult
 keeper who chooses the garden and shutter colours. A successor may add a
 porch, scullery or rose arbour. Earlier improvements stay in place. Moss
@@ -42,7 +51,9 @@ from recent social encounters. Close adult friends may marry. New births record 
 of one another. Couples wait at least two years between births. A single
 adult without dependants may move to make room. Expand the tree to see
 grandparents and grandchildren where those records exist. Up to six people
-can gather for a birth, wedding or funeral. Descendants sometimes visit a
+can gather for a birth, wedding or funeral. At weddings the couple exchange
+vows before dancing. Every third autumn, if stores permit and the green
+is free, up to ten guests share a harvest feast. Descendants sometimes visit a
 parent’s or grandparent’s grave. The graveyard holds twelve memorials, reusing
 older plots as generations pass. Each records a name, age, last trade, home,
 temperament and year of death. New villages have two ancestral stones.
@@ -56,7 +67,7 @@ woodland crossing. New highland settlements work a quarry across the bridge.
 Fishers cast from the coastal pier or from a platform along the bridge.
 Trees shed leaves through late autumn and snow settles in winter.
 Seeds vary the street plan, meanders, tributaries and slopes. Try river
-valley seed 3 for riverside rows or 2 for a long street. Earlier saves retain
+valley seed 3 for riverside rows or 27 for a long street. Earlier saves retain
 the original layout. The starting 21 residents can grow to 35–40 depending on
 the landscape. These are game parameters inspired by the farmland and trade
 support ideas in S. John Ross’s [Medieval Demographics Made Easy](https://donjon.bin.sh/fantasy/demographics/medieval-demographics-made-easy.pdf).
@@ -66,7 +77,7 @@ support ideas in S. John Ross’s [Medieval Demographics Made Easy](https://donj
 Open Share to capture a snapshot. The hosted link carries a versioned,
 DEFLATE-compressed fragment. The terrain and paths regenerate from the seed.
 The link preserves people, relationships, current trips, construction,
-preferences, stores, recent events and random state at the last whole tick.
+preferences, stores, market stock, purchases, recent events and random state at the last whole tick.
 Camera, playback and cosmetic animations stay local. Large villages can exceed
 2,000 characters, so check for truncation in messaging apps.
 

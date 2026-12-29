@@ -442,7 +442,7 @@ function valleyView(canvas, onPick, onPan) {
       const crossing = V.threshold(v, p, t);
       const home = buildings.get(p.home);
       g.visible = !crossing?.inside;
-      g.userData.rest = crossing ? p.home : null;
+      g.userData.restingAt = crossing ? p.home : null;
       if (crossing && home?.userData.entrance) {
         const { door, front, hinge } = home.userData.entrance;
         hinge.rotation.y = Math.min(hinge.rotation.y, -1.56 * crossing.open);
@@ -468,8 +468,7 @@ function valleyView(canvas, onPick, onPan) {
               : v.gathering[0] === 'Feasting with' ? { x, z: 0 } : v.map.points[site.door]
             : null);
       const working = work != null;
-      const phase = t * 10 + p.id;
-      g.position.set(x, y + (moving ? Math.abs(Math.sin(phase)) * 0.037 : 0), z);
+      g.position.set(x, y, z);
       const casting = g.userData.rod && !moving && p.to === v.map.fishing && !partner;
 
       const facing = seated ? angle : casting
@@ -573,7 +572,7 @@ function valleyView(canvas, onPick, onPan) {
         ray.set(camera.position, dir.clone().normalize());
         ray.far = dir.length() - 0.15;
         for (const g of buildings.values()) {
-          if (!g.visible || g.userData.site === who?.userData.rest || (upClose && g.userData.site === inspected.id)) continue;
+          if (!g.visible || g.userData.site === who?.userData.restingAt || (upClose && g.userData.site === inspected.id)) continue;
           if (
             ray.intersectObjects(
               g.children.filter((child) => child.isMesh),
