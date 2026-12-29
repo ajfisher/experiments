@@ -8,7 +8,11 @@ const Village = ((land) => {
       ' ',
     );
   const traits = ['Outgoing', 'Diligent', 'Reflective'];
-  const wishes = ['Their own way', 'Seek company', 'Lend a hand', 'Find quiet'];
+  const wishes = [
+    'Their own way', 'Seek company', 'Lend a hand', 'Find quiet',
+    'Go fishing', 'Start an impromptu celebration',
+  ];
+  const hasRod = (v, p) => p.job === v.map.fishing || p.wish === 4;
   const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
   const trades = {
     'The Stag Inn': ['Innkeeper', 'Serving supper'],
@@ -112,12 +116,17 @@ const Village = ((land) => {
     if (p.age < 3) return 'Being cared for at home';
     const grave = graveAt(v, p.to);
     if (p.arrive > v.tick) return 'Walking to ' + (grave ? 'the graveyard' : place(v, p).label);
-    if (attending(v, p)) return v.gathering[0] + ' ' + name(relative(v, v.gathering[1]));
+    if (attending(v, p)) {
+      if (v.gathering[0] === 'Dancing with' && v.gathering[1] === p.id)
+        return 'Leading a dance on the green';
+      return v.gathering[0] + ' ' + name(relative(v, v.gathering[1]));
+    }
     if (grave) return 'Paying respects to ' + name(grave);
     if (other && other.to === p.to && other.until > v.tick)
       return ['Chatting with ', 'Helping ', 'Disagreeing with '][p.meeting] + first[other.first];
     if (v.project?.id === p.to) return 'Helping with construction';
     if (p.to === p.home) return 'Resting at home';
+    if (hasRod(v, p) && p.to === v.map.fishing) return 'Casting a line';
     if (p.age < 16) return 'Playing outside';
     if (p.job && p.to === p.job && place(v, p).type === 'Field')
       return ['Sowing seed', 'Tending crops', 'Gathering the harvest', 'Mending fences'][
@@ -314,7 +323,12 @@ const Village = ((land) => {
   function gather(v, kind, subject, site) {
     if (v.gathering) return;
     const family = kin(v, subject).map(([q]) => q.id);
-    const guests = v.people.filter((q) => q.age >= 3);
+    const guests = v.people.filter((q) => {
+      if (q.age < 3) return false;
+      if (kind !== 'Dancing with' || q === subject) return true;
+      const affinity = q.links.find(([id]) => id === subject.id)?.[1] || 0;
+      return affinity >= 0 && roll(v) < (affinity > 0 || q.trait === 0 ? 0.8 : 0.35);
+    });
     const priority = (q) =>
       q === subject || q.id === subject.partner
         ? 3
@@ -340,6 +354,11 @@ const Village = ((land) => {
   }
   function meet(v, a) {
     if (invited(v, a) || graveAt(v, a.to)) return;
+    if (a.wish === 5 && a.to === 0 && !v.gathering && roll(v) < 0.45) {
+      gather(v, 'Dancing with', a, 0);
+      note(v, name(a) + ' started a dance at the Market green.', a.id, 0);
+      return;
+    }
     const b = v.people.find(
       (p) =>
         p.age >= 3 &&
@@ -407,6 +426,8 @@ const Village = ((land) => {
         friend?.home ?? v.map.sites.find((s) => s.type === 'The Stag Inn').id,
       );
     } else if (preference === 2) choices.push(p.job, p.job, p.job);
+    else if (preference === 4) choices.push(v.map.fishing, v.map.fishing, v.map.fishing);
+    else if (preference === 5) choices.push(0, 0, 0);
     else choices.push(p.home, p.home, v.map.wild);
     if (v.project && p.age >= 16 && p.age < 65 && preference !== 3) choices.push(v.project.id);
     p.from = p.to;
@@ -605,6 +626,7 @@ const Village = ((land) => {
     last,
     traits,
     wishes,
+    hasRod,
     seasons,
     seasonAt,
     yearAt,

@@ -93,6 +93,29 @@ test('a preference changes choices and walking follows connected paths', () => {
   }
   assert.ok(changed);
 });
+test('encouragement lets neighbours fish or lead a dance without changing their trade', () => {
+  for (let kind = 0; kind < 3; kind++) {
+    const v = V.create(1729, kind);
+    const [angler, host] = v.people.filter((p) => p.age >= 16 && p.age < 35 && !V.hasRod(v, p));
+    angler.wish = V.wishes.indexOf('Go fishing');
+    host.wish = V.wishes.indexOf('Start an impromptu celebration');
+    let cast = false, danced = false;
+    for (let i = 0; i < 600 && !(cast && danced); i++) {
+      V.step(v);
+      if (V.action(v, angler) === 'Casting a line') {
+        assert.equal(angler.to, v.map.fishing);
+        assert.notEqual(angler.job, v.map.fishing);
+        cast = true;
+      }
+      if (V.action(v, host) !== 'Leading a dance on the green') continue;
+      if (!v.people.some((p) => p !== host && V.attending(v, p))) continue;
+      assert.equal(host.to, 0);
+      assert.equal(Share.pack(Share.unpack(Share.pack(v))), Share.pack(v));
+      danced = true;
+    }
+    assert.ok(cast && danced, 'Fishing and dancing in ' + Land.kinds[kind]);
+  }
+});
 test('geography determines capacity and the local trade', () => {
   const worlds = [0, 1, 2].map((kind) => V.create(872, kind));
   assert.deepEqual(worlds.map(V.capacity), [28, 28, 28]);

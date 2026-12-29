@@ -2,7 +2,10 @@
 
 An idle village simulation. Watch the windmill, choose a person from the green
 or **Villagers**, then **Follow** them to work. The **Encourage** menu gives a
-small bias to their next choices. Neighbours still choose where they go.
+small bias to their next choices. Try **Go fishing** for an occasional trip
+to the water, or **Start an impromptu celebration** for a chance to lead a
+dance on the green. Friends and outgoing neighbours are more likely to join.
+Choose **Their own way** to clear the preference.
 Select a building to see its residents, workers and visitors. **Chronicle**
 keeps the last 24 events. Choose a linked name or place to go there. Select
 a relative in **Family** to move between profiles and memorials.

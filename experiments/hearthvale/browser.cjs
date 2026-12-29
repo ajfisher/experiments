@@ -114,6 +114,8 @@ async function run() {
     await shot('village');
     await click('#roster');
     await click('[data-person]');
+    await page.selectOption('#wish', { label: 'Go fishing' });
+    await page.selectOption('#wish', { label: 'Start an impromptu celebration' });
     await page.selectOption('#wish', '2');
     await click('#follow');
     assert.equal(await page.innerText('#follow'), 'Stop following');

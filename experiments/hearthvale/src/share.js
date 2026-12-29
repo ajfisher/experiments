@@ -114,7 +114,10 @@ const Share = ((land, sim) => {
           int(p.first, sim.first.length - 1) &&
           int(p.last, sim.last.length - 1),
       );
-      check(int(p.age, 90) && int(p.span, 91, p.age + 1) && int(p.trait, 2) && int(p.wish, 3));
+      check(
+        int(p.age, 90) && int(p.span, 91, p.age + 1) &&
+        int(p.trait, 2) && int(p.wish, sim.wishes.length - 1),
+      );
       check(
         built.includes(p.home) &&
           map.sites[p.home].type === 'Cottage' &&
@@ -156,7 +159,7 @@ const Share = ((land, sim) => {
       check(Array.isArray(gathering) && gathering.length === 5);
       const [occasion, id, where, end, guests] = gathering;
       check(
-        ['Celebrating the wedding of', 'Welcoming', 'Remembering'].includes(occasion) &&
+        ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Dancing with'].includes(occasion) &&
           sim.relative(v, id) &&
           built.includes(where) &&
           int(end, tick + 23, tick + 1) &&

@@ -145,6 +145,7 @@ function valleyView(canvas, onPick, onPan) {
       if (
         !p ||
         g.userData.job !== p.job ||
+        !!g.userData.rod !== V.hasRod(v, p) ||
         g.userData.stage !== (p.age >= 65 ? 2 : p.age >= 16 ? 1 : 0)
       ) {
         remove(g);
@@ -155,7 +156,7 @@ function valleyView(canvas, onPick, onPan) {
       if (p.age >= 3 && !people.has(p.id)) {
         const g = Models.citizen(p, mat.faces, V.role(v, p));
         g.userData.job = p.job;
-        if (p.job === v.map.fishing) {
+        if (V.hasRod(v, p)) {
           const pole = new Models.Batch(mat.faces);
           const tip = [0.17, 1.26, 1.13],
             depth = v.map.kind === 2 ? 0.72 : 1.36;
@@ -397,7 +398,7 @@ function valleyView(canvas, onPick, onPan) {
       const working = !moving && p.job === site.id && site.type === 'Field' && !partner && !gathering;
       const phase = t * 10 + p.id;
       g.position.set(x, y + (moving ? Math.abs(Math.sin(phase)) * 0.037 : 0), z);
-      const casting = g.userData.rod && !moving && p.to === p.job && !partner;
+      const casting = g.userData.rod && !moving && p.to === v.map.fishing && !partner;
 
       const facing = casting
         ? v.map.kind === 2
