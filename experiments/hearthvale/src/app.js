@@ -1,0 +1,440 @@
+(async () => {
+  const $ = (id) => document.getElementById(id),
+    V = Village;
+  const paths = {
+    people:
+      'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M16 4a3.5 3.5 0 0 1 0 7m1 3q5 1 5 6v1',
+    house: 'M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7',
+    book: 'M12 6Q8 3 2 5v15q5-2 10 1 5-3 10-1V5q-6-2-10 1v15',
+    down: 'm5 9 7 7 7-7',
+    back: 'm14 5-7 7 7 7',
+    next: 'm9 5 7 7-7 7',
+    share:
+      'M9 11l7-4m-7 6 7 4M6 15a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6',
+    help: 'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.2',
+    expand: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+    plus: 'M5 12h14M12 5v14',
+    minus: 'M5 12h14',
+    close: 'M5 5l14 14M5 19 19 5',
+    pause: 'M8 5v14m8 0V5',
+    play: 'M6 4l13 8-13 8z',
+    follow: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 1v6m0 10v6M1 12h6m10 0h6',
+    spring: 'M12 22V11Q11 3 2 3q0 9 10 9m0 4Q12 7 22 7q0 9-10 9',
+    summer:
+      'M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+    autumn: 'M5 19Q0 6 20 3q2 20-15 16zm-3 3L15 9',
+    winter:
+      'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4M20 14l-4 1 1 4M4 14l4 1-1 4M20 10l-4-1 1-4',
+  };
+  const icon = (id) =>
+    `<svg viewBox="0 0 24 24" fill="${id === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${id === 'pause' ? 4 : 1.75}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id]}"/></svg>`;
+  document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
+  let timer;
+  function toast(message) {
+    $('notice').textContent = message;
+    $('notice').hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => ($('notice').hidden = true), 3500);
+  }
+  const key = 'hearthvale-v1';
+  let v,
+    shared = false,
+    paused = false,
+    speed = 1,
+    fraction = 0,
+    clock = 0;
+  if (location.hash) {
+    try {
+      v = await Share.decode(location.hash);
+      shared = true;
+      paused = true;
+    } catch {
+      toast('Could not open this village code.');
+    }
+  }
+  if (!v) {
+    try {
+      v = Share.unpack(localStorage.getItem(key));
+    } catch {
+      v = V.create();
+    }
+  }
+  function save() {
+    if (shared) return;
+    try {
+      localStorage.setItem(key, Share.pack(v));
+    } catch {
+      if (!save.warned) {
+        toast('Autosave unavailable. Use Share to keep a copy.');
+        save.warned = true;
+      }
+    }
+  }
+  addEventListener('pagehide', save);
+  addEventListener('hashchange', () => location.reload());
+  let selection = null,
+    panel = null,
+    following = false,
+    historyStack = [],
+    seen = v.news[0]?.[0] || 0;
+  let view;
+  try {
+    view = valleyView(
+      $('scene'),
+      (selection) => {
+        if (selection?.person) inspect(selection.person);
+        else if (selection) site(selection.site);
+        else close();
+      },
+      () => {
+        following = false;
+        refresh();
+      },
+    );
+  } catch (e) {
+    $('loading').textContent = 'Hearthvale needs a browser with WebGL enabled.';
+    throw e;
+  }
+  function setPaused(flag) {
+    paused = flag;
+    $('pause').innerHTML = icon(flag ? 'play' : 'pause');
+    $('pause').title = (flag ? 'Play' : 'Pause') + ' (Space)';
+    $('pause').setAttribute('aria-label', flag ? 'Play' : 'Pause');
+  }
+  setPaused(paused);
+  function paint() {
+    $('name').textContent = v.map.name;
+    $('count').textContent = v.people.length + ' villagers';
+    $('homes').textContent = V.homes(v).length + ' homes';
+    const season = V.seasons[V.seasonAt(v.tick)];
+    $('season').textContent = season;
+    $('seasonIcon').innerHTML = icon(season.toLowerCase());
+    $('year').textContent = 'Year ' + V.yearAt(v.tick);
+    $('dot').hidden = !v.news.length || v.news[0][0] <= seen;
+    if (panel === 'person' || panel === 'site' || panel === 'roster' || panel === 'news') refresh();
+  }
+  function close() {
+    selection = null;
+    panel = null;
+    historyStack = [];
+    following = false;
+    view.follow(null);
+    $('panel').hidden = true;
+    for (const id of ['roster', 'news']) $(id).setAttribute('aria-expanded', 'false');
+  }
+  function open(type, subject = null, back = false) {
+    if (!back) {
+      if (panel && subject) historyStack.push([panel, selection]);
+      else historyStack = [];
+    }
+    following = false;
+    view.follow(null);
+    selection = subject;
+    panel = type;
+    for (const id of ['roster', 'news']) $(id).setAttribute('aria-expanded', String(panel === id));
+    $('panel').hidden = false;
+    $('back').hidden = !historyStack.length;
+    $('body').scrollTop = 0;
+    refresh(true);
+  }
+  function inspect(id) {
+    open('person', { person: id });
+  }
+  function site(id) {
+    open('site', { site: id });
+  }
+  function toggleFollow() {
+    following = !following;
+    view.follow(following ? selection.person : null);
+    refresh();
+  }
+  const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+  function face(p) {
+    const fill = hex(Models.skin[p.first % 4]);
+    const hair = p.age >= 65 ? '#c4bdb1' : hex(Models.hair[p.last % 5]);
+    const shirt = hex(Models.tunics[p.id % 8]);
+    return `<svg class="face" viewBox="0 0 40 40" aria-hidden="true">
+      <path fill="${shirt}" d="M2 42q2-14 18-14t18 14z"/>
+      <path fill="#ecdab9" d="M12 29l8 8 8-8z"/>
+      <path fill="${hair}" d="M8 26Q2 5 20 5t12 21z"/>
+      <ellipse cx="20" cy="18" rx="10" ry="12" fill="${fill}"/>
+      <path fill="${hair}" d="M9 17Q6 5 19 5t12 12q-7-1-10-6-5 5-12 6"/>
+      <path d="M16 19v1m8-1v1" stroke="#382b1c" stroke-width="2" stroke-linecap="round"/>
+      <path d="M18 25q2 1 4 0" fill="none" stroke="#904438"/>
+      ${p.id % 3 === 0 ? '<path fill="#dbb066" d="M3 14l8-3 2-7h14l2 7 8 3z"/>' : ''}
+    </svg>`;
+  }
+  const row = (p, sub) =>
+    `<button class="row" data-person="${p.id}">${face(p)}<span>${V.name(p)}<small>${sub || V.role(v, p) + ' · Age ' + p.age}</small></span>${icon('next')}</button>`;
+  const placeButton = (id, sub) =>
+    `<button class="row" data-site="${id}">${icon('house')}<span>${v.map.sites[id].label}<small>${sub}</small></span>${icon('next')}</button>`;
+  function conversation(p) {
+    const words = V.words(v, p);
+    return words ? '<q>' + words + '</q>' : '';
+  }
+  function refresh(force = false) {
+    if (!panel) return;
+    const body = $('body'),
+      scroll = body.scrollTop;
+    let title, html;
+    if (panel === 'person') {
+      const p = V.person(v, selection.person);
+      if (!p) {
+        close();
+        toast('This villager has left. See the chronicle for news.');
+        return;
+      }
+      title = V.name(p);
+      if (!force && $('activity') && body.dataset.id === p.id + '-' + p.job) {
+        $('activity').innerHTML = V.action(v, p) + conversation(p);
+        $('follow').innerHTML =
+          icon('follow') + (following ? 'Stop following' : 'Follow ' + V.first[p.first]);
+        $('job').textContent = V.role(v, p) + ' · Age ' + p.age;
+        $('relations').innerHTML = relations(p);
+        return;
+      }
+      body.dataset.id = p.id + '-' + p.job;
+      html = `<div class="bio">${face(p)}<div><strong id="job">${V.role(v, p)} · Age ${p.age}</strong><small>${V.traits[p.trait]} · ${v.map.sites[p.home].label}</small></div></div>
+        <div class="status"><i>${icon('people')}</i><span id="activity">${V.action(v, p)}${conversation(p)}</span></div>
+        <button class="primary" id="follow">${icon('follow')}${following ? 'Stop following' : 'Follow ' + V.first[p.first]}</button>
+        <label for="wish">Encourage</label>
+        <select id="wish">${V.wishes.map((t, i) => `<option value="${i}" ${i === p.wish ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <small>A gentle preference for future visits.</small>
+        <h3>Neighbours</h3><div id="relations">${relations(p)}</div>${placeButton(p.home, 'Home')}${p.job ? placeButton(p.job, 'Workplace') : ''}`;
+    } else if (panel === 'site') {
+      const s = v.map.sites[selection.site],
+        building = s.id === v.project?.id;
+      title = s.label;
+      const list = v.people.filter((p) => p.home === s.id || (p.job === s.id && p.job) || p.to === s.id);
+      html =
+        `<button class="primary" id="locate">${icon('follow')}View up close</button>
+      <h3>${building ? 'Under construction · ' + Math.floor((v.project.work / 27) * 100) + '%' : s.type === 'Cottage' ? 'Household and guests' : 'Workers and visitors'}</h3>` +
+        (list
+          .map((p) =>
+            row(
+              p,
+              p.home === s.id
+                ? 'Resident'
+                : p.job && p.job === s.id
+                  ? V.role(v, p)
+                  : p.arrive > v.tick
+                    ? 'On the way'
+                    : 'Visiting',
+            ),
+          )
+          .join('') || '<p>All quiet here for now.</p>');
+    } else if (panel === 'roster') {
+      title = 'Villagers · ' + v.people.length;
+      html = v.people
+        .slice()
+        .sort((a, b) => V.name(a).localeCompare(V.name(b)))
+        .map((p) => row(p))
+        .join('');
+    } else if (panel === 'news') {
+      title = 'Chronicle';
+      seen = v.tick;
+      $('dot').hidden = true;
+      html = v.news
+        .map(
+          ([t]) =>
+            `<div class="entry"><small>${V.seasons[V.seasonAt(t)]} · Year ${V.yearAt(t)}</small><span></span></div>`,
+        )
+        .join('');
+    } else if (panel === 'village') {
+      title = v.map.name;
+      html = `<p>${Land.kinds[v.map.kind]} · Seed ${v.map.seed}</p>
+        <div class="status">${V.fields(v).length} fields · ${V.homes(v).length} cottages · ${Math.round(v.food)} food</div>
+        <h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
+        <h3>New village</h3>
+        <label for="kind">Landscape</label><select id="kind">${Land.kinds.map((t, i) => `<option value="${i}" ${i === v.map.kind ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <label for="seed">Seed</label><input id="seed" type="number" min="0" max="4294967295" placeholder="Random">
+        <p>Starting over replaces your local village. Save a copy with Share first.</p>
+        <button id="new" class="primary">Start a new village</button>`;
+    } else if (panel === 'help') {
+      title = 'Field guide';
+      html = `<h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
+      <h3>Look around</h3><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
+      <h3>Let time pass</h3><p>One minute is a year at 1×. The village runs while this tab is visible. Food, homes and harvests shape how many people stay. New workshops appear as the village grows.</p>
+      <p>${shared ? 'You’re visiting a shared village. Use Share to keep your changes.' : 'This village saves on this device. Choose its name to start another landscape.'}</p>
+      <h3>Shortcuts</h3><p>Space pauses time. Use arrows to orbit, WASD to pan, + and − to zoom, C to reset, V for villagers, J for the chronicle and Esc to close.</p>`;
+    } else if (panel === 'share') {
+      title = 'Share village';
+      const offline = location.protocol === 'file:';
+      html = `<p>${offline ? 'Send this code with the Hearthvale HTML file.' : 'Send a snapshot of the village at this moment.'} It opens paused, with everyone’s routines and relationships intact.</p>
+      <input readonly id="code" aria-label="Village link or code" placeholder="Saving…"><button class="primary" id="copy" disabled>Copy ${offline ? 'code' : 'link'}</button>
+      <h3>Visit another village</h3><input id="paste" aria-label="Paste a village link or code" placeholder="Paste a link or code"><button id="visit" class="outline">Open village</button>
+      <small>Your local village stays saved while you visit.</small>`;
+    }
+    $('heading').textContent = title;
+    if (!force && refresh.html === html && panel !== 'news') return;
+    refresh.html = html;
+    body.innerHTML = html;
+    body.scrollTop = scroll;
+    if (panel === 'news')
+      body.querySelectorAll('.entry span').forEach((span, i) => (span.textContent = v.news[i][1]));
+    if (panel === 'share') {
+      const code = $('code'),
+        copy = $('copy');
+      Share.encode(v)
+        .then((hash) => {
+          code.value = location.protocol === 'file:' ? hash : location.href.split('#')[0] + hash;
+          copy.disabled = false;
+        })
+        .catch(() => toast('This browser cannot compress village links.'));
+    }
+  }
+  function relations(p) {
+    return (
+      p.links
+        .map(([id, n]) => {
+          const q = V.person(v, id);
+          return q
+            ? row(q, n >= 3 ? 'Friend' : n < 0 ? 'Dislikes' : n > 0 ? 'Friendly' : 'Acquaintance')
+            : '';
+        })
+        .join('') || '<small>Still getting to know the village.</small>'
+    );
+  }
+  function start(world, isShared) {
+    close();
+    v = world;
+    fraction = clock = 0;
+    shared = isShared;
+    seen = v.tick;
+    setPaused(isShared);
+    if (!isShared && location.hash) history.replaceState(null, '', location.href.split('#')[0]);
+    save();
+    paint();
+  }
+  $('body').onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.person) inspect(Number(b.dataset.person));
+    else if (b.dataset.site) site(Number(b.dataset.site));
+    else if (b.id === 'follow') toggleFollow();
+    else if (b.id === 'locate') view.locate(v.map.sites[selection.site]);
+    else if (b.id === 'new') {
+      if (!$('seed').reportValidity()) return;
+      const seed =
+        $('seed').value === '' ? crypto.getRandomValues(new Uint32Array(1))[0] : Number($('seed').value);
+      start(V.create(seed, Number($('kind').value)), false);
+    } else if (b.id === 'copy') {
+      const code = $('code');
+      code.select();
+      try {
+        await navigator.clipboard.writeText(code.value);
+        toast('Village copied');
+      } catch {
+        toast('Copy the selected text to share.');
+      }
+    } else if (b.id === 'visit') {
+      const code = $('paste').value.trim();
+      try {
+        const snapshot = await Share.decode(code.slice(code.indexOf('#')));
+        save();
+        start(snapshot, true);
+      } catch {
+        toast('That village code could not be opened.');
+      }
+    }
+  };
+  $('body').onchange = (e) => {
+    if (e.target.id === 'wish') {
+      V.person(v, selection.person).wish = Number(e.target.value);
+      save();
+    }
+  };
+  for (const id of ['news', 'roster', 'help', 'share', 'village'])
+    $(id).onclick = () => (panel === id ? close() : open(id));
+  $('back').onclick = () => open(...historyStack.pop(), true);
+  $('close').onclick = close;
+  $('pause').onclick = () => setPaused(!paused);
+  $('reset').onclick = () => {
+    close();
+    view.reset();
+  };
+  $('plus').onclick = () => view.magnify(0.74);
+  $('minus').onclick = () => view.magnify(1 / 0.74);
+  $('full').hidden = !document.fullscreenEnabled;
+  $('full').onclick = () =>
+    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  $('speeds').onclick = (e) => {
+    if (!e.target.dataset.speed) return;
+    speed = Number(e.target.dataset.speed);
+    for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(b === e.target));
+    setPaused(false);
+  };
+  window.onkeydown = (e) => {
+    if (e.key === 'Escape') {
+      close();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input,select')) return;
+    if (e.key === ' ' && e.target.matches('button:focus-visible')) return;
+    const controls = {
+      ' ': 'pause',
+      c: 'reset',
+      v: 'roster',
+      j: 'news',
+      '+': 'plus',
+      '=': 'plus',
+      '-': 'minus',
+    };
+    const key = e.key.toLowerCase();
+    if (controls[key]) {
+      e.preventDefault();
+      $(controls[key]).click();
+    }
+    const pan = { w: [0, -54], a: [-54, 0], s: [0, 54], d: [54, 0] };
+    const orbit = {
+      arrowup: [0, 0.12],
+      arrowdown: [0, -0.12],
+      arrowleft: [-0.18, 0],
+      arrowright: [0.18, 0],
+    };
+    if (pan[key]) view.pan(...pan[key]);
+    if (orbit[key]) view.rotate(...orbit[key]);
+  };
+  let last = performance.now();
+  // Limit idle GPU work on high refresh rate displays.
+  const framePeriod = 1000 / 30;
+  function frame(now) {
+    if (now - last < framePeriod - 1) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    const dt = Math.max(0, Math.min(0.5, (now - last) / 1000));
+    last = now;
+    if (!paused && !document.hidden) {
+      fraction += dt * speed;
+      clock += dt * Math.min(2, Math.sqrt(speed));
+      const previous = v.tick;
+      while (fraction >= 1) {
+        V.step(v);
+        fraction--;
+      }
+      if (previous !== v.tick) {
+        paint();
+        if (Math.floor(previous / 5) !== Math.floor(v.tick / 5)) save();
+      }
+    }
+    const yaw = view.render(v, v.tick + fraction, dt, clock, selection);
+    $('compass').style.transform = 'rotate(' + yaw + 'rad)';
+    const tag = selection?.person && view.tag(selection.person);
+    $('tag').hidden = !tag;
+    if (tag) {
+      $('tag').style.left = tag.x + 'px';
+      $('tag').style.top = tag.y + 'px';
+      const p = V.person(v, selection.person);
+      $('tag').textContent = V.first[p.first] + (following ? ' · ' + V.action(v, p) : '');
+    }
+    $('loading').hidden = true;
+    requestAnimationFrame(frame);
+  }
+  document.onvisibilitychange = () => {
+    last = performance.now();
+    save();
+  };
+  paint();
+  requestAnimationFrame(frame);
+})();

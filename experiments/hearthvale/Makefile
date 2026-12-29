@@ -1,0 +1,23 @@
+.NOTPARALLEL:
+.PHONY: dist portable test test-life check-dist preview
+export EXPERIMENT_OUTPUT ?= dist
+guard = python3 ../../tools/guard.py
+
+dist:
+	$(guard) build node build.cjs
+
+portable:
+	$(guard) build node build.cjs --portable
+
+test-life:
+	$(guard) focused node --test --test-name-pattern='generations' village.test.cjs
+
+test:
+	$(guard) focused node --test village.test.cjs
+	$(guard) focused node --check browser.cjs
+
+check-dist: dist portable
+	$(guard) focused node browser.cjs
+
+preview: dist
+	$(guard) focused node browser.cjs --preview
