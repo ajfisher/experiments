@@ -75,7 +75,7 @@ function valleyView(canvas, onPick, onPan) {
   );
   ring.rotation.x = -Math.PI / 2;
   scene.add(ring);
-  const smokeMat = new T.SpriteMaterial({ transparent: true, depthWrite: false, opacity: 0.28 });
+  const smokeMat = new T.SpriteMaterial({ transparent: true, depthWrite: false, opacity: 0.18 });
   const puff = document.createElement('canvas');
   puff.width = puff.height = 64;
   const ctx = puff.getContext('2d'),
@@ -437,8 +437,10 @@ function valleyView(canvas, onPick, onPan) {
     } else if (camera.view?.enabled) camera.clearViewOffset();
     camera.lookAt(center);
     camera.updateMatrixWorld();
-    scene.fog.near = radius * 0.84;
-    scene.fog.far = radius + 42;
+    // Keep the subject and the road behind it clear, even from overhead.
+    // Only the more distant slopes recede into the sky colour.
+    scene.fog.near = radius + 5;
+    scene.fog.far = radius + 48;
     landscape.water.userData.time.value = clock;
     sails.rotation.z = 0.43 + clock * 0.38;
     landscape.flock.forEach(

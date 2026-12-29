@@ -80,25 +80,28 @@ function watercolour(renderer) {
           stroke(core,s,e,colour(uv+dx-dy))+
           stroke(core,s,w,colour(uv-dx-dy));
         vec3 around=(n+s+e+w)*.25;
-        vec3 c=mix(core,patches.rgb/patches.a,.71);
+        vec3 c=mix(core,patches.rgb/patches.a,.68);
         float pool=length(max(around-core,vec3(0.)));
-        c=mix(c,around,.21+.11*wash.a);
+        // Cap the spread of light across dark timbers and fine silhouettes.
+        // Within areas of similar tone the pigment can still run freely.
+        float edge=smoothstep(.09,.42,length(around-core));
+        c=mix(c,around,(.19+.11*wash.a)*(1.-.7*edge));
         vec2 bleed=radius*(3.8+wash.x);
         vec3 wet=(colour(uv+bleed)+colour(uv-bleed)+colour(uv+vec2(bleed.x,-bleed.y))
           +colour(uv-vec2(bleed.x,-bleed.y)))*.25;
-        c=mix(c,wet,.106+wash.w*.065);
+        float spread=1.-.86*smoothstep(.10,.46,length(wet-c));
+        c=mix(c,wet,(.095+wash.w*.065)*spread);
         // The thin, dark edge of a drying wash. Shadows retain a trace of
         // indigo while lit paper shows through the transparent paint.
         float value=dot(c,vec3(.27,.58,.15));
-        c=mix(vec3(value),c,1.08);
-        vec3 paperTint=vec3(1.,.967,.87);
-        vec3 tint=mix(vec3(.15,.175,.243),vec3(.19,.144,.092),smoothstep(.28,.76,value));
-        c=c*vec3(1.,1.014,.98)+tint*(1.-value*.26);
-        c-=vec3(.31,.295,.25)*min(.32,pool)*(.84+fleck.y);
+        c=mix(vec3(value),c,1.035);
+        vec3 tint=mix(vec3(.066,.081,.125),vec3(.20,.166,.104),smoothstep(.09,.59,value));
+        c+=tint*(1.-smoothstep(.62,1.,value));
+        c-=vec3(.23,.214,.185)*min(.32,pool)*(.84+fleck.y);
         c+=.029*grain.b+.034*fleck.z+.064*wash.z+.061*cloud.z;
-        c+=vec3(.09,.079,.042)*smoothstep(.46,.88,dot(wet,vec3(.28,.54,.18)));
-        float haze=smoothstep(13.,32.,length(world.xz)+cloud.z*4.);
-        c=mix(c,paperTint,.265*haze);
+        // Reserve the colour of the paper for the brightest spots. The
+        // camera already provides aerial perspective beyond the subject.
+        c=mix(c,vec3(1.,.981,.93),.33*smoothstep(.76,1.,value));
         gl_FragColor=vec4(c,1.);
       }`,
   });
