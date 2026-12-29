@@ -2,6 +2,8 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
+from hashlib import sha256
+from live import bundle
 import json
 import os
 from pathlib import Path
@@ -9,7 +11,7 @@ import re
 import sys
 from urllib.parse import unquote, urlsplit
 
-from notes import ROOT, append, log_path
+from notes import ROOT, append, log_path, queue
 
 HERE = Path(__file__).resolve().parent
 MAX_BYTES = 32768
@@ -32,6 +34,11 @@ def note(data, name):
         raise ValueError()
     row = dict(type='note', id=key, project=name, text=text.strip(), context=context,
                dictated=data.get('dictated') is True)
+    if 'reopen' in data:
+        parent = data['reopen']
+        if not isinstance(parent, str) or not re.fullmatch('[a-f0-9]{12}', parent):
+            raise ValueError()
+        row.update(type='followup', id=parent, submission=key)
     # Reject unpaired surrogates before touching the log.
     json.dumps(row, ensure_ascii=False).encode()
     return row
@@ -54,9 +61,26 @@ class Preview(SimpleHTTPRequestHandler):
     def valid_host(self):
         return self.headers.get('Host') == self.server.authority
 
-    def respond(self, body, content_type):
+    def build(self):
+        index = Path(self.directory) / 'index.html'
+        if index.is_symlink():
+            raise FileNotFoundError()
+        info = index.stat()
+        # Keep only the latest in-memory build, never a cache of game state.
+        overlay = HERE / 'overlay.js'
+        key = (info.st_ino, info.st_mtime_ns, info.st_size, overlay.stat().st_mtime_ns)
+        cached = getattr(self.server, 'cached', None)
+        if not cached or cached[0] != key:
+            version = sha256(overlay.read_bytes()).hexdigest()
+            cached = key, bundle(self.server.project, index.read_bytes(), version)
+            self.server.cached = cached
+        return cached[1]
+
+    def respond(self, body, content_type, version=None):
         self.send_response(200)
         self.send_header('Content-Type', content_type)
+        if version:
+            self.send_header('X-Preview-Version', version)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         return BytesIO(body)
@@ -71,17 +95,31 @@ class Preview(SimpleHTTPRequestHandler):
             self.send_header('Location', f'/{name}/')
             self.end_headers()
             return None
+        if path == '/_feedback/modules.js':
+            build = self.build()
+            if not build.modules or self.path != path + '?' + build.version:
+                return self.send_error(404)
+            return self.respond(build.modules, 'text/javascript; charset=utf-8')
+        if path == '/_feedback/queue':
+            # A cross-origin browser cannot send this header without a preflight.
+            if self.headers.get('X-Playtest') != name:
+                return self.send_error(403)
+            rows = [{k: item[k] for k in ('id', 'text', 'status', 'updated', 'message')}
+                    for item in queue(self.server.log).values()]
+            try:
+                version = self.build().version
+            except FileNotFoundError:
+                version = None
+            return self.respond(json.dumps(rows).encode(), 'application/json', version)
         if path == '/_feedback/overlay.js':
             return self.respond((HERE / 'overlay.js').read_bytes(), 'text/javascript; charset=utf-8')
         if path in (f'/{name}', f'/{name}/', f'/{name}/index.html'):
-            index = Path(self.directory) / 'index.html'
-            if index.is_symlink():
-                return self.send_error(404)
             try:
-                html = index.read_bytes()
+                build = self.build()
+                html = build.html
             except FileNotFoundError:
                 return self.send_error(404, 'Build the experiment first')
-            overlay = f'<script src="/_feedback/overlay.js" data-project="{name}"></script>'.encode()
+            overlay = f'<script src="/_feedback/overlay.js" data-project="{name}" data-version="{build.version}"></script>'.encode()
             end = html.lower().rfind(b'</body>')
             if end < 0:
                 end = len(html)
@@ -102,7 +140,7 @@ class Preview(SimpleHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_host() or self.headers.get('Origin') != 'http://' + self.server.authority:
             return self.send_error(403)
-        if self.path != '/_feedback/notes':
+        if self.path not in ('/_feedback/notes', '/_feedback/move'):
             return self.send_error(404)
         if self.headers.get_content_type() != 'application/json' or 'Transfer-Encoding' in self.headers:
             return self.send_error(415)
@@ -110,7 +148,13 @@ class Preview(SimpleHTTPRequestHandler):
             length = int(self.headers.get('Content-Length', '0'))
             if not 0 < length <= MAX_BYTES:
                 return self.send_error(413)
-            row = note(json.loads(self.rfile.read(length)), self.server.project)
+            data = json.loads(self.rfile.read(length))
+            if self.path == '/_feedback/move':
+                if not isinstance(data, dict):
+                    raise ValueError('Invalid move')
+                row = dict(type='move', id=data.get('id'), target=data.get('target'), after=data.get('after'))
+            else:
+                row = note(data, self.server.project)
             append(self.server.log, row)
         except (ValueError, RecursionError):
             return self.send_error(400, 'Invalid note')

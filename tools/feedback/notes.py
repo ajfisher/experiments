@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[2]
+STATES = ('queued', 'working', 'required', 'done')
 
 
 def log_path(name, root=ROOT):
@@ -27,11 +28,30 @@ def append(path, event):
     with path.open('a+', encoding='utf-8') as file:
         fcntl.flock(file, fcntl.LOCK_EX)
         file.seek(0)
-        history = [row for row in records(file) if row['id'] == event['id']]
-        if event['type'] == 'done' and not history:
+        events = records(file)
+        history = [row for row in events if row['id'] == event['id']]
+        if event['type'] == 'move':
+            target = event.get('target')
+            if (event['id'] == target or not isinstance(event.get('after'), bool)
+                    or not any(r['id'] == target and r['type'] == 'note' for r in events)):
+                raise ValueError('Invalid priority target')
+        if event['type'] != 'note' and not history:
             raise ValueError('Unknown note ID')
-        for row in history:
-            if row['type'] == event['type']:
+        if event['type'] == 'followup':
+            for row in history:
+                if row.get('submission') == event['submission']:
+                    if row['text'] != event['text']:
+                        raise ValueError('Follow-up already saved with different text')
+                    return row
+            latest = next(row for row in reversed(history) if row['type'] != 'move')
+            if latest['type'] != 'done':
+                raise ValueError('Only completed notes can be reopened')
+        if event['type'] not in ('note', 'move', 'followup') and event['type'] not in STATES:
+            raise ValueError('Use queued, working, required or done')
+        if event['type'] == 'required' and not event.get('message', '').strip():
+            raise ValueError('Include a question in MESSAGE')
+        for row in history if event['type'] == 'note' else history[-1:]:
+            if event['type'] != 'move' and row['type'] == event['type'] and row.get('message', '') == event.get('message', ''):
                 if event['type'] == 'note' and row['text'] != event['text']:
                     raise ValueError('Note already saved with different text')
                 return row
@@ -43,38 +63,57 @@ def append(path, event):
         return row
 
 
-def pending(path):
+def queue(path):
     if not path.exists():
         return {}
     with path.open(encoding='utf-8') as file:
         fcntl.flock(file, fcntl.LOCK_SH)
         notes = {}
+        order = []
         for row in records(file):
             if row['type'] == 'note':
-                notes[row['id']] = row
+                order.append(row['id'])
+                notes[row['id']] = dict(row, status='queued', message='', updated=row['at'])
+            elif row['type'] == 'followup':
+                item = notes[row['id']]
+                item['text'] += '\n\nFollow-up · ' + row['text']
+                item.update(status='queued', updated=row['at'], message='Reopened',
+                            context=row['context'], dictated=row['dictated'])
+            elif row['type'] == 'move':
+                order.remove(row['id'])
+                order.insert(order.index(row['target']) + row['after'], row['id'])
             else:
-                notes.pop(row['id'], None)
-        return notes
+                notes[row['id']].update(status=row['type'], message=row.get('message', ''), updated=row['at'])
+        return {key: notes[key] for key in order}
+
+
+def pending(path):
+    items = [row for row in queue(path).values() if row['status'] != 'done']
+    return {row['id']: dict(row, priority=i) for i, row in enumerate(items, 1)}
 
 
 def main():
     path = log_path(os.getenv('NAME', ''))
-    if os.getenv('DONE'):
-        append(path, {'type': 'done', 'id': os.environ['DONE']})
-        print('Resolved', os.environ['DONE'])
+    key = os.getenv('DONE') or os.getenv('NOTE')
+    if key:
+        status = 'done' if os.getenv('DONE') else os.getenv('STATUS', '')
+        if status not in STATES:
+            raise ValueError('Use queued, working, required or done')
+        append(path, dict(type=status, id=key, message=os.getenv('MESSAGE', '').strip()))
+        print(key, status)
         return
     watching = '--watch' in sys.argv
-    seen = set()
+    seen = {}
     while True:
         current = pending(path)
         for key, row in current.items():
-            if key not in seen:
+            if seen.get(key) != row:
                 print(json.dumps(row, ensure_ascii=False), flush=True)
         if not watching:
             if not current:
                 print('No open notes.')
             return
-        seen = set(current)
+        seen = current
         time.sleep(1)
 
 

@@ -31,6 +31,18 @@ async function run() {
     const overlay = page.locator('aside:has(#launch)');
     const click = (selector) => overlay.locator(selector).click();
     const input = overlay.locator('textarea');
+    if (process.argv.includes('--reopen')) {
+      await page.goto(url);
+      await click('#queue');
+      await overlay.getByText('Reopen', { exact: true }).click();
+      await input.fill('A follow-up');
+      await click('#save');
+      await overlay.getByText('Saved ✓').waitFor();
+      await click('#queue');
+      await overlay.locator('article[data-state=queued]').filter({ hasText: 'A follow-up' }).waitFor();
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (!process.argv.includes('--speech')) {
       await page.goto(url);
       console.log(
@@ -66,6 +78,77 @@ async function run() {
       assert.equal(await input.inputValue(), 'A villager walks west');
       await input.press('Meta+Enter');
       await overlay.getByText('Saved ✓').waitFor();
+      await click('#queue');
+      await overlay.locator('#items article[data-state=queued]').getByText('Queued').waitFor();
+      assert.match(await overlay.locator('#items').innerText(), /A villager walks west/);
+      if (hearthvale) {
+        const version = await page.locator('script[data-version]').getAttribute('data-version');
+        const [shell, engine, style] = version.split('.');
+        assert.ok(engine && style);
+        const update = shell + '.test.' + style;
+        // Replay a real module response with a changed activity string.
+        await page.route('**/_feedback/modules.js?' + update, async (route) => {
+          const result = await page.request.get(new URL('/_feedback/modules.js?' + version, url).href);
+          assert.ok(result.ok());
+          const body = (await result.text()).replace(
+            "'Farmer', 'Tending crops'",
+            "'Grower', 'Tending crops'",
+          );
+          await route.fulfill({ body, contentType: 'text/javascript' });
+        });
+        await page.route('**/_feedback/queue', async (route) => {
+          const response = await route.fetch();
+          await route.fulfill({
+            response,
+            headers: { ...response.headers(), 'x-preview-version': update },
+          });
+        });
+        await overlay.getByText('ϟ Updated').waitFor();
+        assert.match(await page.innerText('#job'), /Grower/);
+        assert.equal(await page.innerText('#follow'), 'Stop following');
+        assert.equal(await page.getAttribute('#pause', 'aria-label'), 'Play');
+        await page.unroute('**/_feedback/queue');
+        console.log(
+          'Replaced the running simulation while preserving the selection, time controls and open queue.',
+        );
+      }
+      // Show all status treatments without mutating a real playtest log.
+      await page.route('**/_feedback/queue', (route) =>
+        route.fulfill({
+          headers: { 'x-preview-version': 'reload' },
+          json: ['required', 'working', 'done'].map((status) => ({
+            id: '111111111111',
+            status,
+            updated: new Date().toISOString(),
+            text: 'Test <b>entry</b>',
+            message: 'Which season?',
+          })),
+        }),
+      );
+      await overlay.locator('#queue.alert').waitFor();
+      assert.equal(await overlay.locator('#queue').innerText(), 'Feedback required');
+      assert.match(
+        await overlay.locator('#items article').first().innerText(),
+        /Which season\? Reply in the chat/,
+      );
+      assert.equal(await overlay.locator('#items article b').count(), 3);
+      assert.deepEqual(await overlay.locator('#items article b').allTextContents(), [
+        'Feedback required',
+        'In progress',
+        'Done',
+      ]);
+      if (hearthvale) await overlay.locator('#revision[data-reload]').waitFor();
+      await shot('queue');
+      await overlay.locator('#filter').selectOption('done');
+      await overlay.locator('#items article[data-state=working]').waitFor({ state: 'hidden' });
+      assert.equal(await overlay.locator('#items article').count(), 1);
+      await overlay.locator('#filter').selectOption('all');
+      await overlay.getByText('Reopen', { exact: true }).click();
+      assert.equal(await overlay.locator('#save').innerText(), 'Reopen note');
+      await click('#close');
+      await click('#queue');
+      await page.unroute('**/_feedback/queue');
+      await click('#hide');
       console.log('Saved the original draft after an interrupted submission.');
     }
 
@@ -126,6 +209,16 @@ async function run() {
     await click('#save');
     await overlay.getByText('Saved ✓').waitFor();
     console.log('Saved an edited transcript with simulated speech on the slashless page.');
+    if (!process.argv.includes('--speech')) {
+      await click('#queue');
+      const cards = overlay.locator('#items article');
+      await cards.nth(1).waitFor();
+      await cards.nth(1).dragTo(cards.first(), { targetPosition: { x: 10, y: 5 } });
+      await cards.first().filter({ hasText: 'Follow the miller today' }).waitFor();
+      await cards.first().getByTitle('Move down').click();
+      await cards.first().filter({ hasText: 'A villager walks west' }).waitFor();
+      console.log('Reordered an open note by drag and by button.');
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

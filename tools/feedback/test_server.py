@@ -66,6 +66,47 @@ class FeedbackTests(unittest.TestCase):
         self.assertEqual(self.request('GET', '/sample/asset.js'), (200, b'asset'))
         self.assertFalse(self.http.log.exists())
 
+    def test_reopen(self):
+        self.assertEqual(self.post(self.note), 204)
+        extra = dict(self.note, id='222222222222', reopen=self.note['id'], text='More detail')
+        self.assertEqual(self.post(extra), 400)
+        append(self.http.log, dict(type='done', id=self.note['id']))
+        self.assertEqual(self.post(extra), 204)
+        self.assertEqual(self.post(extra), 204)
+        item, = pending(self.http.log).values()
+        self.assertEqual(item['id'], self.note['id'])
+        self.assertEqual(item['text'].count('More detail'), 1)
+        self.assertIn(self.note['text'], item['text'])
+        self.assertEqual(item['status'], 'queued')
+        self.assertEqual(self.post(dict(extra, text='New')), 400)
+
+    def test_priority(self):
+        self.assertEqual(self.post(self.note), 204)
+        self.assertEqual(self.post(dict(self.note, id='222222222222')), 204)
+        payload = json.dumps(dict(id='222222222222', target=self.note['id'], after=False))
+        headers = {'Content-Type': 'application/json'}
+        self.assertEqual(self.request('POST', '/_feedback/move', payload, **headers)[0], 403)
+        headers['Origin'] = 'http://' + self.http.authority
+        self.assertEqual(self.request('POST', '/_feedback/move', payload, **headers)[0], 204)
+        self.assertEqual(list(pending(self.http.log)), ['222222222222', self.note['id']])
+        append(self.http.log, dict(id='222222222222', type='working'))
+        self.assertEqual(pending(self.http.log)['222222222222']['priority'], 1)
+        self.assertEqual(self.request('POST', '/_feedback/move', '{}', **headers)[0], 400)
+
+    def test_queue(self):
+        url = '/_feedback/queue'
+        self.assertEqual(self.request('GET', url)[0], 403)
+        self.assertEqual(self.post(self.note), 204)
+        for state in ['queued', 'working', 'required', 'working', 'done']:
+            if state != 'queued':
+                append(self.http.log, dict(type=state, id=self.note['id'], message='Which view?'))
+            code, data = self.request('GET', url, **{'X-Playtest': 'sample'})
+            self.assertEqual(code, 200)
+            item, = json.loads(data)
+            self.assertEqual(item['status'], state)
+            self.assertNotIn('context', item)
+            self.assertEqual(bool(pending(self.http.log)), state != 'done')
+
     def test_private(self):
         self.assertEqual(self.post(self.note, 'https://example.org'), 403)
         self.assertEqual(self.request('GET', '/sample/', Host='example.org')[0], 403)

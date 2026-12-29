@@ -2,6 +2,7 @@
 // never page URLs, form values, local storage, audio or screenshots.
 (() => {
   const project = document.currentScript.dataset.project;
+  let version = document.currentScript.dataset.version;
   const adapters = {
     hearthvale() {
       const label = (selector) => document.querySelector(selector)?.textContent.trim();
@@ -43,14 +44,14 @@
       button:disabled { opacity: .56; cursor: default; }
       button:hover:enabled { filter: brightness(1.2); background-color: #344b40; }
       button:focus-visible, textarea:focus { outline: 2px solid #f2cf8e; outline-offset: 2px; }
-      #launch, form { background: #192820f7; border: 1px solid #d6ba7b94;
+      #launch, form, #queue, #tray { background: #192820f7; border: 1px solid #d6ba7b94;
         box-shadow: 0 3px 16px #10161040; border-radius: 18px; }
       #launch { border-radius: 30px; font-size: 13px; }
       #launch:hover { background: #344b40; }
       kbd { color: #f2cf8e; font: 600 11px system-ui; border: 1px solid #f2cf8e64;
         border-radius: 4px; padding: 0 4px; }
       svg { width: 17px; height: 17px; color: #f2cf8e; }
-      form { padding: 16px; margin: 0; width: min(336px, 100vw - 24px);
+      form, #tray { padding: 16px; margin: 0; width: min(336px, 100vw - 24px);
         max-height: calc(100dvh - 98px); overflow: auto; }
       header, footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
       strong { font-size: 17px; }
@@ -68,17 +69,57 @@
       @media(max-width:750px), (max-height:530px) {
         :host { right: 12px; top: 62px; }
         #launch { padding: 9px; }
-        form { max-height: calc(100dvh - 74px); }
+        form, #tray { max-height: calc(100dvh - 74px); }
         kbd { display:none; }
         textarea { font-size:16px; }
       }
+      #bar { display:flex; justify-content:flex-end; gap:6px; }
+      #queue { border-radius:30px; font-size:13px; color:#ffda92; }
+      #queue.alert { background:#783c25; color:white; }
+      #tray { margin-top:8px; max-height:calc(100dvh - 158px); overscroll-behavior:contain; }
+      #tray header { margin-bottom:10px; }
+      #hide { padding:3px 9px; }
+      #items article { border-top:1px solid #ffffff28; padding:10px 0; font-size:13px; white-space:pre-wrap; overflow-wrap:anywhere; }
+      #items b { display:block; color:#f3d397; margin-bottom:4px; }
+      #items article[data-state=required] b { color:#ffa388; }
+      #items article[data-state=done] b { color:#a5deb3; }
+      #items small { display:block; margin-top:6px; color:#ddd9c7; font-size:12px; }
+      #revision {border-radius:24px;background:#192820f7;color:#afdeac;font-size:12px}
+      #revision[data-reload]{background:#784229;color:#fff}
+      #filter{color:inherit;background:#253d32;padding:6px;border:1px solid #dfca944f;border-radius:8px;width:100%;font:inherit}
+      #items article[draggable=true]{cursor:grab}
+      #items .priority{display:flex;gap:6px;align-items:center;color:#ddd4be;font-size:12px;margin-bottom:4px}
+      #items .priority span{flex:1}
+      #items article.before{box-shadow:inset 0 3px #efcb89}
+      #items article.after{box-shadow:inset 0 -3px #efcb89}
+      #items .priority button{padding:1px 9px}
+      #queueError{color:#ffbaa1}
+      @media(max-width:500px){#bar{max-width:calc(100vw - 24px);flex-wrap:wrap}#bar button{padding:7px 8px}}
+      #items time { float:right; font-size:11px; color:#c8cdb9; }
     </style>
+    <div id="bar">
+    <button id="revision" title="Watching the local build" aria-live="polite">ϟ Live</button>
+    <button id="queue" aria-expanded="false" aria-controls="tray">Queue</button>
     <button id="launch" aria-label="Add a local note" aria-keyshortcuts="N" title="Add a local note (N)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
         <path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4M4 16l4 4"/>
       </svg>
       <span id="caption" role="status">Note</span><kbd>N</kbd>
     </button>
+    </div>
+    <section id="tray" hidden>
+      <header><strong>Playtest queue</strong><button id="hide">Close</button></header>
+      <select id="filter" aria-label="Filter notes by status">
+        <option value="all">All notes</option>
+        <option value="open">Open notes</option>
+        <option value="working">In progress</option>
+        <option value="queued">Queued</option>
+        <option value="required">Feedback required</option>
+        <option value="done">Done</option>
+      </select>
+      <div id="queueError" role="status"></div>
+      <div id="items"></div>
+    </section>
     <form hidden aria-label="Local feedback">
       <header><strong>Playtest note</strong><button type="button" id="close" aria-label="Minimise note" title="Minimise (Esc)">×</button></header>
       <div id="where"></div>
@@ -123,13 +164,217 @@
     $('#close').disabled = saving;
     voice.disabled = saving || installing;
   }
-  function open() {
+  const tray = $('#tray'),
+    queueButton = $('#queue');
+  let previous = '',
+    checking = false;
+  function showQueue(show) {
+    tray.hidden = !show;
+    queueButton.setAttribute('aria-expanded', String(show));
+    if (show) updateQueue();
+  }
+  queueButton.onclick = () => {
+    if (tray.hidden && queueButton.classList.contains('alert')) {
+      filter.value = 'required';
+      previous = '';
+    }
+    showQueue(tray.hidden);
+  };
+  $('#hide').onclick = () => showQueue(false);
+  const revision = $('#revision'),
+    filter = $('#filter');
+  const showBuild = (label, hint, reload = false) => {
+    revision.textContent = label;
+    revision.title = hint;
+    revision.toggleAttribute('data-reload', reload);
+  };
+  revision.onclick = () => {
+    if (!revision.hasAttribute('data-reload')) return showQueue(true);
+    if (draft || saving) {
+      showQueue(true);
+      $('#queueError').textContent = 'Save your draft before reloading.';
+      return;
+    }
+    location.reload();
+  };
+  let rejected;
+  async function updateBuild(next) {
+    if (!next || next === version || next === rejected) return;
+    const [shell, engine] = next.split('.');
+    try {
+      if (shell !== version.split('.')[0] || !window.applyPreview || !engine) throw Error();
+      showBuild('ϟ Updating', 'Applying changes to this village');
+      const modules = await import('/_feedback/modules.js?' + next);
+      window.applyPreview(modules, engine !== version.split('.')[1]);
+      version = next;
+      showBuild('ϟ Updated', 'Updated in place at ' + new Date().toLocaleTimeString());
+    } catch {
+      rejected = next;
+      showBuild('↻ Reload', 'A full page reload is needed. Save any draft first.', true);
+    }
+  }
+  let dragged,
+    ordering = false;
+  filter.value = sessionStorage.getItem('feedback-filter-' + project) || 'all';
+  filter.onchange = () => {
+    sessionStorage.setItem('feedback-filter-' + project, filter.value);
+    previous = '';
+    updateQueue();
+  };
+  async function reorder(id, target, after) {
+    if (ordering || !id || !target || id === target) return;
+    ordering = true;
+    try {
+      const result = await fetch('/_feedback/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, target, after }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!result.ok) throw Error();
+      $('#queueError').textContent = '';
+    } catch {
+      $('#queueError').textContent = 'Could not change priority. Try again.';
+    } finally {
+      ordering = false;
+      dragged = null;
+      previous = '';
+      updateQueue();
+    }
+  }
+  function priority(article, row, items) {
+    const index = items.indexOf(row);
+    const bar = document.createElement('div');
+    bar.className = 'priority';
+    const caption = document.createElement('span');
+    caption.textContent = '⠿  Priority ' + row.priority;
+    bar.append(caption);
+    for (const dir of [-1, 1]) {
+      const b = document.createElement('button');
+      b.textContent = dir < 0 ? '↑' : '↓';
+      b.title = dir < 0 ? 'Move up' : 'Move down';
+      b.disabled = !items[index + dir];
+      b.onclick = () => reorder(row.id, items[index + dir].id, dir > 0);
+      bar.append(b);
+    }
+    article.append(bar);
+    article.draggable = true;
+    article.ondragstart = (e) => {
+      dragged = row.id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', row.id);
+    };
+    const bottom = (e) => e.clientY > article.getBoundingClientRect().top + article.offsetHeight * 0.5;
+    article.ondragover = (e) => {
+      if (!dragged || dragged === row.id) return;
+      e.preventDefault();
+      article.className = bottom(e) ? 'after' : 'before';
+    };
+    article.ondragleave = () => (article.className = '');
+    article.ondragend = () => {
+      dragged = null;
+    };
+    article.ondrop = (e) => {
+      e.preventDefault();
+      article.className = '';
+      reorder(dragged, row.id, bottom(e));
+    };
+  }
+  async function updateQueue() {
+    if (document.hidden || checking) return;
+    checking = true;
+    try {
+      const res = await fetch('/_feedback/queue', {
+        headers: { 'X-Playtest': project },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) throw Error();
+      await updateBuild(res.headers.get('X-Preview-Version'));
+      if (dragged || ordering) return;
+      const data = await res.text();
+      if (previous === data) return;
+      const states = ['required', 'working', 'queued', 'done'];
+      const labels = ['Feedback required', 'In progress', 'Queued', 'Done'];
+      const all = JSON.parse(data);
+      const pending = all.filter((r) => r.status !== 'done');
+      pending.forEach((row, index) => (row.priority = index + 1));
+      const completed = all
+        .filter((r) => r.status === 'done')
+        .sort((a, b) => b.updated.localeCompare(a.updated));
+      const rows = [...pending, ...completed];
+      const needs = rows.some((r) => r.status === 'required');
+      const openCount = rows.filter((r) => r.status !== 'done').length;
+      queueButton.classList.toggle('alert', needs);
+      queueButton.textContent = needs ? 'Feedback required' : 'Queue · ' + openCount;
+      const list = $('#items');
+      list.replaceChildren();
+      const shown = rows.filter(
+        (r) =>
+          filter.value === 'all' ||
+          r.status === filter.value ||
+          (filter.value === 'open' && r.status !== 'done'),
+      );
+      if (!shown.length) list.textContent = rows.length ? 'No matching notes.' : 'No saved notes yet.';
+      const active = shown.filter((r) => r.status !== 'done');
+      for (const row of shown) {
+        const article = document.createElement('article');
+        article.dataset.state = row.status;
+        if (row.status !== 'done') priority(article, row, active);
+        const label = document.createElement('b'),
+          stamp = document.createElement('time');
+        label.textContent = labels[states.indexOf(row.status)];
+        stamp.textContent = new Date(row.updated).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        article.append(stamp, label, row.text);
+        if (row.message) {
+          const detail = document.createElement('small');
+          detail.textContent = row.message + (row.status === 'required' ? ' Reply in the chat.' : '');
+          article.append(detail);
+        }
+        if (row.status === 'done') {
+          const reopen = document.createElement('button');
+          reopen.textContent = 'Reopen';
+          reopen.style.marginTop = '10px';
+          reopen.onclick = () => {
+            if (draft) {
+              $('#queueError').textContent = 'Finish the current draft before reopening a note.';
+              return;
+            }
+            $('#queueError').textContent = '';
+            open(row);
+          };
+          article.append(document.createElement('br'), reopen);
+        }
+        list.append(article);
+      }
+      previous = data;
+    } catch {
+      previous = '';
+      queueButton.textContent = 'Queue offline';
+    } finally {
+      checking = false;
+    }
+  }
+  updateQueue();
+  setInterval(updateQueue, 3000);
+  document.addEventListener('visibilitychange', updateQueue);
+
+  function open(row) {
+    showQueue(false);
+    $('#bar').hidden = true;
     clearTimeout(timer);
     draft ??= {
       id: crypto.randomUUID().replaceAll('-', '').slice(0, 12),
       context: capture(),
       dictated: false,
+      reopen: row?.id,
     };
+    if (row) input.placeholder = 'Add more detail about “' + row.text.slice(0, 80) + '”';
+    else if (!draft.reopen) input.placeholder = 'What did you notice?';
+    $('form strong').textContent = draft.reopen ? 'Add a follow-up' : 'Playtest note';
+    $('#save').textContent = draft.reopen ? 'Reopen note' : 'Save note';
     const { village, date, panel } = draft.context;
     $('#where').textContent = [village || project, date, panel].filter(Boolean).join(' · ');
     launch.hidden = true;
@@ -147,10 +392,11 @@
       input.value = '';
     }
     form.hidden = true;
+    $('#bar').hidden = false;
     launch.hidden = false;
     $('#caption').textContent = draft ? 'Draft' : 'Note';
   }
-  launch.onclick = open;
+  launch.onclick = () => open();
   $('#close').onclick = close;
   input.oninput = () => {
     if (input.value.length <= input.maxLength) status(supported ? idle : fallback);
@@ -161,6 +407,10 @@
     root.addEventListener(event, (e) => {
       e.stopPropagation();
       if (event !== 'keydown' || e.isComposing) return;
+      if (form.hidden) {
+        if (e.key === 'Escape') showQueue(false);
+        return;
+      }
       if (e.key === 'Escape') close();
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !$('#save').disabled) {
         e.preventDefault();
@@ -204,8 +454,13 @@
       });
       if (response.status !== 204) throw Error();
       saving = false;
+      if (draft.reopen) {
+        filter.value = 'open';
+        filter.onchange();
+      }
       input.value = '';
       close();
+      updateQueue();
       $('#caption').textContent = 'Saved ✓';
       timer = setTimeout(() => {
         $('#caption').textContent = 'Note';

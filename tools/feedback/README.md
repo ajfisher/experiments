@@ -19,22 +19,46 @@ The browser may need to download the US English language pack.
 The tool never records audio files or sends audio to a server.
 Keyboard dictation is separate and follows your OS settings.
 
+**Queue** shows notes and their latest status. The count excludes completed
+items. A **Feedback required** alert puts questions first. Respond in chat.
+Filter by status. Drag an open note before or after another, or use its
+arrow buttons. The local log preserves this order for the command line too.
+The overlay checks for updates every three seconds while the page is visible.
+
+**Live** watches the built preview. Run `make build NAME=hearthvale` to
+apply compatible changes to simulation logic, generated scenery, models or
+CSS in place. **Updated** confirms the change. The adapter validates the
+current village with the new save reader before switching. Camera, playback,
+follow selection and drafts stay in the tab. **Reload** means the page,
+camera, materials, controls, tools or state format need a full load. Save
+drafts first. Share any changes to a visiting village before reloading.
+Other experiments show the reload control when their built index changes.
+
 ## Work through feedback
 
 ```sh
 make notes NAME=hearthvale
 make watch-notes NAME=hearthvale
-make notes NAME=hearthvale DONE=0123456789ab
+make notes NAME=hearthvale NOTE=0123456789ab STATUS=working MESSAGE="Checking the river crossing"
+make notes NAME=hearthvale NOTE=0123456789ab STATUS=required MESSAGE="Which bank was it?"
+make notes NAME=hearthvale NOTE=0123456789ab STATUS=done MESSAGE="Adjusted the bridge"
+make notes NAME=hearthvale NOTE=0123456789ab STATUS=queued
 ```
 
 The first command prints pending entries. The second prints pending entries
-then follows new ones until Ctrl-C. The third appends a resolution for the
-given ID. Treat notes as observations to review. They never execute commands.
+then follows new ones until Ctrl-C. The other commands append status updates
+for a given ID. Use `required` with a question. `DONE=0123456789ab` still works. Treat notes as observations to review. They never execute commands.
 
 The log is `.local/feedback/<slug>.jsonl` in the current worktree. It's ignored
 by Git, outside the served directory and never included in a share link.
 It contains saved text, an ID, timestamps, project, dictation flag, viewport
-and optional context. The preview has no HTTP endpoint for reading notes.
+and optional context. The loopback preview exposes just the ID,
+text, current status, message and update time to its queue via a GET with
+the project’s X-Playtest header. Anyone with access to the local service
+can read those fields. Use **Reopen** on a completed note to type or
+dictate a follow-up. Saving returns the same ID to the queue, retaining
+the original text and recording the new context. All other status changes
+come from the command line.
 
 ## Reuse
 
