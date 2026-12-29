@@ -61,7 +61,7 @@ const Share = ((land, sim) => {
         food <= 150,
     );
     const revision = state.length >= 13 ? state[12] : 0;
-    check(int(revision, 1));
+    check(int(revision, 2));
     const map = land.make(seed, kind, revision);
     const plot = (n) => int(n, map.sites.length - 1);
     check(

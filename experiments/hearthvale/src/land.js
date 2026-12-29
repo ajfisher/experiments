@@ -45,7 +45,7 @@ const Land = (() => {
       return seed / 4294967296;
     };
   }
-  function make(seed, kind, revision = 1) {
+  function make(seed, kind, revision = 2) {
     const roll = random(seed),
       jitter = (v) => (2 * roll() - 1) * v;
     const pick = (a) => a[Math.floor(roll() * a.length)];
@@ -58,22 +58,44 @@ const Land = (() => {
     // Keep the first view and previous saves stable. Use an independent
     // stream for the street plan, meanders and topography.
     const design = random(Math.imul(seed ^ 921, 18687) ^ (kind * 4189));
-    const varied = revision === 1 && !original;
+    const varied = revision >= 1 && !original;
+    const fresh = revision >= 2 && !original;
+    const terrain = random(Math.imul(seed ^ 7631, 901243) ^ Math.imul(kind + 7, 25731));
+    const alternate = fresh && terrain() < 0.53;
+    const shore = fresh ? Math.floor(terrain() * 4) : 0;
+    const entry = fresh ? terrain() * 1.86 - 0.91 + (terrain() < 0.48 ? PI : 0) : -0.42;
+    const waterside = (coast
+      ? ['Sandy shore', 'Sheltered bay', 'Tidal islands', 'Headland']
+      : ['Meander', 'Broadwater', 'Water meadows', 'Braided river'])[shore];
+    const bay = terrain() * 17 - 8.5;
+    const island = (terrain() < 0.5 ? 1 : -1) * (6.8 + terrain() * 3);
+    const slant = (terrain() - 0.5) * 0.27;
+    const bump = (z, mid, scale) => 1 / (1 + ((z - mid) / scale) ** 2);
     const plan = varied ? Math.floor(design() * 3) : 0;
-    const pattern = ['Market ring', 'Riverside rows', 'Long street'][plan];
+    const pattern = (alternate
+      ? ['Oval green', 'Crescent lanes', 'Stepped street']
+      : ['Market ring', 'Riverside rows', 'Long street'])[plan];
     const creek =
       plan === 1 ? (x) => -8.35 - 0.21 * sin(x * 0.8 + phase) - Math.max(0, x - 5.8) * 0.31 : null;
-    const branch = varied && !coast && plan === 2;
+    const branch = varied && !coast && (plan === 2 || shore === 3);
     const flow = varied ? 0.56 + 0.77 * design() : 1;
+    const bankShift = (z) => {
+      if (!fresh) return 0;
+      const curve = shore === 1 ? 3.72 * bump(z, bay, 5.1) - 3.2 :
+        shore === 3 ? -4.1 * bump(z, bay, 4.3) : 1.35 * sin(z * 0.39 + phase);
+      // Keep a straight landing at the bridge and fishing platform.
+      return curve * Math.min(1, Math.max(0, (Math.abs(z) - 3) / 4)) + slant * z;
+    };
     const bank = (z) =>
       Math.min(
         -9.68 - Math.max(0, Math.abs(z) - 10) * 0.29,
         -11.5 +
           (varied ? 1.95 : 1.32) * sin(z * 0.27 + phase) +
           z * (0.1 + bend) +
-          (coast ? 0.65 * sin(z * 0.54) : 0),
+          (coast ? 0.65 * sin(z * 0.54) : 0) + bankShift(z),
       );
-    const width = (z) => (coast ? 95 : (high ? 3.7 : 5.1) * flow + 0.65 * cos(z * 0.42 + phase));
+    const width = (z) => coast ? 95 : (high ? 3.7 : 5.1) * flow +
+      0.65 * cos(z * 0.42 + phase) + (shore === 1 ? 5.5 * bump(z, bay, 4.7) : 0);
     const river = (x, z) => {
       const near = bank(z),
         far = near - width(z);
@@ -85,15 +107,26 @@ const Land = (() => {
         const bend = split * (3.7 + 1.45 * sin(z * 0.39 + phase));
         d = Math.min(d, Math.abs(x - far + bend - 0.84) - 1.38);
       }
+      if (coast && (shore === 2 || shore === 3)) {
+        // A pair of offshore islets, beyond the end of the pier.
+        d = Math.max(d, 2.7 - hypot((x + 18.5) * 1.17, (z - island) * 0.69),
+          1.51 - hypot(x + 22.3, z - island * 0.52));
+      }
+      if (!coast && shore === 2) {
+        // Floodplain pools on the far bank, well clear of the road.
+        d = Math.min(d, hypot((x + 19) * 0.67, z - island) - 2.85);
+      }
       return d;
     };
     const shelf = design() < 0.5 ? -1 : 1;
     const lift = varied ? (high ? 1.95 : 1.03) * (0.6 + design() * 0.7) : 0;
+    const hillX = fresh ? terrain() * 13 - 6.5 : -3.8;
+    const hillZ = fresh ? shelf * (4 + terrain() * 4) : -6.3;
     const level = (x, z) => {
       const d = hypot(x, z),
         r = river(x, z);
       const hills = Math.max(0, d - 17);
-      const knoll = Math.max(0, 1 - ((x + 3.8) ** 2 + (z + 6.3) ** 2) / 25);
+      const knoll = Math.max(0, 1 - ((x - hillX) ** 2 + (z - hillZ) ** 2) / 25);
       const relief =
         sin(x * 0.31 + phase) * cos(z * 0.24) +
         0.55 * cos(z * 0.51 + x * 0.22) +
@@ -122,14 +155,9 @@ const Land = (() => {
     // Neighbouring plot IDs produce correlated first draws. Deal each
     // street a shuffled set of designs without changing the terrain stream.
     const designRoll = random(Math.imul(seed ^ (kind + 17), 31847));
-    const styles = [];
-    let previousStyle;
+    const styles = Array.from({ length: 10 }, (_, i) => i);
     function houseStyle() {
-      if (!styles.length) styles.push(0, 1, 2, 3, 4);
-      let index = Math.floor(designRoll() * styles.length);
-      if (styles[index] === previousStyle) index = (index + 1) % styles.length;
-      previousStyle = styles.splice(index, 1)[0];
-      return previousStyle;
+      return styles.splice(Math.floor(designRoll() * styles.length), 1)[0];
     }
     function node(x, z, from) {
       const id = points.length;
@@ -170,7 +198,7 @@ const Land = (() => {
     node(0, 0);
     plot('Market green', 0, 0, null);
     const ring = [];
-    const layout = random(seed ^ 715);
+    const layout = random(fresh ? Math.imul(seed ^ 715, 129783) : seed ^ 715);
     const special = original
       ? [1, 10]
       : [
@@ -179,6 +207,9 @@ const Land = (() => {
           [7, 2],
           [10, 5],
         ][Math.floor(layout() * 4)];
+    const places = [1, 2, 4, 5, 7, 8, 10, 11];
+    const drawPlot = () => places.splice(Math.floor(terrain() * places.length), 1)[0];
+    const [inn, oven, mill] = fresh ? [drawPlot(), drawPlot(), drawPlot()] : [...special, 11];
     const turn = original || plan ? 0 : (layout() - 0.5) * 0.25;
     // Indexing by the same twelve junctions keeps routes and building IDs
     // independent of whether this is a green or a pair of facing streets.
@@ -188,11 +219,12 @@ const Land = (() => {
     for (let i = 0; i < 12; i++) {
       const a = (i * PI) / 6 + turn + ((i % 3) - 1) * 0.041 + jitter(0.027),
         r = 4.99 + jitter(0.34);
-      const x = sin(a),
-        z = -cos(a);
+      const x = sin(a) * (alternate && !plan ? 1.087 : 1),
+        z = -cos(a) * (alternate && !plan ? 0.843 : 1);
       const slot = plan === 2 ? (i + 9) % 12 : i;
       const sx = rowX[slot],
-        sz = rowZ[slot] + shift;
+        sz = rowZ[slot] + shift + (!alternate ? 0 : plan === 1
+          ? 1.27 * (sx / 6.35) ** 2 - 0.21 : 0.168 * sx);
       const u = plan === 1 ? sx : plan === 2 ? -sz : x * r;
       const w = plan === 1 ? sz : plan === 2 ? sx : z * r;
       const n = node(u, w, i % 3 ? null : 0);
@@ -201,11 +233,11 @@ const Land = (() => {
       if (i % 3) {
         const radius = r + 2.22 + jitter(0.19);
         const t =
-          i === special[0]
+          i === inn
             ? 'The Stag Inn'
-            : i === special[1]
+            : i === oven
               ? 'Bakehouse'
-              : i === 11
+              : i === mill
                 ? 'Windmill'
                 : 'Cottage';
         if (plan) {
@@ -356,6 +388,8 @@ const Land = (() => {
       bank,
       creek,
       pattern,
+      waterside,
+      entry,
       revision,
       width,
       river,

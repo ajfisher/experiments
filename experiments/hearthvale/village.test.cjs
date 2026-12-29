@@ -182,6 +182,26 @@ test('families, infants, gatherings and graves survive a shared snapshot', () =>
   assert.ok(visits && infants);
   assert.equal(events.size, 3);
 });
+test('the family view includes recorded relatives once across generations', () => {
+  const v = V.create();
+  const tree = V.familyTree(v, V.relative(v, 22));
+  assert.ok(tree.length >= 3);
+  const ids = tree.flat().map((n) => n.p.id);
+  assert.equal(ids.length, new Set(ids).size);
+  assert.ok(ids.includes(10));
+});
+test('personal wardrobes stay stable across roles, names and saved villages', () => {
+  const v = V.create();
+  const looks = v.people.map(V.wardrobe);
+  assert.deepEqual(Share.unpack(Share.pack(v)).people.map(V.wardrobe), looks);
+  for (const p of v.people) {
+    assert.deepEqual(V.wardrobe({ ...p, first: 1, job: 0 }), V.wardrobe(p));
+    assert.notEqual(V.wardrobe({ ...p, age: 17 }).collar, 3);
+  }
+  assert.equal(new Set(looks.map((l) => l.cut)).size, 6);
+  assert.ok(new Set(looks.map((l) => l.swatch)).size > 8);
+});
+
 test('cottages weather independently and pass improvements to the next household', () => {
   const v = V.create();
   const homes = V.homes(v);
@@ -232,13 +252,17 @@ test('original saves restore founder families, keep infants indoors and preserve
 
 test('different street plans keep homes, workplaces and all routes above water', () => {
   const patterns = new Set();
-  for (let seed = 0; seed < 24; seed++)
+  const shores = [new Set(), new Set(), new Set()];
+  const layouts = [new Set(), new Set(), new Set()];
+  for (let seed = 0; seed < 100; seed++)
     for (let kind = 0; kind <= 2; kind++) {
       const map = Land.make(seed, kind);
       const styles = map.sites.filter((s) => s.type === 'Cottage').map((s) => s.style);
-      assert.equal(new Set(styles.slice(0, 5)).size, 5);
+      assert.equal(new Set(styles).size, 10);
       assert.ok(styles.every((style, i) => style !== styles[i - 1]));
       patterns.add(map.pattern);
+      shores[kind].add(map.waterside);
+      layouts[kind].add(map.pattern);
       if (kind === 1) assert.equal(map.sites[map.wild].type, 'Quarry');
       for (const s of map.sites) {
         if (s.id !== map.wild && s.id !== map.fishing)
@@ -259,8 +283,13 @@ test('different street plans keep homes, workplaces and all routes above water',
         }
       }
     }
-  assert.equal(patterns.size, 3);
-  const old = JSON.parse(Share.pack(V.create(19, 1))).slice(0, 12);
+  assert.equal(patterns.size, 6);
+  assert.deepEqual(shores.map((s) => s.size), [4, 4, 4]);
+  assert.deepEqual(layouts.map((s) => s.size), [6, 6, 6]);
+  // A legacy household must originate from the legacy plot arrangement.
+  const old = JSON.parse(Share.pack(V.create(19, 1, 0))).slice(0, 12);
+  const prior = V.create(19, 1, 1);
+  assert.deepEqual(Share.unpack(Share.pack(prior)).map.sites, prior.map.sites);
   const village = Share.unpack(JSON.stringify(old));
   assert.equal(village.map.sites[village.map.wild].type, 'Woodland');
   assert.equal(village.map.revision, 0);

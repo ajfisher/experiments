@@ -123,6 +123,18 @@ async function run() {
     }
     await visit(origin + '/');
     await shot('village');
+    if (process.argv.includes('--portraits')) {
+      await click('#pause');
+      await click('#roster');
+      await click('[data-person]');
+      await click('#follow');
+      await page.waitForTimeout(500);
+      await page.mouse.move(972, 555);
+      await page.mouse.wheel(0, -830);
+      await page.waitForTimeout(750);
+      await shot('portrait');
+      return;
+    }
     await click('#roster');
     await click('[data-person]');
     await page.selectOption('#wish', { label: 'Go fishing' });
@@ -218,8 +230,13 @@ async function run() {
     await shot('stone');
     await click('#depth');
     assert.equal(await page.getAttribute('#depth', 'aria-expanded'), 'true');
+    assert.ok(await page.locator('#tree[open]').isVisible());
+    assert.ok(await page.locator('#pedigree > svg path').count());
+    await click('#shrink');
+    await click('#fitTree');
     await shot('generations');
     await click('.kin');
+    assert.equal(await page.locator('#tree').isVisible(), false);
     await page.waitForTimeout(650);
     await shot('family');
     assert.ok(await page.locator('.web').isVisible());

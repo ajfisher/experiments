@@ -150,7 +150,7 @@ function valleyView(canvas, onPick, onPan) {
         !p ||
         g.userData.job !== p.job ||
         !!g.userData.rod !== V.hasRod(v, p) ||
-        g.userData.stage !== (p.age >= 65 ? 2 : p.age >= 16 ? 1 : 0)
+        g.userData.stage !== Models.lifeStage(p)
       ) {
         remove(g);
         people.delete(id);
@@ -195,7 +195,7 @@ function valleyView(canvas, onPick, onPan) {
   function reset(instant = false) {
     focus = null;
     target.set(0, 1.03, 0);
-    yaw = -0.42;
+    yaw = village?.map.entry ?? -0.42;
     pitch = 0.61;
     zoom = clamp(50 / camera.aspect, 29.8, 42);
     if (instant) {

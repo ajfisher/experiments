@@ -12,6 +12,12 @@ const Models = (() => {
     dark = 0x392922,
     stone = 0x988877;
   const tunics = [0x9c3e2f, 0x607943, 0x457588, 0xc8983e, 0x983b4b, 0x596097, 0x54827b, 0x92533f];
+  // Madder, weld and woad, with undyed wool and deeper overdyes.
+  const dyes = [
+    0xae3740, 0xc28028, 0x245788, 0x904870, 0x397d70, 0xc05f40,
+    0x4e5f3b, 0x74402e, 0x7b894e, 0xab8850, 0x577385, 0x8d513f,
+    0x53355f, 0x335259, 0x465284, 0x783844, 0x587162, 0x836982,
+  ];
   const hair = [0x452c21, 0x78412a, 0xaf6b37, 0x352625, 0xc39452];
   const skin = [0xe7aa7d, 0xbf7e56, 0xd79a6e, 0x975b42];
   class Batch {
@@ -305,18 +311,60 @@ const Models = (() => {
       }
     }
   }
+  // Four slopes meet on a short ridge. Each course overlaps the previous
+  // one, including the triangular ends, so the hips have a broken edge.
+  function hipRoof(b, w, d, y, rise, palette, roll) {
+    const ridge = w * 0.232;
+    const point = (u, v, t) => [
+      u * (ridge + t * (w / 2 + 0.24 - ridge)),
+      y + rise * (1 - t) + 0.09,
+      v * t * (d / 2 + 0.24),
+    ];
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 10; i++) {
+        const t = i / 10, end = t + 0.108;
+        for (let j = 0; j < 14; j++) {
+          const left = j / 7 - 1, right = left + 1 / 7;
+          for (const lateral of [false, true]) {
+            const at = (x, f) => lateral ? point(side, -side * x, f) : point(side * x, side, f);
+            const a = at(left, t), c = at(right, t);
+            const e = at(left, end), f = at(right, end);
+            const tile = palette[Math.floor(roll() * palette.length)];
+            b.triangle(tile, a, e, f);
+            if (i || !lateral) b.triangle(tile, a, f, c);
+          }
+        }
+      }
+      b.box(timber, 0, y + 0.022, side * (d / 2 + 0.21), w + 0.48, 0.137, 0.088);
+      b.box(timber, side * (w / 2 + 0.21), y + 0.022, 0, 0.088, 0.137, d + 0.48);
+      for (const z of [-1, 1])
+        b.beam(palette[1], point(side, z, 0), point(side, z, 1), 0.126);
+    }
+    b.box(palette[0], 0, y + rise + 0.1, 0, ridge * 2 + 0.1, 0.135, 0.153);
+  }
+  function dormer(b, x, y, z, plaster, palette, shutters) {
+    b.box(plaster, x, y + 0.232, z - 0.32, 0.733, 0.717, 0.64);
+    b.triangle(plaster, [x - 0.37, y + 0.59, z], [x + 0.37, y + 0.59, z], [x, y + 0.943, z]);
+    for (const side of [-1, 1]) {
+      b.box(palette[1], x + side * 0.23, y + 0.738, z - 0.32, 0.718, 0.104, 0.94, 0, 0, -side * 0.72);
+      b.box(timber, x + side * 0.35, y + 0.24, z, 0.072, 0.691, 0.086);
+    }
+    windowPane(b, x, y + 0.284, z, 0.29, 0, shutters);
+  }
   function cottage(b, s, roll, house, kind, wear, keeper) {
     const inn = s.type === 'The Stag Inn',
       baker = s.type === 'Bakehouse',
       shop = s.type !== 'Cottage';
     // Architecture is tied to the plot. Occupants bring new colours and furnishings.
     const style = s.style ?? Math.floor(roll() * 5);
-    const tall = inn || (!shop && (style === 1 || style === 4));
+    const tall = inn || (!shop && [1, 4, 6, 9].includes(style));
+    const hipped = style === 5 || style === 6;
+    const jetty = style === 9 ? 0.19 : 0;
     const high = kind === 1;
-    const thatch = !high && !shop && (style === 2 || style === 0);
+    const thatch = !high && !shop && [0, 2, 5, 7].includes(style);
     const accent = house?.keeper ? tunics[house.keeper % tunics.length] : 0x76432c;
-    const plain = !shop && (style === 0 || style === 3);
-    const cross = !shop && (style === 1 || style === 3);
+    const plain = !shop && [0, 3, 5].includes(style);
+    const cross = !shop && [1, 3, 5, 6, 8].includes(style);
     const w = inn
       ? 3.07
       : baker
@@ -338,11 +386,12 @@ const Models = (() => {
     const span = cross ? d : w,
       length = cross ? w : d;
     const h = tall ? 2.34 + roll() * 0.26 : 1.34 + roll() * 0.37,
-      r = span * (thatch ? 0.62 : 0.38 + roll() * 0.23);
+      r = span * (style === 7 ? 0.76 : style === 8 ? 0.59 : thatch ? 0.62 : 0.38 + roll() * 0.23);
     const door = shop || style === 0 ? 0 : (roll() < 0.5 ? -1 : 1) * w * (0.17 + roll() * 0.085);
     const gardenSide = door > 0 ? -1 : 1;
     const flueSide = roll() < 0.5 ? -1 : 1;
-    const flue = shop ? [-0.28, -0.22] : [flueSide * (0.08 + 0.28 * roll()), roll() * 0.68 - 0.34];
+    const flue = shop ? [-0.28, -0.22] : style === 8 ? [0.29, -0.18] :
+      [flueSide * (0.08 + 0.28 * roll()), roll() * 0.68 - 0.34];
     const lime =
       high && !shop
         ? [0xacaeab, 0xc1bba7, 0xd6cdba][style % 3]
@@ -351,7 +400,8 @@ const Models = (() => {
           : style === 3
             ? 0xb4a899
             : [0xf2dfbe, 0xddd1b3, 0xffefcd, 0xe4bf9f, 0xdfd3a7][(s.id + style) % 5];
-    const plaster = new T.Color(lime).lerp(new T.Color(0x9e8e71), wear * 0.066);
+    const plaster = new T.Color(!high && style === 9 ? 0xe8b29b :
+      !high && style === 8 ? 0xd4d9bd : lime).lerp(new T.Color(0x9e8e71), wear * 0.066);
     const palettes = [
       [0xa44c2c, 0xb05733, 0xc16b42, 0xaf5232, 0xa95532],
       [0x6a5f55, 0x756454, 0x67564b, 0x6f5d52],
@@ -367,45 +417,76 @@ const Models = (() => {
     const palette = tiles.map((c) => new T.Color(c).lerp(new T.Color(0x655e45), wear * 0.083));
     b.box(stone, 0, -0.13, 0, w + 0.09, 0.75, d + 0.08);
     b.box(plaster, 0, h / 2 + 0.09, 0, w, h - 0.17, d);
-    // A longhouse has its ridge parallel to the road. Rotate the roof
-    // and both gables together, leaving the street entrance in place.
-    const start = b.vertices.length;
-    for (const sign of [-1, 1]) {
-      const z = sign * (length / 2 + 0.003);
-      b.triangle(
-        plaster,
-        [(-sign * span) / 2, h - 0.02, z],
-        [(sign * span) / 2, h - 0.02, z],
-        [0, h + r, z],
-      );
-      b.box(timber, 0, h + r * 0.46, z, 0.13, r, 0.12);
+    if (jetty) {
+      b.box(plaster, 0, (h + 1.33) / 2, 0, w, h - 1.33, d + jetty * 2);
       for (const side of [-1, 1]) {
-        if (!plain) b.beam(timber, [side * span * 0.415, h, z], [0, h + r * 0.82, z], 0.089);
-        if (!high) b.box(timber, side * span * 0.25, h + r * 0.23, z, 0.074, r * 0.45, 0.08);
+        const z = side * (d / 2 + jetty);
+        for (let i = -3; i <= 3; i++) {
+          const x = i * w * 0.154;
+          b.box(timber, x, 1.31, z - side * 0.117, 0.087, 0.12, 0.399);
+          if (i % 3 === 0) b.box(timber, x, 1.86, z, 0.091, 1.08, 0.115);
+        }
+        b.box(timber, 0, 1.392, z, w + 0.08, 0.112, 0.125);
       }
     }
-    roof(b, span, length, h, r, palette, roll, thatch);
-    if (cross) {
-      for (const data of [b.vertices, b.normals]) {
-        for (let i = start; i < data.length; i += 3) {
-          const x = data[i];
-          data[i] = data[i + 2];
-          data[i + 2] = -x;
+    // A longhouse has its ridge parallel to the road. Rotate the roof
+    // and both gables together, leaving the street entrance in place.
+    if (hipped) hipRoof(b, w, d, h, r, palette, roll);
+    else {
+      const start = b.vertices.length;
+      for (const sign of [-1, 1]) {
+        const z = sign * (length / 2 + jetty + 0.003);
+        b.triangle(
+          plaster,
+          [(-sign * span) / 2, h - 0.02, z],
+          [(sign * span) / 2, h - 0.02, z],
+          [0, h + r, z],
+        );
+        b.box(timber, 0, h + r * 0.46, z, 0.13, r, 0.12);
+        for (const side of [-1, 1]) {
+          if (!plain) b.beam(timber, [side * span * 0.415, h, z], [0, h + r * 0.82, z], 0.089);
+          if (!high) b.box(timber, side * span * 0.25, h + r * 0.23, z, 0.074, r * 0.45, 0.08);
+        }
+      }
+      roof(b, span, length + 2 * jetty, h, r, palette, roll, thatch);
+      if (cross) {
+        for (const data of [b.vertices, b.normals]) {
+          for (let i = start; i < data.length; i += 3) {
+            const x = data[i];
+            data[i] = data[i + 2];
+            data[i + 2] = -x;
+          }
         }
       }
     }
     const shutters = shop ? 0x795339 : accent;
     const front = d / 2;
+    if (style === 8) {
+      for (const side of [-1, 1]) dormer(b, side * w * 0.239, h + 0.062, front + 0.14, plaster, palette, shutters);
+    }
+    if (style === 7) {
+      windowPane(b, 0, h + 0.445, front + 0.075, 0.386, 0, shutters);
+      b.beam(timber, [0, h + 0.88, front], [0, h + 0.88, front + 0.51], 0.062);
+      b.pole(0x754730, 0, h + 0.815, front + 0.39, 0.104, 0.059, 0.104, 10, 0, 0, PI / 2);
+    }
+    if (style === 6) {
+      b.box(timber, 0, 1.43, front + 0.16, 1.955, 0.133, 0.42);
+      b.box(plaster, 0, 1.865, front + 0.175, 1.81, 0.813, 0.35);
+      for (const x of [-0.6, 0, 0.6]) windowPane(b, x, 1.88, front + 0.35, 0.292, 0, shutters);
+      b.box(palette[1], 0, 2.305, front + 0.228, 2.02, 0.12, 0.66, 0.305);
+      for (const x of [-0.84, 0.84])
+        b.beam(timber, [x, 1.09, front], [x, 1.418, front + 0.31], 0.099);
+    }
     for (const sign of [-1, 1]) {
       const z = sign * (front + 0.003);
       const x = (sign * w) / 2;
-      b.box(timber, 0, h, z, w + 0.13, 0.13, 0.12);
+      b.box(timber, 0, h, z + sign * jetty, w + 0.13, 0.13, 0.12);
       b.box(timber, x, h, 0, 0.13, 0.13, d + 0.09);
       for (const side of [-1, 1]) {
         b.box(timber, side * w * 0.49, h * 0.5, z, 0.134, h, 0.13);
         if (sign === 1 && !door) windowPane(b, side * w * 0.31, 0.85, z, 0.3, 0, shutters);
-        if (sign === 1 && tall)
-          windowPane(b, side * w * (cross ? 0.32 : 0.25), 1.92, z, 0.32, 0, shutters);
+        if (sign === 1 && tall && style !== 6)
+          windowPane(b, side * w * (cross ? 0.32 : 0.25), 1.92, z + jetty, 0.32, 0, shutters);
         if (tall) b.beam(timber, [x, 1.33, side * d * 0.45], [x, h, 0], 0.09);
         if (!plain) b.box(timber, door + side * 0.364, 0.59, z, 0.084, 1.18, 0.093);
       }
@@ -438,7 +519,7 @@ const Models = (() => {
     }
     // The backs of the cottages face the fields and the opening camera.
     windowPane(b, -gardenSide * w * 0.241, 0.807, -front, 0.361, 0, shutters, -1);
-    if (tall) windowPane(b, gardenSide * w * 0.21, 1.876, -front, 0.428, 0, shutters, -1);
+    if (tall) windowPane(b, gardenSide * w * 0.21, 1.876, -front - jetty, 0.428, 0, shutters, -1);
     b.box(dark, door, 0.53, front + 0.03, 0.65, 1.12, 0.12);
     for (let i = -2; i <= 2; i++)
       b.box(accent, door + i * 0.102, 0.5, front + 0.104, 0.096, 1, 0.042);
@@ -515,6 +596,13 @@ const Models = (() => {
     b.box(masonry, cx, cy - 0.89, cz, 0.32, 1.79, 0.36);
     b.box(0x704835, cx, cy, cz, 0.4, 0.16, 0.44);
     b.box(dark, cx, cy + 0.086, cz, 0.215, 0.025, 0.22);
+    if (style === 7 || style === 9) {
+      for (const side of [-1, 1]) {
+        b.pole(0xa15438, cx + side * 0.096, cy + 0.183, cz, 0.087, 0.26);
+        b.pole(0x773f2d, cx + side * 0.096, cy + 0.323, cz, 0.104, 0.049);
+        b.pole(dark, cx + side * 0.096, cy + 0.35, cz, 0.067, 0.008);
+      }
+    }
     if (shop) barrel(b, w * 0.5 + 0.25, 0, d * 0.34);
     if (inn) {
       b.box(timber, w * 0.4, 1.4, d * 0.5 + 0.33, 0.064, 0.074, 0.81);
@@ -531,10 +619,10 @@ const Models = (() => {
         const u = (moss() * (w - 0.25)) / 2 + 0.109;
         const y = 0.132 + moss() * 0.27;
         b.orb(j % 2 ? 0x6a703a : 0x717649, flueSide * u, y, front, 0.147, 0.08, 0.05);
-        const pos = moss() * 0.95 - 0.475;
+        const pos = (moss() - 0.5) * (hipped ? 0.41 : 0.95);
         const side = flueSide * (0.16 + moss() * 0.77);
         const run = span / 2 + 0.22;
-        const height = h + r * (1 - Math.abs(side)) + (thatch ? 0.237 : 0.175);
+        const height = h + r * (1 - Math.abs(side)) + (hipped ? 0.117 : thatch ? 0.237 : 0.175);
         b.orb(
           j % 3 ? 0x74784c : 0x81805b,
           cross ? length * pos : side * run,
@@ -546,7 +634,7 @@ const Models = (() => {
         );
       }
     }
-    return [cx, cy, cz];
+    return [cx, cy + (style === 7 || style === 9 ? 0.29 : 0), cz];
   }
   function mill(b, mat) {
     b.pole(stone, 0, 0.23, 0, 1.07, 1.25, 1.01, 12);
@@ -744,28 +832,22 @@ const Models = (() => {
   }
   function look(p, role) {
     const roll = Land.random(Math.imul(p.id, 191311) + p.first * 475831);
-    const height = 0.87 + roll() * 0.23,
-      width = 0.82 + roll() * 0.38;
-    const robe = tunics[p.id % 8],
-      trim = tunics[(p.id + 2 + p.trait) % 8];
-    const hat =
-      role === 'Baker'
-        ? 'linen'
-        : role === 'Smith'
-          ? 'bare'
-          : role === 'Forester'
-            ? 'hood'
-            : role === 'Farmer' && roll() < 0.48
-              ? 'straw'
-              : ['cap', 'hood', 'bare', 'linen', 'bare'][Math.floor(roll() * 5)];
+    const height = 0.867 + roll() * 0.293,
+      width = 0.79 + roll() * 0.42;
+    const dress = Village.wardrobe(p);
+    const robe = dyes[dress.swatch], trim = dyes[dress.lining];
+    const hat = role === 'Baker' ? 'linen' : role === 'Smith' ? 'bare' :
+      role === 'Forester' ? 'hood' : role === 'Farmer' && roll() < 0.4 ? 'straw' :
+        ['cap', 'hood', 'bare', 'linen', 'bare', 'band', 'bonnet'][dress.headwear];
     const apron = role === 'Baker' || role === 'Miller' ? 0xf1e0bf : role === 'Smith' ? 0x694433 : 0;
     const masculine =
       'Ansel Auden Basil Bram Cedric Edric Edwin Elwin Emmet Ewan Felix Finn Giles Hal Hugh Ivo Kit Leo Ned Oren Oswin Otto Pip Robin Rowan Silas Tom Winn'
         .split(' ')
         .includes(Village.first[p.first]);
     const beard = masculine && p.age >= 20 && roll() < 0.52;
-    const skirt = !masculine && roll() < 0.8;
+    const skirt = dress.cut >= 3;
     return {
+      ...dress,
       height: height * (masculine ? 1.05 : 0.97),
       width,
       robe,
@@ -778,12 +860,11 @@ const Models = (() => {
     };
   }
   // Join elliptical cross-sections, gathering the cloth into folds at the hem.
-  function cloth(batch, colour, sections) {
-    const count = 16;
-    const ring = ([y, w, d, fold = 0], j) => {
+  function cloth(batch, colour, sections, count = 16) {
+    const ring = ([y, w, d, fold = 0, z = 0], j) => {
       const angle = (2 * PI * j) / count;
       const pleat = 1 + fold * cos(6 * angle);
-      return [sin(angle) * w * pleat, y, cos(angle) * d * pleat];
+      return [sin(angle) * w * pleat, y, cos(angle) * d * pleat + z];
     };
     for (let row = 1; row < sections.length; row++)
       for (let j = 0; j < count; j++) {
@@ -795,16 +876,19 @@ const Models = (() => {
         batch.triangle(colour, b, d, c);
       }
   }
+  const lifeStage = (p) => p.age >= 65 ? 4 : p.age >= 20 ? 3 : p.age >= 18 ? 2 : p.age >= 16 ? 1 : 0;
   function citizen(p, mat, role) {
-    const { height, width, robe, trim, hat, apron, beard, skirt, masculine } = look(p, role);
+    const { height, width, robe, trim, hat, apron, beard, skirt, masculine, cut, sleeve: sleeves, collar } = look(p, role);
     const g = new T.Group(),
       b = new Batch(mat),
       face = skin[p.first % 4];
     const color = p.age >= 65 ? 0xb6aca1 : hair[p.last % hair.length];
     const chest = new Batch(mat),
       lower = new Batch(mat);
-    const shoulders = masculine ? 0.119 : 0.103,
-      waist = masculine ? 0.086 : 0.073;
+    const proportions = Land.random(Math.imul(p.id + p.last, 7733919));
+    const shoulders = (masculine ? 0.108 : 0.093) + proportions() * 0.024;
+    const waist = (masculine ? 0.077 : 0.066) + proportions() * 0.02;
+    const hipWidth = (masculine ? 0.095 : 0.104) + proportions() * 0.014;
     cloth(chest, robe, [
       [0, waist + 0.009, 0.073],
       [0.064, waist, 0.064],
@@ -812,26 +896,39 @@ const Models = (() => {
       [0.213, shoulders, 0.067],
       [0.249, 0.052, 0.044],
     ]);
-    cloth(chest, trim, [
-      [0.2, shoulders + 0.009, 0.08],
-      [0.23, shoulders * 0.95, 0.062],
-      [0.262, 0.043, 0.045],
-    ]);
-    cloth(chest, 0xe8d8b5, [
-      [0.244, 0.076, 0.056],
-      [0.259, 0.052, 0.051],
-    ]);
+    const linen = 0xebdcbb, brass = 0xd7ad60;
+    if (collar === 1 || hat === 'hood') {
+      // A short, pleated shoulder cape, pinned on one side.
+      cloth(chest, trim, [[0.132, shoulders + 0.046, 0.106, 0.039],
+        [0.202, shoulders + 0.032, 0.088], [0.258, 0.049, 0.049]]);
+      chest.orb(brass, 0.055, 0.181, 0.092, 0.016);
+    } else if (collar === 3 && !apron) {
+      // Open neck with crossed braid. Adults only.
+      chest.triangle(face, [-0.066, 0.239, 0.063], [0, 0.151, 0.087], [0.066, 0.239, 0.063]);
+      for (const sign of [-1, 1])
+        chest.beam(trim, [sign * 0.075, 0.241, 0.062], [-sign * 0.008, 0.14, 0.087], 0.014);
+    } else {
+      cloth(chest, collar === 2 ? trim : linen, [
+        [0.216, shoulders + 0.005, 0.071], [0.249, 0.063, 0.051], [0.266, 0.04, 0.041],
+      ]);
+      if (collar === 2)
+        for (let i = 0; i < 4; i++) chest.orb(brass, 0, 0.095 + 0.032 * i, 0.081, 0.008);
+    }
     chest.orb(face, 0, 0.254, 0.003, 0.04, 0.064, 0.039, true);
-    const hem = skirt ? 0.076 : 0.316;
-    cloth(lower, robe, [
-      [hem, skirt ? 0.155 : 0.12, skirt ? 0.121 : 0.088, 0.078],
-      [0.362, 0.107, 0.081, 0.025],
-      [0.453, waist, 0.067],
+    const hem = [0.339, 0.287, 0.233, 0.197, 0.113, 0.068][cut];
+    const radius = [0.113, 0.132, 0.141, 0.155, 0.178, 0.191][cut];
+    const depth = radius * 0.786;
+    cloth(lower, cut === 3 || cut === 1 ? trim : robe, [
+      [hem, radius, depth, 0.087], [0.36, hipWidth, 0.084, 0.028], [0.453, waist, 0.067],
     ]);
-    cloth(lower, trim, [
-      [hem, 0.005 + (skirt ? 0.155 : 0.12), skirt ? 0.125 : 0.094, 0.078],
-      [hem + 0.019, skirt ? 0.155 : 0.123, skirt ? 0.123 : 0.092, 0.078],
+    cloth(lower, cut === 3 ? robe : cut === 1 ? linen : trim, [
+      [hem, radius + 0.004, depth + 0.004, 0.087],
+      [hem + (cut === 4 ? 0.037 : 0.014), radius + 0.001, depth + 0.002, 0.08],
     ]);
+    if (cut === 4 || cut === 2) {
+      cloth(lower, trim, [[0.356, 0.119, 0.095, 0.057], [0.446, waist + 0.01, 0.075]]);
+      lower.box(trim, 0.057, 0.347, 0.104, 0.046, 0.202, 0.012, -0.179, 0, 0.14);
+    }
     cloth(lower, timber, [
       [0.441, waist + 0.011, 0.077],
       [0.477, waist + 0.006, 0.071],
@@ -849,10 +946,22 @@ const Models = (() => {
         for (let j = 0; j < 7; j++)
           b.orb(color, 0.015 * sin(j * 3), 0.61 - j * 0.035, -0.119, 0.044 - j * 0.003, 0.036, 0.034);
     }
-    b.orb(face, 0, 0.67, 0.015, 0.103, 0.127, 0.107, true);
+    const jaw = (masculine ? 0.071 : 0.058) + proportions() * 0.012;
+    // Chin, jaw, cheekbones, temples and brow share a continuous surface.
+    cloth(b, face, [
+      [0.557, 0.021, 0.041, 0, 0.044], [0.58, jaw, 0.077, 0, 0.028],
+      [0.619, jaw + 0.015, 0.092, 0, 0.021], [0.657, 0.099, 0.104, 0, 0.015],
+      [0.688, 0.098, 0.102, 0, 0.014], [0.724, 0.097, 0.105, 0, 0.012],
+      [0.772, 0.073, 0.062],
+    ]);
+    for (const side of [-1, 1]) {
+      b.orb(face, side * 0.098, 0.648, 0, 0.021, 0.033, 0.018, true);
+      b.box(color, side * 0.041, 0.696, 0.11, 0.037, 0.007, 0.009, 0, side * 0.26, -side * 0.093);
+      if (collar === 3) b.orb(brass, side * 0.106, 0.611, 0.009, 0.01, 0.018, 0.009);
+    }
     b.orb(color, 0, 0.72, -0.013, 0.115, 0.102, 0.124, true);
     b.orb(color, 0, 0.659, -0.065, 0.104, 0.117, 0.076);
-    b.orb(face, 0, 0.655, 0.119, 0.017, 0.023, 0.02);
+    b.orb(face, 0, 0.653, 0.116, 0.016, 0.031, 0.022, true);
     b.box(0x81422d, 0, 0.627, 0.112, 0.038, 0.007, 0.008);
     if (beard) b.orb(color, 0, 0.601, 0.078, 0.083, 0.081, 0.06, true);
     if (p.id % 5 === 2) b.orb(color, 0, 0.66, -0.14, 0.076, 0.096, 0.083, true);
@@ -866,13 +975,21 @@ const Models = (() => {
     } else if (hat === 'straw') {
       b.pole(0xbc8947, 0, 0.765, 0, 0.177, 0.036, 0.18, 12);
       b.pole(0xd0a356, 0, 0.804, 0, 0.117, 0.09, 0.085, 12);
+    } else if (hat === 'bonnet') {
+      b.orb(trim, -0.031, 0.791, -0.019, 0.164, 0.069, 0.149, true);
+      b.pole(robe, 0, 0.755, 0, 0.126, 0.032, 0.131, 14);
+      b.orb(brass, 0.099, 0.769, 0.087, 0.021);
+    } else if (hat === 'band') {
+      b.pole(trim, 0, 0.74, 0, 0.122, 0.037, 0.123, 15);
+      b.orb(robe, -0.115, 0.744, 0.013, 0.035);
     } else if (hat === 'cap') b.pole(trim, 0, 0.785, -0.004, 0.126, 0.074, 0.062, 10);
     const spine = chest.mesh(),
       head = b.mesh();
     g.add(spine, lower.mesh());
     spine.position.y = 0.418;
     head.geometry.translate(0, -0.56, 0);
-    head.scale.setScalar(p.age < 16 ? 0.826 : 0.69);
+    const headSize = p.age < 16 ? 0.81 : 0.616;
+    head.scale.set(headSize / Math.sqrt(width), headSize / Math.sqrt(height), headSize);
     head.position.set(0, 0.251, 0.014);
     spine.add(head);
     const limbs = [];
@@ -881,23 +998,46 @@ const Models = (() => {
         cuff = new Batch(mat),
         leg = new Batch(mat),
         boot = new Batch(mat);
-      const fabric = p.trait === 2 ? trim : robe;
-      leg.orb(0x574537, 0, -0.093, 0, 0.049, 0.12, 0.056, true);
-      boot.orb(0x564537, 0, -0.052, -0.005, 0.039, 0.092, 0.045, true);
-      boot.orb(dark, 0, -0.145, 0.002, 0.037, 0.065, 0.04, true);
-      boot.orb(timber, 0, -0.187, 0.029, 0.043, 0.034, 0.079, true);
-      boot.orb(dark, 0, -0.21, 0.037, 0.046, 0.014, 0.078);
-      sleeve.orb(fabric, 0, -0.043, 0, 0.049, 0.088, 0.052, true);
-      sleeve.orb(fabric, 0, -0.123, 0, 0.037, 0.065, 0.04, true);
-      cuff.orb(fabric, 0, -0.041, 0, 0.039, 0.075, 0.039, true);
-      cuff.orb(trim, 0, -0.102, 0, 0.034, 0.025, 0.034, true);
-      cuff.orb(face, 0, -0.14, 0.006, 0.027, 0.046, 0.03, true);
-      cuff.orb(face, -side * 0.024, -0.134, 0.019, 0.013, 0.025, 0.013);
+      const fabric = sleeves === 1 ? linen : sleeves === 2 ? trim : robe;
+      const hose = cut === 0 ? trim : cut === 2 ? 0x444c55 : 0x574537;
+      // Individual contours at the thigh, knee, calf and ankle. The joins
+      // overlap inside the sleeve or boot so a bent limb has no open seam.
+      cloth(leg, hose, [
+        [-0.219, 0.015, 0.019], [-0.194, 0.036, 0.039, 0, 0.006],
+        [-0.142, 0.039, 0.043], [-0.085, 0.047, 0.055], [-0.036, 0.05, 0.062],
+        [0.012, 0.042, 0.047],
+      ], 12);
+      cloth(boot, hose, [
+        [-0.175, 0.027, 0.03], [-0.119, 0.03, 0.035, 0, -0.002],
+        [-0.065, 0.038, 0.044, 0, -0.011], [-0.016, 0.033, 0.04],
+        [0.026, 0.031, 0.032],
+      ], 12);
+      const shaft = cut === 0 ? -0.071 : -0.13;
+      cloth(boot, timber, [
+        [-0.213, 0.041, 0.077, 0, 0.032], [-0.186, 0.041, 0.075, 0, 0.032],
+        [-0.162, 0.032, 0.042, 0, 0.004], [shaft, 0.044, 0.05, 0, -0.005],
+      ], 12);
+      boot.orb(dark, 0, -0.211, 0.032, 0.046, 0.016, 0.085, true);
+      const puff = sleeves === 1 ? 0.062 : 0.044;
+      cloth(sleeve, fabric, [
+        [-0.179, 0.022, 0.023], [-0.155, 0.036, 0.037], [-0.1, 0.039, 0.039],
+        [-0.073, puff, puff, 0.07], [-0.026, puff * 1.04, puff, 0.032],
+        [0.015, 0.04, 0.039], [0.032, 0.014, 0.012], [0.033, 0, 0],
+      ], 12);
+      cloth(cuff, sleeves === 2 ? face : fabric, [
+        [-0.125, 0.022, 0.023], [-0.092, 0.025, 0.026],
+        [-0.042, 0.034, 0.036], [0.011, 0.033, 0.034], [0.025, 0.024, 0.027],
+      ], 12);
+      cuff.pole(trim, 0, sleeves === 2 ? -0.006 : -0.102, 0, sleeves === 2 ? 0.038 : 0.03, 0.024);
+      cuff.orb(face, 0, -0.14, 0.005, 0.024, 0.034, 0.029, true);
+      cuff.orb(face, -side * 0.022, -0.139, 0.018, 0.011, 0.023, 0.012);
+      for (let k = 0; k < 3; k++)
+        cuff.orb(face, -side * 0.005, -0.169 + 0.004 * k, 0.024 - 0.017 * k, 0.015, 0.02, 0.01);
       const hip = leg.mesh(),
         knee = boot.mesh(),
         shoulder = sleeve.mesh(),
         elbow = cuff.mesh();
-      hip.position.set(side * 0.054, 0.412, 0);
+      hip.position.set(side * hipWidth * 0.49, 0.412, 0);
       knee.position.set(0, -0.193, 0);
       shoulder.position.set(side * shoulders, 0.2, 0);
       elbow.position.set(0, -0.158, 0);
@@ -922,7 +1062,7 @@ const Models = (() => {
       hoe,
       skirt,
       person: p.id,
-      stage: p.age >= 65 ? 2 : p.age >= 16 ? 1 : 0,
+      stage: lifeStage(p),
     };
     return g;
   }
@@ -1012,5 +1152,5 @@ const Models = (() => {
       if (side === 1 && working) hoe.rotation.x = -bend - shoulder.rotation.x - elbow.rotation.x;
     }
   }
-  return { Batch, fence, site, citizen, animate, look, tunics, skin, hair };
+  return { Batch, fence, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();

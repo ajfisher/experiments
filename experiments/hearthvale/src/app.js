@@ -177,6 +177,8 @@
       <path d="M18 25q2 1 4 0" fill="none" stroke="#904438"/>
       ${beard ? `<path fill="${hair}" d="M10 21q10 9 20 0Q27 33 20 33T10 21"/>` : ''}
       ${hat === 'linen' || hat === 'cap' || hat === 'hood' ? `<path fill="${hat === 'linen' ? '#f1deba' : hex(trim)}" d="M8 15Q8 3 20 3t12 12q-12-5-24 0"/>` : ''}
+      ${hat === 'band' ? `<path d="M9 13Q20 10 31 13" stroke="${hex(trim)}" stroke-width="3" fill="none"/>` : ''}
+      ${hat === 'bonnet' ? `<ellipse cx="18" cy="9" rx="15" ry="6" fill="${hex(trim)}"/>` : ''}
       ${hat === 'straw' ? '<path fill="#dbb066" d="M3 14l8-3 2-7h14l2 7 8 3z"/>' : ''}
     </svg>`;
   }
@@ -225,60 +227,79 @@
     <button class="primary" id="locate">${icon('follow')}View resting place</button>
     ${web(g)}${placeButton(g.home, 'Former home')}`;
   }
-  let expanded = false;
   function web(p) {
-    const kin = V.kin(v, p);
-    const related = (label) => kin.filter(([, tie]) => tie === label).map(([q]) => q);
-    const parents = related('Parent'),
-      children = related('Child');
-    const spouses = kin.filter(([, tie]) => tie.endsWith('artner'));
-    const siblings = related('Sibling');
-    function node(q, tie) {
-      if (!q) return '<span class="unknown">Unrecorded<small>Parent</small></span>';
-      const label = tie + (q.died != null ? ' · Memorial' : ' · ' + q.age);
-      const body = face(q) + '<span>' + V.name(q) + '<small>' + label + '</small></span>';
-      return q === p
-        ? '<strong>' + body + '</strong>'
-        : '<button class="kin" data-jump="' + q.id + '">' + body + '</button>';
-    }
-    const tier = (nodes, kind = '') =>
-      nodes.length ? '<section class="' + kind + '">' + nodes.join('') + '</section>' : '';
-    const more = (people, relation, label) => {
-      const extended = people.flatMap((q) =>
-        V.kin(v, q)
-          .filter(([, tie]) => tie === relation)
-          .map(([r]) => r),
-      );
-      return [...new Set(extended)].filter((q) => q !== p).map((q) => node(q, label));
+    const family = V.kin(v, p);
+    if (!family.length) return '<h3>Family</h3><small>No family recorded here.</small>';
+    const line = (tie, title) => {
+      const group = family.filter(([, rel]) => tie.includes(rel));
+      return group.length ? '<small>' + title + ' · ' +
+        group.map(([q]) => V.name(q)).join(', ') + '</small>' : '';
     };
-    const previous = parents.map((q) => node(q, 'Parent'));
-    if (parents.length === 1) previous.push(node(null));
-    if (!kin.length) return '<h3>Family</h3><small>No family recorded here.</small>';
-    const grandparents = more(parents, 'Parent', 'Grandparent'),
-      grandchildren = more(children, 'Child', 'Grandchild');
-    const toggle =
-      grandparents.length || grandchildren.length
-        ? '<button id="depth" aria-expanded="' +
-          expanded +
-          '">' +
-          (expanded ? '− Fewer generations' : '+ More generations') +
-          '</button>'
-        : '';
-    return (
-      '<h3 class="treeHeader">Family ' +
-      toggle +
-      '</h3><div class="web">' +
-      (expanded ? tier(grandparents) : '') +
-      tier(previous) +
-      tier([node(p, 'Self'), ...spouses.map(([q, tie]) => node(q, tie))], 'couple') +
-      tier(children.map((q) => node(q, 'Child'))) +
-      (expanded ? tier(grandchildren) : '') +
-      tier(
-        siblings.map((q) => node(q, 'Sibling')),
-        'siblings',
-      ) +
-      '</div>'
-    );
+    return `<div class="web"><h3>Family</h3>${line(['Parent'], 'Parents')}${line(['Partner'], 'Partner')}
+      <button id="depth" class="outline" data-root="${p.id}" aria-haspopup="dialog" aria-expanded="false">
+      ${icon('people')}View family tree ${icon('next')}</button></div>`;
+  }
+  const tree = $('tree'), branches = $('branches');
+  $('treeClose').onclick = () => tree.close();
+  tree.onclose = () => $('depth')?.setAttribute('aria-expanded', 'false');
+  $('pedigree').onclick = (e) => {
+    const button = e.target.closest('[data-jump]');
+    if (!button) return;
+    tree.close();
+    jump(Number(button.dataset.jump));
+  };
+  function showTree(p) {
+    const rows = V.familyTree(v, p);
+    const width = Math.max(...rows.map((r) => r.length)) * 204 + 44;
+    const height = rows.length * 134;
+    const nodes = new Map(), links = [];
+    rows.forEach((row, i) => row.forEach((node, j) => {
+      const x = width / 2 + (j - (row.length - 1) / 2) * 204;
+      nodes.set(node.p.id, { ...node, x, y: 67 + 134 * i });
+    }));
+    const couples = new Set();
+    let cards = '';
+    for (const { p: q, x, y, tie } of nodes.values()) {
+      const partner = nodes.get(q.partner);
+      if (partner && !couples.has(partner.p.id)) {
+        couples.add(q.id);
+        const left = x < partner.x ? 1 : -1;
+        const d = y === partner.y && Math.abs(x - partner.x) === 204
+          ? `M${x + left * 88} ${y}H${partner.x - left * 88}`
+          : `M${x} ${y - 34}v-15H${partner.x}V${partner.y - 34}`;
+        links.push(`<path class="marriage" d="${d}"/>`);
+      }
+      for (const id of q.parents) {
+        const parent = nodes.get(id);
+        if (!parent) continue;
+        const mid = (parent.y + y) / 2 + ((parent.p.id % 5) - 2) * 5;
+        links.push(`<path d="M${parent.x} ${parent.y + 33}V${mid}H${x}V${y - 33}"/>`);
+      }
+      const label = q.died != null ? 'Memorial' : 'Age ' + q.age;
+      cards += `<button class="${q === p ? 'root' : 'kin'}" data-jump="${q.id}"
+        style="left:${x-88}px;top:${y-34}px">${face(q)}<span>${V.name(q)}
+        <small>${tie} · ${label}</small></span></button>`;
+    }
+    $('familyTitle').textContent = V.name(p) + ' · Family tree';
+    $('pedigree').innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${width} ${height}">${links.join('')}</svg>` + cards;
+    $('depth').setAttribute('aria-expanded', 'true');
+    tree.showModal();
+    let scale = 1;
+    function resizeTree(next, fit = false) {
+      const node = nodes.get(p.id);
+      const centre = (branches.scrollLeft + branches.clientWidth / 2) / scale;
+      const middle = (branches.scrollTop + branches.clientHeight / 2) / scale;
+      scale = Math.max(0.25, Math.min(1.5, next));
+      $('treeSize').style.cssText = `width:${width * scale}px;height:${height * scale}px`;
+      $('pedigree').style.cssText = `width:${width}px;height:${height}px;transform:scale(${scale})`;
+      branches.scrollTo((fit ? node.x : centre) * scale - branches.clientWidth / 2,
+        (fit ? node.y : middle) * scale - branches.clientHeight / 2);
+    }
+    const fit = () => Math.min(1, branches.clientWidth / width, branches.clientHeight / height);
+    $('shrink').onclick = () => resizeTree(scale / 1.25);
+    $('grow').onclick = () => resizeTree(scale * 1.25);
+    $('fitTree').onclick = () => resizeTree(fit(), true);
+    resizeTree(Math.max(0.83, fit()), true);
   }
   function jump(id) {
     const p = V.relative(v, id);
@@ -408,7 +429,7 @@
           .join('');
     } else if (panel === 'village') {
       title = v.map.name;
-      html = `<p>${Land.kinds[v.map.kind]} · ${v.map.pattern} · Seed ${v.map.seed}</p>
+      html = `<p>${Land.kinds[v.map.kind]} · ${v.map.pattern} · ${v.map.waterside} · Seed ${v.map.seed}</p>
         <div class="status">${V.fields(v).length} fields · ${V.homes(v).length} cottages · ${Math.round(v.food)} food</div>
         <h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
         <h3>New village</h3>
@@ -480,11 +501,8 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.id === 'depth') {
-      expanded = !expanded;
-      refresh(true);
-      $('depth')?.focus({ preventScroll: true });
-    } else if (b.dataset.jump) jump(Number(b.dataset.jump));
+    if (b.id === 'depth') showTree(V.relative(v, Number(b.dataset.root)));
+    else if (b.dataset.jump) jump(Number(b.dataset.jump));
     else if (b.dataset.place) goTo(Number(b.dataset.place));
     else if (b.dataset.person) inspect(Number(b.dataset.person));
     else if (b.dataset.site) site(Number(b.dataset.site));
@@ -542,6 +560,7 @@
     setPaused(false);
   };
   window.onkeydown = (e) => {
+    if (tree.open) return;
     if (e.key === 'Escape') {
       close();
       return;
@@ -582,7 +601,7 @@
     }
     const dt = Math.max(0, Math.min(0.5, (now - last) / 1000));
     last = now;
-    if (!paused && !document.hidden) {
+    if (!paused && !document.hidden && !tree.open) {
       fraction += dt * speed;
       clock += dt * Math.min(2, Math.sqrt(speed));
       const previous = v.tick;

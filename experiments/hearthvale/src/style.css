@@ -619,95 +619,43 @@ select {
   text-underline-offset: 3px;
 }
 
-.treeHeader {
+#depth { margin: 8px 0 12px; }
+#tree {
+  color: var(--ink);
+  padding: 0;
+  width: min(1150px, 94vw);
+  height: min(820px, 89dvh);
+  overflow: hidden;
+  background: #1d3028;
+}
+#tree[open] { display: flex; flex-direction: column; }
+#tree::backdrop { background: #0a1712a6; backdrop-filter: blur(5px); }
+#familyTitle { margin: 0; font-size: clamp(16px, 3vw, 24px); }
+#treeTools, #tree footer { padding: 10px 18px; color: var(--dim); font-size: 12px; }
+#treeTools { display: flex; align-items: center; gap: 6px; }
+#treeTools button { min-width: 38px; border: 1px solid var(--line); color: var(--gold); }
+#fitTree { padding: 0 10px; }
+#treeTools span { margin-left: auto; }
+#branches {
+  flex: 1; overflow: auto; overscroll-behavior: contain;
+  background: radial-gradient(ellipse, #365343, #172820);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  scrollbar-color: #c2ac74 transparent;
+  touch-action: pan-x pan-y;
 }
-#depth {
-  font-size: 12px;
-  min-height: 25px;
-  padding: 0 5px;
-  color: var(--dim);
+#treeSize { flex: none; margin: auto; overflow: hidden; }
+#pedigree { position: relative; transform-origin: 0 0; }
+#pedigree > svg { width: 100%; height: 100%; stroke: #cfb275; fill: none; stroke-width: 1.6; }
+.marriage { stroke: #eee3cb; stroke-dasharray: 4 3; }
+#pedigree button {
+  position: absolute; width: 176px; height: 68px; padding: 8px; text-align: left;
+  justify-content: flex-start; background: #20382e; border: 1px solid #b4ba8b8a;
+  box-shadow: 0 4px 10px #0c140d52;
 }
-.web {
-  margin: 10px 0 16px;
-  font-size: 12px;
-}
-.web section {
-  display: flex;
-  flex-wrap: wrap;
-  position: relative;
-  justify-content: center;
-  gap: 6px 12px;
-}
-.web section + section {
-  margin-top: 17px;
-}
-.web section + section:not(.siblings):before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -17px;
-  height: 17px;
-  border-left: 1px solid #b29a66;
-}
-.web .siblings {
-  margin-top: 10px;
-  border-top: 1px solid var(--line);
-  padding-top: 9px;
-}
-.web section:not(.siblings):has(> :nth-child(2)):after {
-  content: '';
-  position: absolute;
-  width: 12px;
-  top: 50%;
-  height: 1px;
-  background: #b29a66;
-}
-.web section:has(> :nth-child(3)):after {
-  display: none;
-}
-.web section > * {
-  min-width: 0;
-  width: calc(50% - 6px);
-  display: flex;
-  align-items: center;
-  justify-content: start;
-  gap: 6px;
-  border-radius: 10px;
-  padding: 6px 4px;
-  border: 1px solid var(--line);
-  font-size: 12px;
-  text-align: left;
-  min-height: 52px;
-}
-.web strong {
-  background: #d7ae5421;
-  border-color: #dfbe7c85;
-}
-.web small {
-  font-weight: 400;
-  font-size: 10px;
-  margin-top: 3px;
-}
-.web .face {
-  width: 30px;
-  height: 30px;
-}
-.web .unknown {
-  color: var(--dim);
-  justify-content: center;
-  flex-direction: column;
-  gap: 0;
-  border-style: dashed;
-}
-@media (max-width: 360px) {
-  .web section > * {
-    flex-direction: column;
-    text-align: center;
-  }
-}
+#pedigree .root { background: #62522c; border: 2px solid var(--gold); }
+#pedigree button:hover { background: #47583b; }
+#pedigree .face { width: 38px; height: 38px; }
+#pedigree small { font-size: 11px; font-weight: 400; }
 #gathering {
   left: 50%;
   bottom: calc(var(--gap) + 75px);

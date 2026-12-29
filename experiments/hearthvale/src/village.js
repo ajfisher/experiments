@@ -13,6 +13,18 @@ const Village = ((land) => {
     'Go fishing', 'Start an impromptu celebration',
   ];
   const hasRod = (v, p) => p.job === v.map.fishing || p.wish === 4;
+  // Personal tastes use their own stream so dressing a resident never
+  // advances the village simulation or binds a cut to a given name.
+  function wardrobe(p) {
+    const draw = land.random(Math.imul(p.id, 2166136261) ^ Math.imul(p.last + 17, 395009));
+    const cut = Math.floor(draw() * 6);
+    const swatch = Math.floor(draw() * 6) + 6 * p.trait;
+    const lining = (swatch + 1 + Math.floor(draw() * 17)) % 18;
+    const sleeve = Math.floor(draw() * 3);
+    const headwear = Math.floor(draw() * 7);
+    const collar = Math.floor(draw() * 4);
+    return { cut, swatch, lining, sleeve, headwear, collar: p.age < 18 && collar === 3 ? 0 : collar };
+  }
   const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
   const trades = {
     'The Stag Inn': ['Innkeeper', 'Serving supper'],
@@ -50,6 +62,33 @@ const Village = ((land) => {
       if (tie) family.push([q, tie]);
     }
     return family;
+  }
+  // Group the connected family by generation. A visited map bounds the
+  // search even when branches reconnect through marriage or a shared ancestor.
+  function familyTree(v, root) {
+    const known = new Map([[root.id, { p: root, level: 0, tie: 'Selected' }]]);
+    for (const { p, level } of known.values()) {
+      for (const [q, relation] of kin(v, p)) {
+        if (known.has(q.id)) continue;
+        const delta = relation === 'Parent' ? -1 : relation === 'Child' ? 1 : 0;
+        const depth = level + delta;
+        const label = level === -1 && relation === 'Parent' ? 'Grandparent' :
+          level === 1 && relation === 'Child' ? 'Grandchild' : 'Family';
+        known.set(q.id, { p: q, level: depth, tie: p === root ? relation : label });
+      }
+    }
+    const levels = [...new Set([...known.values()].map((n) => n.level))].sort((a, b) => a - b);
+    return levels.map((level) => {
+      const row = [...known.values()].filter((n) => n.level === level);
+      const grouped = [];
+      while (row.length) {
+        const n = row.shift();
+        grouped.push(n);
+        const partner = row.findIndex(({ p }) => n.p.partner === p.id || p.partner === n.p.id);
+        if (partner >= 0) grouped.push(...row.splice(partner, 1));
+      }
+      return grouped;
+    });
   }
   function ancestors(v, p) {
     return [...p.parents, ...p.parents.flatMap((id) => relative(v, id)?.parents || [])];
@@ -220,8 +259,8 @@ const Village = ((land) => {
     return v.rng / 4294967296;
   }
   const pick = (v, a) => a[Math.floor(roll(v) * a.length)];
-  function create(seed = land.firstSeed, kind = 0) {
-    const map = land.make(seed, kind);
+  function create(seed = land.firstSeed, kind = 0, revision) {
+    const map = land.make(seed, kind, revision);
     const v = {
       map,
       tick: 0,
@@ -664,6 +703,7 @@ const Village = ((land) => {
     last,
     traits,
     wishes,
+    wardrobe,
     hasRod,
     seasons,
     seasonAt,
@@ -671,6 +711,7 @@ const Village = ((land) => {
     create,
     founders,
     kin,
+    familyTree,
     relative,
     trade,
     stone,
