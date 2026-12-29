@@ -28,6 +28,8 @@ const Village = ((land) => {
   const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
   const trades = {
     'The Stag Inn': ['Innkeeper', 'Serving supper'],
+    Pasture: ['Shepherd', 'Watching the flock'],
+    Brewhouse: ['Brewer', 'Stirring the malt'],
     Bakehouse: ['Baker', 'Baking loaves'],
     Windmill: ['Miller', 'Grinding grain'],
     Smithy: ['Smith', 'Mending tools'],
@@ -184,12 +186,51 @@ const Village = ((land) => {
           ? 'Elder'
           : trades[v.map.sites[p.job]?.type]?.[0] || 'Helper';
   const place = (v, p) => v.map.sites[p.to];
+  const catches = (v, p) =>
+    p.age >= 3 && p.to === v.map.fishing && hasRod(v, p) && !p.withId &&
+    p.arrive < v.tick && p.until === v.tick + 1 && (p.arrive + p.id + v.map.seed) % 3 !== 0;
+  // Travellers keep to a circuit, outside the household and population rolls.
+  function visitor(v) {
+    const tick = v.tick % 120 - 5;
+    if (tick < 0 || tick >= 30) return null;
+    const i = Math.floor(v.tick / 120);
+    const job = ['wool merchant', 'pilgrim', 'potter', 'storyteller'][(i + v.map.seed) % 4];
+    const inn = v.map.sites.find(s => s.type === 'The Stag Inn');
+    const arriving = tick < 15;
+    const p = {
+      id: 1000000 + i, first: (v.map.seed + i * 7) % first.length,
+      last: (v.map.seed + i * 3) % last.length, age: 29 + i % 34, trait: i % 3, job: -1,
+      from: arriving ? 0 : inn.id, to: arriving ? inn.id : 0,
+      depart: v.tick - tick + (arriving ? 0 : 24), arrive: v.tick - tick + (arriving ? 6 : 30),
+      until: v.tick - tick + 30, tick, inn, occupation: job,
+    };
+    return p;
+  }
+  function innSeat(v, p) {
+    if (p.arrive > v.tick || place(v, p).type !== 'The Stag Inn' || p.job === p.to) return null;
+    const customers = v.people.filter(q => q.to === p.to && q.arrive <= v.tick && q.job !== p.to);
+    const i = customers.indexOf(p);
+    return i >= 0 && i < 3 ? i : null;
+  }
+  const meal = (v, p) => {
+    if (attending(v, p) && v.gathering[0] === 'Feasting with')
+      return (p.id + Math.floor(v.tick / 3)) % 2 ? 'drinking' : 'eating';
+    if (p.arrive > v.tick || p.job === p.to || p.age < 3) return '';
+    const type = place(v, p).type;
+    if (type === 'The Stag Inn') return (v.tick - p.arrive) % 5 < 3 ? 'drinking' : 'eating';
+    return type === 'Bakehouse' ? 'eating' : '';
+  };
+  const wedding = (v) => v.gathering?.[0] === 'Celebrating the wedding of';
+  const vows = (v) => wedding(v) && v.tick < v.gathering[3] - 7;
+  const newlywed = (v, p) => wedding(v) &&
+    (p.id === v.gathering[1] || p.partner === v.gathering[1]);
   const action = (v, p) => {
     const other = person(v, p.withId);
     if (p.age < 3) return 'Being cared for at home';
     const grave = graveAt(v, p.to);
     if (p.arrive > v.tick) return 'Walking to ' + (grave ? 'the graveyard' : place(v, p).label);
     if (attending(v, p)) {
+      if (vows(v)) return newlywed(v, p) ? 'Exchanging vows' : 'Witnessing the marriage';
       if (v.gathering[0] === 'Dancing with' && v.gathering[1] === p.id)
         return 'Leading a dance on the green';
       return v.gathering[0] + ' ' + name(relative(v, v.gathering[1]));
@@ -199,10 +240,11 @@ const Village = ((land) => {
       return ['Chatting with ', 'Helping ', 'Disagreeing with '][p.meeting] + first[other.first];
     if (v.project?.id === p.to) return 'Helping with construction';
     if (p.to === p.home) return 'Resting at home';
-    if (hasRod(v, p) && p.to === v.map.fishing) return 'Casting a line';
+    if (hasRod(v, p) && p.to === v.map.fishing) return catches(v, p) ? 'Landing a fish' : 'Casting a line';
+    if (meal(v, p)) return meal(v, p) === 'eating' ? 'Eating fresh bread' : 'Raising a cup';
     if (p.age < 16) return 'Playing outside';
     if (p.job && p.to === p.job && place(v, p).type === 'Field')
-      return ['Sowing seed', 'Tending crops', 'Gathering the harvest', 'Mending fences'][
+      return ['Sowing seed', 'Weeding the rows', 'Gathering the harvest', 'Mending fences'][
         seasonAt(v.tick)
       ];
     if (p.job && p.to === p.job) return trades[place(v, p).type]?.[1] || 'Helping out';
@@ -416,9 +458,10 @@ const Village = ((land) => {
       (a, b) =>
         priority(b) - priority(a) || v.map.routes[a.to][site].length - v.map.routes[b.to][site].length,
     );
-    const ids = guests.slice(0, 6).map((p) => p.id);
+    const party = guests.slice(0, kind === 'Feasting with' ? 10 : 6);
+    const ids = party.map((p) => p.id);
     v.gathering = [kind, subject.id, site, v.tick + 23, ids];
-    for (const p of guests.slice(0, 6)) {
+    for (const p of party) {
       if (p.arrive <= v.tick) {
         const q = person(v, p.withId);
         if (q) q.withId = 0;
@@ -438,6 +481,7 @@ const Village = ((land) => {
       (p) =>
         p.age >= 3 &&
         !invited(v, p) &&
+        !threshold(v, p, v.tick)?.inside &&
         p !== a &&
         p.to === a.to &&
         p.arrive <= v.tick &&
@@ -504,6 +548,8 @@ const Village = ((land) => {
     else if (preference === 4) choices.push(v.map.fishing, v.map.fishing, v.map.fishing);
     else if (preference === 5) choices.push(0, 0, 0);
     else choices.push(p.home, p.home, v.map.wild);
+    if (p.age >= 18 && preference !== 3 && p.job !== v.map.sites.find(s => s.type === 'The Stag Inn').id)
+      choices.push(v.map.sites.find(s => s.type === 'The Stag Inn').id);
     if (v.project && p.age >= 16 && p.age < 65 && preference !== 3) choices.push(v.project.id);
     p.from = p.to;
     const destinations = choices.filter((id) => id !== p.from);
@@ -559,6 +605,15 @@ const Village = ((land) => {
     const harvest =
       supply * productivity * (0.65 + roll(v) * 0.5) * [0.9, 1.08, 1.7, 0.32][seasonAt(v.tick)];
     v.food = Math.min(150, Math.max(0, v.food + harvest - count));
+    if (seasonAt(v.tick) === 2 && yearAt(v.tick) % 3 === 1 && !v.gathering && v.food > count + 8) {
+      const host = v.people.find(p => role(v, p) === 'Innkeeper') ||
+        v.people.find(p => role(v, p) === 'Farmer');
+      if (host) {
+        gather(v, 'Feasting with', host, 0);
+        v.food -= v.gathering[4].length * 0.5;
+        note(v, name(host) + ' laid a harvest feast on the Market green.', host.id, 0);
+      }
+    }
     if (seasonAt(v.tick) === 0) {
       for (const p of [...v.people]) {
         p.age++;
@@ -626,6 +681,10 @@ const Village = ((land) => {
   }
   function step(v) {
     v.tick++;
+    if (v.tick % 120 === 5) {
+      const guest = visitor(v);
+      note(v, name(guest) + ', a travelling ' + guest.occupation + ', took a room at The Stag Inn.', 0, guest.inn.id);
+    }
     if (v.gathering && v.gathering[3] <= v.tick) v.gathering = null;
     for (const p of v.people) {
       if (p.age < 3) {
@@ -635,6 +694,7 @@ const Village = ((land) => {
       }
       if (p.until <= v.tick) leave(v, p);
       else if (p.arrive === v.tick && !p.withId) meet(v, p);
+      if (catches(v, p)) v.food = Math.min(150, v.food + 1);
       if (p.arrive <= v.tick && p.job && p.to === p.job) v.food = Math.min(150, v.food + 0.028);
     }
     if (v.project) {
@@ -652,6 +712,15 @@ const Village = ((land) => {
       }
     }
     if (v.tick % 15 === 0) season(v);
+  }
+  function threshold(v, p, t) {
+    if (p.to !== p.home || p.age < 3 || p.withId || attending(v, p)) return null;
+    const elapsed = t - p.arrive, remaining = p.until - t;
+    const crossing = Math.min(elapsed, remaining);
+    if (crossing < 0) return null;
+    const inside = crossing >= 0.8;
+    const open = Math.max(0, Math.min(1, crossing * 3, (1.18 - crossing) * 3));
+    return { inside, open, progress: Math.min(1, crossing / 0.8), entering: elapsed < remaining };
   }
   function position(v, p, t) {
     const route = v.map.routes[p.from][p.to];
@@ -693,10 +762,40 @@ const Village = ((land) => {
       x += Math.sin(p.id * 2.4) * radius * distance;
       z += Math.cos(p.id * 2.4) * radius * distance;
     }
+    // Pass through the gap in the fence and work an assigned strip, then retrace it.
+    const s = place(v, p);
+    let work;
+    if (t >= p.arrive && p.job === s.id && s.type === 'Field' && !attending(v, p)) {
+      work = seasonAt(v.tick);
+      const depth = Math.max(0, Math.min(3.8, 1.38 * Math.min(t - p.arrive, p.until - t)));
+      const row = ((p.id % 7) - 3) * 0.36 * Math.min(1, depth * 0.56);
+      const gate = v.map.points[s.door];
+      const fade = Math.min(1, depth);
+      x += (gate.x - x) * fade + row * Math.cos(s.angle) - depth * Math.sin(s.angle);
+      z += (gate.z - z) * fade - row * Math.sin(s.angle) - depth * Math.cos(s.angle);
+    }
+    if (attending(v, p) && s.id === 0) {
+      const ids = v.gathering[4];
+      const phase = t * 0.89 + 2 * Math.PI * ids.indexOf(p.id) / ids.length;
+      const step = Math.max(0, Math.min(1, t - p.arrive, p.until - t));
+      const chair = ids.indexOf(p.id);
+      if (vows(v)) {
+        const couple = newlywed(v, p);
+        const side = p.id === v.gathering[1] ? -1 : 1;
+        x += ((couple ? 0.31 * side : (chair - 3.5) * 0.56) - x) * step;
+        z += ((couple ? 0.22 : -0.73) - z) * step;
+      } else if (v.gathering[0] === 'Feasting with') {
+        x += ((Math.floor(chair / 2) - 2) * 0.55 - x) * step;
+        z += ((chair % 2 ? 0.57 : -0.57) - z) * step;
+      } else {
+        x += (Math.sin(phase) * 0.93 - x) * step;
+        z += (Math.cos(phase) * 0.93 - z) * step;
+      }
+    }
     // Keep feet on the pier even at the outermost mooring.
     const edge = v.map.bridge;
     const px = Math.abs(z - edge.bz) < 0.96 ? Math.max(edge.end + 0.09, x) : x;
-    return { x: px, z, y: v.map.ground(px, z), angle, moving: t < p.arrive };
+    return { work, x: px, z, y: v.map.ground(px, z), angle, moving: t < p.arrive };
   }
   return {
     first,
@@ -705,6 +804,12 @@ const Village = ((land) => {
     wishes,
     wardrobe,
     hasRod,
+    catches,
+    meal,
+    visitor,
+    innSeat,
+    vows,
+    newlywed,
     seasons,
     seasonAt,
     yearAt,
@@ -717,6 +822,7 @@ const Village = ((land) => {
     stone,
     graveAt,
     attending,
+    threshold,
     step,
     position,
     person,

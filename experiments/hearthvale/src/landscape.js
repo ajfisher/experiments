@@ -611,35 +611,46 @@ const Landscape = (() => {
     }
     // A grazing flock occupies the pasture between the two outer lanes.
     const flock = [];
-    for (const [x, z] of [
-      [8.7, -8.3],
-      [10.4, -7.8],
-      [9.3, -9.8],
-      [11.8, -8.54],
-      [10.58, -10.4],
-      [8, -10.3],
+    for (const [x, z, cow] of [
+      [10.78, -8.13], [11.46, -6.24], [13.28, -8.63],
+      [12.17, -9.08], [9.38, -9.29], [7.96, -8.29],
+      [12.06, -10.92, true], [9.84, -11.38, true],
+      [11.92, -12.77, true], [9.51, -12.91, true],
     ]) {
-      if (map.river(x, z) < 1.22) continue;
-      const wool = new Batch(mat.solid),
-        head = new Batch(mat.solid),
-        sheep = new T.Group();
-      const body = 0xf3e6c9,
-        legs = 0x594735;
-      wool.orb(body, 0, 0.365, 0, 0.222, 0.24, 0.349, true);
+      if (map.river(x, z) < 1.34 || (cow && flock.filter(q => q.cow).length >= 2)) continue;
+      const wool = new Batch(mat.solid), face = new Batch(mat.solid), animal = new T.Group();
+      const body = cow ? 0x9e4928 : 0xf3e6c9, dark = cow ? 0x643121 : 0x594735;
+      wool.orb(body, 0, 0.365, 0, 0.222, 0.24, cow ? 0.425 : 0.349, true);
+      const legs = [];
       for (const side of [-1, 1]) {
-        for (const sign of [-1, 1])
-          wool.pole(legs, side * 0.119, 0.162, sign * 0.19, 0.037, 0.348, 0.052, 6);
-        head.orb(legs, side * 0.128, 0.016, 0.048, 0.075, 0.031, 0.044);
+        for (const sign of [-1, 1]) {
+          const leg = new Batch(mat.solid);
+          leg.pole(dark, 0, -0.148, 0, 0.037, 0.311, 0.052, 6);
+          leg.pole(0x362b25, 0, -0.282, 0.01, 0.043, 0.05);
+          const foot = leg.mesh();
+          foot.position.set(side * 0.119, 0.305, sign * (cow ? 0.252 : 0.19));
+          legs.push({ foot, phase: sign * side });
+          animal.add(foot);
+        }
+        face.orb(dark, side * 0.128, 0.016, 0.048, 0.075, 0.031, 0.044);
+        face.orb(0x271c15, side * 0.08, 0.005, 0.163, 0.016);
+        if (cow) {
+          wool.orb(0xefe4d4, side * 0.186, 0.393, side * 0.078, 0.052, 0.151, 0.126, true);
+          face.beam(0xf8dda3, [0, 0.077, 0.036], [side * 0.161, 0.146, 0.089], 0.041);
+        }
       }
-      head.orb(legs, 0, -0.035, 0.085, 0.104, 0.142, 0.142, true);
-      head.orb(body, 0, 0.057, 0.052, 0.118, 0.089, 0.122);
-      const nod = head.mesh();
-      nod.position.set(0, 0.408, 0.308);
-      sheep.add(wool.mesh(), nod);
-      sheep.position.set(x, map.level(x, z), z);
-      sheep.rotation.y = x * 51;
-      group.add(sheep);
-      flock.push(nod);
+      face.orb(dark, 0, -0.035, 0.085, 0.104, 0.142, 0.142, true);
+      face.orb(body, 0, 0.057, 0.052, 0.118, 0.089, 0.122);
+      if (cow) {
+        face.orb(0xca8876, 0, -0.113, 0.202, 0.102, 0.061, 0.065);
+        wool.beam(dark, [0, 0.431, -0.396], [0, 0.145, -0.484], 0.028);
+        animal.scale.setScalar(1.46);
+      }
+      const nod = face.mesh();
+      nod.position.set(0, 0.408, cow ? 0.392 : 0.308);
+      animal.add(wool.mesh(), nod);
+      group.add(animal);
+      flock.push({ x, z, cow, nod, animal, legs });
     }
     group.add(b.mesh());
     return { group, water, flock, leaves };

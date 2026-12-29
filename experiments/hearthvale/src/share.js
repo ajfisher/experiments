@@ -70,7 +70,7 @@ const Share = ((land, sim) => {
         built.every(plot) &&
         new Set(built).size === built.length,
     );
-    if (legacy) built.push(...map.sites.slice(map.yard).map((s) => s.id));
+    if (legacy) built.push(...map.sites.slice(map.yard).filter(s => !s.required).map((s) => s.id));
     if (!built.includes(map.fishing) && map.fishing !== map.wild) built.push(map.fishing);
     check(map.sites.every((s) => s.required || built.includes(s.id)));
     check(
@@ -175,12 +175,12 @@ const Share = ((land, sim) => {
       check(Array.isArray(gathering) && gathering.length === 5);
       const [occasion, id, where, end, guests] = gathering;
       check(
-        ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Dancing with'].includes(occasion) &&
+        ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Dancing with', 'Feasting with'].includes(occasion) &&
           sim.relative(v, id) &&
           built.includes(where) &&
           int(end, tick + 23, tick + 1) &&
           Array.isArray(guests) &&
-          guests.length <= 6 &&
+          guests.length <= (occasion === 'Feasting with' ? 10 : 6) &&
           guests.every((n) => int(n, next - 1, 1)),
       );
     }

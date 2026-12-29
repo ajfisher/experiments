@@ -118,7 +118,7 @@
       const spouse = V.relative(v, p.partner);
       const label =
         occasion === 'Celebrating the wedding of' && spouse
-          ? V.first[p.first] + ' & ' + V.first[spouse.first] + ' · Wedding'
+          ? V.first[p.first] + ' & ' + V.first[spouse.first] + (V.vows(v) ? ' · Wedding vows' : ' · Wedding dance')
           : occasion + ' ' + V.name(p);
       gathering.innerHTML = icon('people') + label + icon('next');
       gathering.onclick = () => goTo(where);
@@ -376,6 +376,9 @@
       } else {
         let history = '';
         const house = v.houses[s.id];
+        const guest = s.type === 'The Stag Inn' && V.visitor(v);
+        if (guest) history = '<h3>Passing through</h3><p>' + V.name(guest) + ' · ' + guest.occupation +
+          (guest.tick < 6 ? ' · arriving' : guest.tick < 24 ? ' · at the table' : ' · heading out') + '</p>';
         if (house) {
           const changes = V.additions.filter((_, i) => house.improved & (1 << i));
           const years =

@@ -345,6 +345,13 @@ const Land = (() => {
       sites.at(-1).door = node(middle, bz + 1.35, landing);
     }
     const fishing = coast ? wild : sites.length - 1;
+    // Keep new trades at the end, including on coasts with no extra pier.
+    const tradeRoad = edges.length;
+    const approachLane = node(7.56, -3.35, ring[3]);
+    const lane = node(8.38, -4.42, approachLane);
+    plot('Brewhouse', 9.36, -6.37, lane, 24, -0.25);
+    const meadow = node(11.45, -4.83, lane);
+    plot('Pasture', 12.15, -7.45, meadow, 26, -0.14);
     const bridge = { bx, bz, end };
     function ground(x, z) {
       if (creek && Math.abs(x) < 0.96 && Math.abs(z - creek(0)) < 2.1)
@@ -397,7 +404,7 @@ const Land = (() => {
       ground,
       points,
       sites,
-      edges: edges.slice(0, roadCount),
+      edges: edges.slice(0, roadCount).concat(edges.slice(tradeRoad)),
       bridge,
       routes,
       wild,

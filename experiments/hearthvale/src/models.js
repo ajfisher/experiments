@@ -351,7 +351,7 @@ const Models = (() => {
     }
     windowPane(b, x, y + 0.284, z, 0.29, 0, shutters);
   }
-  function cottage(b, s, roll, house, kind, wear, keeper) {
+  function cottage(b, s, roll, house, kind, wear, keeper, group) {
     const inn = s.type === 'The Stag Inn',
       baker = s.type === 'Bakehouse',
       shop = s.type !== 'Cottage';
@@ -521,10 +521,15 @@ const Models = (() => {
     windowPane(b, -gardenSide * w * 0.241, 0.807, -front, 0.361, 0, shutters, -1);
     if (tall) windowPane(b, gardenSide * w * 0.21, 1.876, -front - jetty, 0.428, 0, shutters, -1);
     b.box(dark, door, 0.53, front + 0.03, 0.65, 1.12, 0.12);
+    const panel = new Batch(b.mat);
     for (let i = -2; i <= 2; i++)
-      b.box(accent, door + i * 0.102, 0.5, front + 0.104, 0.096, 1, 0.042);
-    for (const y of [0.19, 0.78]) b.box(dark, door, y, front + 0.135, 0.48, 0.043, 0.023);
-    b.orb(0xd0a452, door + 0.16, 0.5, front + 0.17, 0.04);
+      panel.box(accent, 0.266 + i * 0.102, 0.515, 0, 0.096, 1, 0.042);
+    for (const y of [0.19, 0.78]) panel.box(dark, 0.266, y, 0.031, 0.48, 0.043, 0.023);
+    panel.orb(0xd0a452, 0.426, 0.5, 0.066, 0.04);
+    const hinge = panel.mesh();
+    hinge.position.set(door - 0.266, 0, front + 0.116);
+    group.add(hinge);
+    group.userData.entrance = { door, front, hinge };
     b.box(stone, door, 0.045, front + 0.19, 0.84, 0.166, 0.37);
     if (house?.improved & 1) {
       for (const side of [-1, 1]) {
@@ -568,6 +573,19 @@ const Models = (() => {
           true,
         );
     }
+    if (s.type === 'Brewhouse') {
+      awning(b, 2.31, front, 0x607143);
+      for (let i = 0; i < 3; i++) barrel(b, -0.76 - 0.32 * i, 0, front + 0.36);
+      barrel(b, -1.23, 0.53, front + 0.36);
+      const x = 0.77, z = front + 0.45;
+      b.pole(stone, x, 0.14, z, 0.39, 0.29, 0.43, 12);
+      b.pole(0xbd6935, x, 0.42, z, 0.41, 0.36, 0.33, 14);
+      b.pole(0xe7a057, x, 0.6, z, 0.436, 0.058, 0.435, 14);
+      b.pole(0x854024, x, 0.635, z, 0.386, 0.015, 0.38, 14);
+      b.beam(lightWood, [x, 0.54, z], [x - 0.39, 1.02, z + 0.24], 0.064);
+      for (let i = -4; i <= 4; i++)
+        b.orb(0xebc388, x + i * 0.06, 0.64, z + 0.12 * sin(i), 0.046);
+    }
     if (s.type === 'Weaver') {
       awning(b, 2.23, d * 0.5, 0x476e83);
       for (let j = 0; j < 3; j++) {
@@ -588,6 +606,16 @@ const Models = (() => {
       for (let j = -6; j <= 6; j++) b.box(0x75412d, j * 0.23, 1.684, d * 0.5 + 0.52, 0.063, 0.53, 0.069);
       b.box(timber, 0, 1.953, d * 0.5 + 0.52, w, 0.07, 0.107);
       barrel(b, -1.07, 0.025, d / 2 + 0.3);
+      // Four stools and an oak table under the balcony.
+      b.pole(timber, 1.02, 0.222, 2, 0.068, 0.45);
+      b.pole(lightWood, 1.02, 0.462, 2, 0.374, 0.062, 0.37, 14);
+      for (let i = 0; i < 4; i++) {
+        const a = PI * 0.5 * i;
+        const x = 1.02 + sin(a) * 0.56, z = 2 + cos(a) * 0.56;
+        b.pole(timber, x, 0.139, z, 0.068, 0.28);
+        b.pole(lightWood, x, 0.279, z, 0.168, 0.053);
+        b.pole(0x92532a, 1.02 + sin(a) * 0.23, 0.55, 2 + cos(a) * 0.23, 0.045, 0.115);
+      }
     }
     const cx = flue[0] * w,
       cz = flue[1] * d;
@@ -717,6 +745,25 @@ const Models = (() => {
       barrel(b, x + 0.99, 0, z);
     }
   }
+  function feast(mat) {
+    const b = new Batch(mat);
+    b.box(lightWood, 0, 0.419, 0, 2.76, 0.058, 0.69);
+    b.box(0x973933, 0, 0.451, 0, 2.79, 0.013, 0.238);
+    for (const side of [-1, 1]) {
+      for (const z of [-0.19, 0.19])
+        b.box(timber, side * 1.09, 0.19, z, 0.095, 0.45, 0.086);
+      for (let i = -2; i <= 2; i++) {
+        b.pole(0xeadbbe, i * 0.55, 0.465, 0.216 * side, 0.106, 0.018);
+        b.orb(i % 2 ? 0x9a4a26 : 0xc68436, i * 0.55, 0.495, 0.216 * side, 0.076, 0.048, 0.056);
+        b.pole(0x965531, i * 0.55 + 0.17, 0.513, 0.2 * side, 0.045, 0.12);
+      }
+    }
+    for (let i = -3; i <= 3; i++) {
+      b.orb(i % 2 ? 0xbb342a : 0xe1a434, i * 0.156, 0.525, 0, 0.092);
+      b.orb(0x63783d, i * 0.156 + 0.055, 0.594, 0, 0.051, 0.021, 0.024);
+    }
+    return b.mesh();
+  }
   function graveyard(b, map, s, roll) {
     // Short sections follow the slope. Leave the north-west gate open.
     const height = (x, z) => map.level(x + s.x, z + s.z) - map.level(s.x, s.z);
@@ -811,6 +858,14 @@ const Models = (() => {
       group.userData.sails = mill(b, mat);
       group.add(group.userData.sails);
     } else if (s.id === 0) market(b);
+    else if (s.type === 'Pasture') {
+      for (const sign of [-1, 1])
+        fence(b, [sign * 0.64, 0, 0.68], [sign * 1.56, 0, 0.68]);
+      b.box(timber, 0, 0.138, 0, 1.23, 0.284, 0.42);
+      b.box(0x637f82, 0, 0.282, 0, 1.12, 0.012, 0.32);
+      for (let i = 0; i < 3; i++)
+        b.pole(0xd6ab49, 0.91 + (i % 2) * 0.46, 0.27 + (i === 2 ? 0.46 : 0), -0.04, 0.25, 0.45);
+    }
     else if (s.type === 'Fishing pier') {
       const coast = map.kind === 2;
       const x = coast ? 0.47 : -0.69,
@@ -824,7 +879,7 @@ const Models = (() => {
     else if (s.type === 'Smithy') group.userData.chimney = forge(b, roll);
     else if (s.type === 'Graveyard') graveyard(b, map, s, roll);
     else if (grave) headstone(b, grave);
-    else group.userData.chimney = cottage(b, s, roll, house, map.kind, wear, keeper);
+    else group.userData.chimney = cottage(b, s, roll, house, map.kind, wear, keeper, group);
     group.add(b.mesh());
     group.rotation.y = s.angle;
     group.userData.site = s.id;
@@ -839,7 +894,7 @@ const Models = (() => {
     const hat = role === 'Baker' ? 'linen' : role === 'Smith' ? 'bare' :
       role === 'Forester' ? 'hood' : role === 'Farmer' && roll() < 0.4 ? 'straw' :
         ['cap', 'hood', 'bare', 'linen', 'bare', 'band', 'bonnet'][dress.headwear];
-    const apron = role === 'Baker' || role === 'Miller' ? 0xf1e0bf : role === 'Smith' ? 0x694433 : 0;
+    const apron = role === 'Brewer' ? 0x8a582c : role === 'Baker' || role === 'Miller' ? 0xf1e0bf : role === 'Smith' ? 0x694433 : 0;
     const masculine =
       'Ansel Auden Basil Bram Cedric Edric Edwin Elwin Emmet Ewan Felix Finn Giles Hal Hugh Ivo Kit Leo Ned Oren Oswin Otto Pip Robin Rowan Silas Tom Winn'
         .split(' ')
@@ -877,8 +932,13 @@ const Models = (() => {
       }
   }
   const lifeStage = (p) => p.age >= 65 ? 4 : p.age >= 20 ? 3 : p.age >= 18 ? 2 : p.age >= 16 ? 1 : 0;
-  function citizen(p, mat, role) {
-    const { height, width, robe, trim, hat, apron, beard, skirt, masculine, cut, sleeve: sleeves, collar } = look(p, role);
+  function citizen(p, mat, role, wedding = false) {
+    const clothes = look(p, role);
+    if (wedding) Object.assign(clothes, {
+      hat: 'wreath', apron: 0, collar: 1, sleeve: 0, trim: 0xd6ae55,
+      robe: p.id < p.partner ? 0x963446 : 0xf2e4bb,
+    });
+    const { height, width, robe, trim, hat, apron, beard, skirt, masculine, cut, sleeve: sleeves, collar } = clothes;
     const g = new T.Group(),
       b = new Batch(mat),
       face = skin[p.first % 4];
@@ -966,7 +1026,14 @@ const Models = (() => {
     if (beard) b.orb(color, 0, 0.601, 0.078, 0.083, 0.081, 0.06, true);
     if (p.id % 5 === 2) b.orb(color, 0, 0.66, -0.14, 0.076, 0.096, 0.083, true);
     for (const s of [-1, 1]) b.orb(0x34281e, s * 0.043, 0.679, 0.109, 0.009, 0.012, 0.009);
-    if (hat === 'hood') {
+    if (hat === 'wreath') {
+      for (let i = 0; i < 18; i++) {
+        const a = i * PI / 9;
+        b.orb(i % 2 ? 0x4f722c : i % 3 ? linen : 0xb5313a, 0.121 * sin(a), 0.751, 0.124 * cos(a), 0.026);
+      }
+      for (const side of [-1, 1])
+        b.beam(robe, [0, 0.743, -0.126], [0.047 * side, 0.422, -0.143], 0.034);
+    } else if (hat === 'hood') {
       b.orb(trim, 0, 0.73, -0.034, 0.137, 0.146, 0.135, true);
       b.pole(trim, 0, 0.553, -0.039, 0.181, 0.136, 0.1, 10);
     } else if (hat === 'linen') {
@@ -1052,16 +1119,32 @@ const Models = (() => {
     tool.box(0x4c5151, 0, -0.393, 0.151, 0.133, 0.04, 0.101, -0.3);
     const hoe = tool.mesh();
     hoe.position.set(0, -0.147, 0);
-    limbs[1].elbow.add(hoe);
+    const cupBatch = new Batch(mat), loafBatch = new Batch(mat), blade = new Batch(mat);
+    cupBatch.pole(0x975629, 0, 0, 0, 0.055, 0.117, 0.047);
+    cupBatch.pole(0xf4ddb4, 0, 0.059, 0, 0.054, 0.011);
+    cupBatch.pole(0x56402e, 0, -0.039, 0, 0.054, 0.013);
+    loafBatch.orb(0xcb782d, 0, 0, 0, 0.066, 0.051, 0.109);
+    loafBatch.orb(0xf2c980, 0, 0, 0.081, 0.051, 0.041, 0.04);
+    blade.pole(lightWood, 0, -0.04, 0, 0.019, 0.177);
+    for (let j = 0; j < 6; j++) {
+      const arc = (i) => [0, -0.13 - 0.126 * sin(i * 0.47), 0.126 - 0.126 * cos(i * 0.47)];
+      blade.beam(0xb4c0b9, arc(j), arc(j + 1), 0.028);
+    }
+    const cup = cupBatch.mesh(), loaf = loafBatch.mesh(), sickle = blade.mesh();
+    for (const item of [hoe, cup, loaf, sickle]) {
+      item.position.y = -0.16;
+      limbs[1].elbow.add(item);
+    }
     g.userData = {
       height,
       width,
       limbs,
       head,
       spine,
-      hoe,
+      hoe, cup, loaf, sickle,
       skirt,
       person: p.id,
+      wedding,
       stage: lifeStage(p),
     };
     return g;
@@ -1069,7 +1152,11 @@ const Models = (() => {
   function animate(g, p, time, mode) {
     const { height, width, limbs, head, spine, hoe, rod, skirt } = g.userData;
     const { moving, casting, gathering, mourning, working, chatting } = mode;
-    const dance = gathering && !mourning;
+    const { cup, loaf, sickle, thread, depth, fish } = g.userData;
+    const { lift, meal, work } = mode;
+    const seated = mode.seated || 0;
+    g.position.y -= (0.41 * g.scale.y - 0.34) * seated;
+    const dance = gathering && !mourning && !meal && !mode.vows;
     const phase = time * 9.2 + p.id * 1.7,
       beat = time * 5 + p.id;
     const sway = sin(beat),
@@ -1097,12 +1184,22 @@ const Models = (() => {
             ? 0.12
             : 0.032 * sway;
     head.rotation.y = moving ? 0.05 * stride : casting ? 0 : 0.24 * sin(0.37 * beat);
-    hoe.visible = working;
+    hoe.visible = work === 1 || work === 3;
+    sickle.visible = work === 2;
+    cup.visible = meal === 'drinking';
+    loaf.visible = meal === 'eating';
     if (dance) g.position.y += 0.064 * Math.abs(sway);
     if (rod) {
       rod.visible = !!casting;
       rod.scale.set(1 / width, 1 / height, 1 / width);
-      rod.rotation.x = -0.044 * pull - 0.089 * Math.pow(pull, 7);
+      rod.rotation.x = -0.044 * pull - 0.089 * Math.pow(pull, 7) - 0.31 * lift;
+      thread.rotation.x = -rod.rotation.x;
+      thread.scale.y = (1.31 + depth) * (1 - lift) + 0.81 * lift;
+      fish.visible = lift > 0;
+      fish.position.copy(thread.position);
+      fish.position.y -= thread.scale.y * cos(thread.rotation.x);
+      fish.position.z -= thread.scale.y * sin(thread.rotation.x);
+      fish.rotation.z = sin(time * 31) * 0.46;
       rod.position.set(0.14, 0.455, 0.223);
     }
     for (const { side, hip, knee, shoulder, elbow } of limbs) {
@@ -1149,8 +1246,33 @@ const Models = (() => {
                 : mourning
                   ? -0.53
                   : -0.16;
-      if (side === 1 && working) hoe.rotation.x = -bend - shoulder.rotation.x - elbow.rotation.x;
+      hip.rotation.x += (-1.44 - hip.rotation.x) * seated;
+      knee.rotation.x += (1.52 - knee.rotation.x) * seated;
+      if (side === 1 && working) {
+        if (work === 0) {
+          spine.rotation.x *= 0.22;
+          shoulder.rotation.z = 0.72 + 0.58 * sway;
+          elbow.rotation.x = -0.46;
+        }
+        if (work === 2) shoulder.rotation.z = 0.13 + 0.46 * sway;
+        hoe.rotation.x = -bend - shoulder.rotation.x - elbow.rotation.x;
+        sickle.rotation.x = hoe.rotation.x - 0.64;
+      }
+      if (mode.vows && g.userData.wedding) {
+        shoulder.rotation.x = -1.04;
+        elbow.rotation.x = -0.89;
+        head.rotation.x = 0.22 * pull;
+      }
+      if (side === 1 && meal) {
+        const raise = Math.pow(pull, 1.6);
+        shoulder.rotation.x = -0.62 - 0.52 * raise;
+        shoulder.rotation.z = -0.28 * raise;
+        elbow.rotation.x = -0.89 - 1.02 * raise;
+        elbow.rotation.z = 0.68 * raise;
+        cup.rotation.x = -shoulder.rotation.x - elbow.rotation.x - 0.7 * raise;
+        head.rotation.x = -0.19 * raise;
+      }
     }
   }
-  return { Batch, fence, site, citizen, animate, lifeStage, look, tunics, skin, hair };
+  return { Batch, fence, feast, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();

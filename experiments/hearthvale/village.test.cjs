@@ -180,7 +180,8 @@ test('families, infants, gatherings and graves survive a shared snapshot', () =>
   assert.equal(v.graves.length, 12);
   assert.equal(new Set(v.graves.map((g) => g.id)).size, 12);
   assert.ok(visits && infants);
-  assert.equal(events.size, 3);
+  for (const kind of ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Feasting with'])
+    assert.ok(events.has(kind), kind);
 });
 test('the family view includes recorded relatives once across generations', () => {
   const v = V.create();
@@ -351,4 +352,85 @@ test('fishers take their lines to a dry platform over water in every landscape',
     }
     assert.ok(trips);
   }
+});
+
+test('seasonal fieldwork goes through the gate and a catch feeds the village once', () => {
+  const v = V.create();
+  const farmer = v.people.find(p => V.role(v, p) === 'Farmer');
+  const field = v.map.sites[farmer.job];
+  Object.assign(farmer, { to: field.id, arrive: 0, until: 6 });
+  const gate = v.map.points[field.door];
+  const row = V.position(v, farmer, 3);
+  assert.ok(Math.hypot(row.x - field.x, row.z - field.z) < 2);
+  const out = V.position(v, farmer, 6);
+  assert.ok(Math.hypot(out.x - gate.x, out.z - gate.z) < 0.4);
+  const tasks = new Set();
+  for (v.tick = 0; v.tick < 60; v.tick += 15) tasks.add(V.action(v, farmer));
+  assert.equal(tasks.size, 4);
+  const a = V.create(), b = V.create();
+  for (const world of [a,b]) {
+    const p = world.people[0];
+    Object.assign(p, { to: world.map.fishing, wish: 4, arrive: 0, until: 3, withId: 0 });
+    if ((world.map.seed + p.id) % 3 === 0) p.until = 4, p.arrive = 1;
+    if (world === b) p.until++;
+  }
+  while (a.tick < a.people[0].until - 1) { V.step(a); V.step(b); }
+  assert.equal(V.action(a, a.people[0]), 'Landing a fish');
+  assert.ok(Math.abs(a.food - b.food - 1) < 1e-6);
+});
+
+test('rest opens the cottage at both crossings and closes it while inside', () => {
+  const v = V.create(), p = v.people[0];
+  Object.assign(p, { to: p.home, arrive: 3, until: 8, withId: 0 });
+  assert.equal(V.threshold(v, p, 2), null);
+  assert.equal(V.threshold(v, p, 3.4).open, 1);
+  assert.ok(V.threshold(v, p, 3.4).entering);
+  assert.ok(V.threshold(v, p, 5).inside);
+  assert.equal(V.threshold(v, p, 5).open, 0);
+  assert.equal(V.threshold(v, p, 7.6).open, 1);
+  assert.equal(V.threshold(v, p, 7.6).entering, false);
+  p.withId = 2;
+  assert.equal(V.threshold(v, p, 5), null);
+});
+
+test('a traveller calls at the inn without taking a cottage or a place on the roll', () => {
+  const v = V.create();
+  assert.equal(V.visitor(v), null);
+  for (let i = 0; i < 14; i++) V.step(v);
+  assert.equal(v.people.length, 21);
+  const p = V.visitor(v);
+  assert.equal(p.inn.type, 'The Stag Inn');
+  assert.equal(V.visitor(Share.unpack(Share.pack(v))).id, p.id);
+  assert.ok(v.news.some(e => e[3] === p.inn.id && e[1].includes(V.name(p))));
+  while (v.tick < 35) V.step(v);
+  assert.equal(V.visitor(v), null);
+});
+
+test('specialists move into the new workshops as the town grows', () => {
+  const v = V.create();
+  const jobs = new Set();
+  for (let i = 0; i < 3600; i++) {
+    V.step(v);
+    for (const p of v.people) if (p.job && p.to === p.job && p.arrive <= v.tick) jobs.add(V.action(v, p));
+  }
+  assert.ok(jobs.has('Stirring the malt'));
+  assert.ok(jobs.has('Watching the flock'));
+  assert.equal(Share.pack(Share.unpack(Share.pack(v))), Share.pack(v));
+});
+
+test('both partners face each other for vows before the wedding dance', () => {
+  const v = V.create();
+  for (let i = 0; i < 3000; i++) {
+    V.step(v);
+    if (!V.vows(v)) continue;
+    const couple = v.people.filter(p => V.newlywed(v, p) && V.attending(v, p) && v.tick > p.arrive);
+    if (couple.length !== 2) continue;
+    const [a, b] = couple.map(p => V.position(v, p, v.tick));
+    assert.ok(a.x * b.x < 0 && Math.abs(a.z - b.z) < 0.001);
+    assert.equal(V.action(v, couple[0]), 'Exchanging vows');
+    while (V.vows(v)) V.step(v);
+    assert.ok(couple.every(p => V.newlywed(v, p) && V.attending(v, p)));
+    return;
+  }
+  assert.fail('Expected a wedding');
 });
