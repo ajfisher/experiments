@@ -1,3 +1,4 @@
+import base64
 import http.client
 import json
 from pathlib import Path
@@ -38,6 +39,29 @@ class FeedbackTests(unittest.TestCase):
         return self.request('POST', '/_feedback/notes', json.dumps(entry),
                             Origin=origin or 'http://' + self.http.authority,
                             **{'Content-Type': 'application/json'})[0]
+
+    def test_screenshot(self):
+        data = b'\xff\xd8\xff\xe0test\xff\xd9'
+        prefix = 'data:image/jpeg;base64,'
+        image = prefix + base64.b64encode(data).decode()
+        snap = dict(self.note, image=image)
+        for bad in [False, 'data:text/plain,hello', prefix + '!!!!', prefix + 'YWJj']:
+            self.assertEqual(self.post(dict(snap, image=bad)), 400)
+        self.assertFalse(self.http.log.exists())
+        for _ in range(2):
+            self.assertEqual(self.post(snap), 204)
+        self.assertNotIn(image, self.http.log.read_text())
+        item, = pending(self.http.log).values()
+        self.assertEqual(item['shots'], ['111111111111.jpg'])
+        path = '/_feedback/shots/' + item['shots'][0]
+        self.assertEqual(self.request('GET', path)[0], 403)
+        headers = {'X-Playtest': 'sample'}
+        self.assertEqual(self.request('GET', path, **headers), (200, data))
+        self.assertEqual(self.request('GET', path + '/../../sample.jsonl', **headers)[0], 404)
+        append(self.http.log, dict(type='done', id=item['id']))
+        self.assertEqual(self.post(dict(snap, id='222222222222', reopen=item['id'])), 204)
+        self.assertEqual(pending(self.http.log)[item['id']]['shots'],
+                         ['111111111111.jpg', '222222222222.jpg'])
 
     def test_log(self):
         self.assertEqual(self.post(self.note), 204)

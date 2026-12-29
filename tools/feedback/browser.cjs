@@ -25,7 +25,7 @@ async function run() {
     const hearthvale = project === 'hearthvale';
     if (hearthvale) {
       for (const file of ['dist/hearthvale/index.html', 'exports/Hearthvale.html']) {
-        if (fs.existsSync(file)) assert.ok(!fs.readFileSync(file, 'utf8').includes('/_feedback/'));
+        if (fs.existsSync(file)) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\/_feedback\/|previewFrame/);
       }
     }
     const overlay = page.locator('aside:has(#launch)');
@@ -73,6 +73,18 @@ async function run() {
       }
       await page.keyboard.press('n');
       await input.pressSequentially('A villager walks west');
+      if (hearthvale) {
+        await click('#snapshot');
+        await overlay.locator('#picture img').waitFor();
+        const download = page.waitForEvent('download');
+        await click('#download');
+        const file = await download;
+        assert.ok(fs.statSync(await file.path()).size > 30000);
+        await click('#detach');
+        assert.ok(await overlay.locator('#picture').isHidden());
+        await click('#snapshot');
+        await overlay.locator('#picture img').waitFor();
+      }
       await input.press('Escape');
       assert.equal(await overlay.locator('#caption').innerText(), 'Draft');
       await click('#launch');
@@ -92,6 +104,9 @@ async function run() {
       await overlay.locator('#items article[data-state=queued]').getByText('Queued').waitFor();
       assert.match(await overlay.locator('#items').innerText(), /A villager walks west/);
       if (hearthvale) {
+        const saved = page.waitForEvent('download');
+        await click('article a');
+        assert.ok(fs.statSync(await (await saved).path()).size > 30000);
         const version = await page.locator('script[data-version]').getAttribute('data-version');
         const [shell, engine, style] = version.split('.');
         assert.ok(engine && style);

@@ -61,6 +61,10 @@ def bundle(project, html, overlay):
     version = '.'.join((shell, digest(code), digest(styles)))
     modules = (code + b'\nexport {Land,Village,Models,Landscape,Share};\nexport const styles='
                + json.dumps(styles.decode()).encode() + b';\n')
+    # Read the transient WebGL buffer only on request in the frame it was painted.
+    paint = b'    const yaw = view.render(v, v.tick + fraction, dt, clock, selection);'
+    if html.count(paint) == 1:
+        html = html.replace(paint, paint + b"\n    window.previewFrame?.(document.getElementById('scene'));")
     html = html.replace(frame, HOOK + frame).replace(
         reset, b'      if (window.previewResume !== v) reset(true); else window.previewResume = null;')
     return Bundle(html, version, modules)

@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory() as tmp, preview(name, 0) as http:
             typed = rows.pop()
             assert typed['text'] == 'A villager walks west' and not typed['dictated']
             if name == 'hearthvale':
+                shot, = typed['shots']
+                assert (http.log.with_suffix('') / shot).stat().st_size > 30000
                 assert typed['context']['following'] and typed['context']['date'] == 'Spring, Year 1'
         assert not rows
         print('Verified saved feedback in the temporary log.')

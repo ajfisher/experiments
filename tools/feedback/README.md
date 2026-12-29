@@ -10,8 +10,14 @@ From the collection root, run `make feedback NAME=hearthvale`. Open
   then **Dictate** again and allow microphone access. **Stop** ends listening
   so you can edit the transcript. A browser without on-device recognition
   can use keyboard dictation in the text box.
+- In Hearthvale, choose **Take screenshot** to capture the next rendered
+  scene without the interface. Use **Download JPEG** for an independent
+  copy, **Remove** to detach it or **Retake screenshot** to replace it.
+  A screenshot refreshes the location and date on the draft. Saving the
+  note or follow-up writes the attachment under `.local/feedback/<slug>/`.
+  Its filename appears in the log and it can be downloaded from **Queue**.
 - **Save note** or Command/Ctrl + Enter writes one record. Escape minimises
-  and keeps a draft in memory until the page reloads. Clear the text and
+  and keeps a draft in memory until the page reloads. Clear the text, remove any attachment and
   close to discard it. A failed save keeps the text for retry.
 
 The microphone button requires [local Web Speech processing](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally).
@@ -59,9 +65,9 @@ The log is `.local/feedback/<slug>.jsonl` in the current worktree. It's ignored
 by Git, outside the served directory and never included in a share link.
 It contains saved text, an ID, timestamps, project, dictation flag, viewport
 and optional context. The loopback preview exposes just the ID,
-text, current status, message and update time to its queue via a GET with
+text, current status, attachment names, message and update time to its queue via a GET with
 the project’s X-Playtest header. Anyone with access to the local service
-can read those fields. Use **Reopen** on a completed note to type or
+can read those fields and fetch attached images with the same header. Use **Reopen** on a completed note to type or
 dictate a follow-up. Saving returns the same ID to the queue, retaining
 the original text and recording the new context. Work status changes
 come from the command line.

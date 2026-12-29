@@ -4,6 +4,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from hashlib import sha256
 from live import bundle
+import base64
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,16 @@ from notes import ROOT, append, log_path, queue
 
 HERE = Path(__file__).resolve().parent
 MAX_BYTES = 32768
+MAX_IMAGE = 1500000
+
+
+def screenshot(data):
+    if not isinstance(data, str) or not data.startswith('data:image/jpeg;base64,'):
+        raise ValueError('Expected a JPEG screenshot')
+    body = base64.b64decode(data.split(',', 1)[1], validate=True)
+    if not (body.startswith(b'\xff\xd8\xff') and body.endswith(b'\xff\xd9') and len(body) <= MAX_IMAGE):
+        raise ValueError('Invalid screenshot')
+    return body
 
 
 def note(data, name):
@@ -100,11 +111,21 @@ class Preview(SimpleHTTPRequestHandler):
             if not build.modules or self.path != path + '?' + build.version:
                 return self.send_error(404)
             return self.respond(build.modules, 'text/javascript; charset=utf-8')
+        image = re.fullmatch(r'/_feedback/shots/([a-f0-9]{12}\.jpg)', path)
+        if image:
+            if self.headers.get('X-Playtest') != name:
+                return self.send_error(403)
+            folder = self.server.log.with_suffix('')
+            asset = folder / image[1]
+            if folder.is_symlink() or asset.is_symlink() or not asset.is_file():
+                return self.send_error(404)
+            return self.respond(asset.read_bytes(), 'image/jpeg')
         if path == '/_feedback/queue':
             # A cross-origin browser cannot send this header without a preflight.
             if self.headers.get('X-Playtest') != name:
                 return self.send_error(403)
-            rows = [{k: item[k] for k in ('id', 'text', 'status', 'updated', 'message')}
+            rows = [dict({k: item[k] for k in ('id', 'text', 'status', 'updated', 'message')},
+                         shots=item.get('shots', []))
                     for item in queue(self.server.log).values()]
             try:
                 version = self.build().version
@@ -146,9 +167,17 @@ class Preview(SimpleHTTPRequestHandler):
             return self.send_error(415)
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= MAX_BYTES:
+            writing = self.path == '/_feedback/notes'
+            if not 0 < length <= MAX_BYTES + (MAX_IMAGE * 4 // 3 + 64 if writing else 0):
                 return self.send_error(413)
             data = json.loads(self.rfile.read(length))
+            image = None
+            if writing and isinstance(data, dict) and 'image' in data:
+                image = screenshot(data.pop('image'))
+                if len(json.dumps(data, ensure_ascii=False).encode()) > MAX_BYTES:
+                    return self.send_error(413)
+            elif length > MAX_BYTES:
+                return self.send_error(413)
             if self.path == '/_feedback/archive':
                 if not isinstance(data, dict) or not isinstance(data.get('archived'), bool):
                     raise ValueError('Invalid archive request')
@@ -159,7 +188,7 @@ class Preview(SimpleHTTPRequestHandler):
                 row = dict(type='move', id=data.get('id'), target=data.get('target'), after=data.get('after'))
             else:
                 row = note(data, self.server.project)
-            append(self.server.log, row)
+            append(self.server.log, row, image)
         except (ValueError, RecursionError):
             return self.send_error(400, 'Invalid note')
         except OSError:

@@ -1,5 +1,5 @@
 // Loaded only by the loopback preview. Adapters read an explicit list of labels,
-// never page URLs, form values, local storage, audio or screenshots.
+// never page URLs, form values, local storage or audio. Screenshots are opt-in.
 (() => {
   const project = document.currentScript.dataset.project;
   let version = document.currentScript.dataset.version;
@@ -62,6 +62,11 @@
         resize: vertical; user-select: text; }
       textarea::placeholder { color: #acb7af; }
       #status { font-size: 12px; color: #c5cfbf; margin: 11px 0; }
+      #snapshot { font-size: 13px; margin-top: 10px; padding: 7px 10px; }
+      #picture img { display: block; width: 100%; max-height: 185px; object-fit: contain; margin: 9px 0; }
+      #picture a, article a { color: #f2cf8e; }
+      #picture footer, article a { font-size: 12px; }
+      article a { display: block; margin: 6px 0; }
       #status[data-error] { color: #ffbc9d; }
       #voice[aria-pressed=true] { color: #ffc1ad; border-color: #ffab91; }
       #save { background: #f2cf8e; color: #192820; }
@@ -125,6 +130,12 @@
       <header><strong>Playtest note</strong><button type="button" id="close" aria-label="Minimise note" title="Minimise (Esc)">×</button></header>
       <div id="where"></div>
       <textarea maxlength="4000" rows="4" aria-label="Feedback" placeholder="What did you notice?"></textarea>
+      <button type="button" id="snapshot">Take screenshot</button>
+      <div hidden id="picture">
+        <img alt="Village screenshot attached to this draft">
+        <footer><a id="download">Download JPEG</a>
+          <button type="button" id="detach">Remove</button></footer>
+      </div>
       <p id="status" role="status"></p>
       <footer>
         <button type="button" id="voice" aria-pressed="false">
@@ -159,10 +170,65 @@
     $('#status').textContent = text;
     $('#status').toggleAttribute('data-error', error);
   }
+  let capturing = false;
+  function picture() {
+    const src = draft?.image;
+    $('#picture').hidden = !src;
+    $('#snapshot').textContent = src ? 'Retake screenshot' : 'Take screenshot';
+    if (src) {
+      $('#picture img').src = $('#download').href = src;
+      $('#download').download = project + '-' + draft.id + '.jpg';
+    } else {
+      $('#picture img').removeAttribute('src');
+      $('#download').removeAttribute('href');
+    }
+  }
+  $('#snapshot').hidden = project !== 'hearthvale' || !version.includes('.');
+  $('#detach').onclick = () => {
+    delete draft.image;
+    picture();
+    status(idle);
+  };
+  $('#snapshot').onclick = () => {
+    capturing = true;
+    controls();
+    status('Capturing the next frame…');
+    const finish = () => {
+      clearTimeout(timeout);
+      delete window.previewFrame;
+      capturing = false;
+      controls();
+    };
+    const timeout = setTimeout(() => {
+      finish();
+      status('No frame available. Reload the local preview and try again.', true);
+    }, 3000);
+    window.previewFrame = (scene) => {
+      finish();
+      try {
+        const canvas = document.createElement('canvas');
+        const factor = Math.min(1, 1920 / Math.max(scene.width, scene.height));
+        canvas.width = Math.round(scene.width * factor);
+        canvas.height = Math.round(scene.height * factor);
+        canvas.getContext('2d').drawImage(scene, 0, 0, canvas.width, canvas.height);
+        const src = canvas.toDataURL('image/jpeg', 0.9);
+        if (src.length > 2000023 || !src.startsWith('data:image/jpeg;base64,')) throw Error();
+        draft.image = src;
+        draft.context = capture();
+        const { village, date, panel } = draft.context;
+        $('#where').textContent = [village || project, date, panel].filter(Boolean).join(' · ');
+        picture();
+        status('Attached to this draft. Save a note to store it locally.');
+      } catch {
+        status('Could not capture the scene. Try a smaller window.', true);
+      }
+    };
+  };
   function controls() {
+    $('#snapshot').disabled = $('#detach').disabled = saving || capturing;
     input.readOnly = saving || !!recognition;
-    $('#save').disabled = input.readOnly || !input.value.trim() || input.value.length > input.maxLength;
-    $('#close').disabled = saving;
+    $('#save').disabled = capturing || input.readOnly || !input.value.trim() || input.value.length > input.maxLength;
+    $('#close').disabled = saving || capturing;
     voice.disabled = saving || installing;
   }
   const tray = $('#tray'),
@@ -333,6 +399,26 @@
           minute: '2-digit',
         });
         article.append(stamp, label, row.text);
+        for (const shot of row.shots || []) {
+          const link = document.createElement('a');
+          link.href = '#';
+          link.textContent = 'Download screenshot · ' + shot;
+          link.onclick = async (event) => {
+            event.preventDefault();
+            try {
+              const response = await fetch('/_feedback/shots/' + shot, { headers: { 'X-Playtest': project } });
+              if (!response.ok) throw Error();
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(await response.blob());
+              a.download = project + '-' + shot;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+            } catch {
+              $('#queueError').textContent = 'Could not load this screenshot.';
+            }
+          };
+          article.append(link);
+        }
         if (row.message) {
           const detail = document.createElement('small');
           detail.textContent = row.message + (row.status === 'required' ? ' Reply in the chat.' : '');
@@ -389,15 +475,16 @@
     $('#where').textContent = [village || project, date, panel].filter(Boolean).join(' · ');
     launch.hidden = true;
     form.hidden = false;
+    picture();
     voice.hidden = !supported;
     status(supported ? idle : fallback);
     controls();
     input.focus();
   }
   function close() {
-    if (saving) return;
+    if (saving || capturing) return;
     cancelVoice();
-    if (!input.value.trim()) {
+    if (!input.value.trim() && !draft?.image) {
       draft = null;
       input.value = '';
     }
@@ -469,6 +556,8 @@
         filter.onchange();
       }
       input.value = '';
+      delete draft.image;
+      picture();
       close();
       updateQueue();
       $('#caption').textContent = 'Saved ✓';
