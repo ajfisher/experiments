@@ -352,9 +352,22 @@
           (list.length
             ? '<h3>Paying respects</h3>' + list.map((p) => row(p, V.action(v, p))).join('')
             : '');
-      } else
+      } else {
+        let history = '';
+        const house = v.houses[s.id];
+        if (house) {
+          const changes = V.additions.filter((_, i) => house.improved & (1 << i));
+          const years =
+            house.built == null
+              ? 'Built before records began'
+              : house.built
+                ? 'Built in Year ' + V.yearAt(house.built)
+                : 'Founding cottage';
+          const last = house.changed ? ' · Renovated in Year ' + V.yearAt(house.changed) : '';
+          history = `<p>${years}${last}<br>${changes.join(' · ')}</p>`;
+        }
         html =
-          `<button class="primary" id="locate">${icon('follow')}View up close</button>
+          `<button class="primary" id="locate">${icon('follow')}View up close</button>${history}
       <h3>${building ? 'Under construction · ' + Math.floor((v.project.work / 27) * 100) + '%' : s.type === 'Cottage' ? 'Household and guests' : 'Workers and visitors'}</h3>` +
           (list
             .map((p) =>
@@ -370,6 +383,7 @@
               ),
             )
             .join('') || '<p>All quiet here for now.</p>');
+      }
     } else if (panel === 'roster') {
       title = 'Villagers · ' + v.people.length;
       html = v.people

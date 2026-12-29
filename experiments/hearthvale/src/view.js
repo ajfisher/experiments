@@ -117,14 +117,18 @@ function valleyView(canvas, onPick, onPan) {
       const existing = buildings.get(s.id);
       const grave = V.graveAt(v, s.id);
       if (s.type === 'Grave' && !grave) continue;
-      const household = s.type === 'Cottage' ? v.people.filter((p) => p.home === s.id) : [];
-      const details = grave?.id ?? household.map((p) => p.id + '-' + p.trade).join(',');
+      const house = v.houses[s.id];
+      const keeper = house && V.person(v, house.keeper);
+      const wear = house ? V.weathering(v, s) : 0;
+      const details = house
+        ? [house.keeper, keeper?.trait, house.improved, wear].join(',')
+        : grave?.id;
       if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
       const g = isField
         ? Landscape.field(v.map, s, mat)
-        : Models.site(s, mat.solid, v.map, stage, household, grave);
+        : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper);
       g.userData.details = details;
       if (!isField) g.position.set(s.x, v.map.ground(s.x, s.z), s.z);
       g.userData.stage = stage;

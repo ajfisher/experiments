@@ -21,6 +21,10 @@ const Share = ((land, sim) => {
       v.graves.map((p) => memorialKeys.map((k) => p[k])),
       v.gathering,
       v.map.revision,
+      sim.homes(v).map(({ id }) => {
+        const h = v.houses[id];
+        return [h.built, h.keeper, h.improved, h.changed];
+      }),
     ]);
   }
   function check(ok) {
@@ -30,9 +34,21 @@ const Share = ((land, sim) => {
     check(typeof data === 'string' && data.length <= 32000);
     const state = JSON.parse(data),
       legacy = state.length === 10;
-    check(Array.isArray(state) && (legacy || state.length === 12 || state.length === 13));
-    const [seed, kind, tick, rng, next, food, built, site, news, rows, graves = [], gathering = null] =
-      state;
+    check(Array.isArray(state) && (legacy || [12, 13, 14].includes(state.length)));
+    const [
+      seed,
+      kind,
+      tick,
+      rng,
+      next,
+      food,
+      built,
+      site,
+      news,
+      rows,
+      graves = [],
+      gathering = null,
+    ] = state;
     const int = (n, max = 4294967295, min = 0) => Number.isInteger(n) && n >= min && n <= max;
     check(
       int(seed) &&
@@ -44,7 +60,7 @@ const Share = ((land, sim) => {
         food >= 0 &&
         food <= 150,
     );
-    const revision = state.length === 13 ? state[12] : 0;
+    const revision = state.length >= 13 ? state[12] : 0;
     check(int(revision, 1));
     const map = land.make(seed, kind, revision);
     const plot = (n) => int(n, map.sites.length - 1);
@@ -168,7 +184,25 @@ const Share = ((land, sim) => {
           guests.every((n) => int(n, next - 1, 1)),
       );
     }
-    check(sim.homes(v).every((h) => v.people.filter((p) => p.home === h.id).length <= 4));
+    const homes = sim.homes(v);
+    check(homes.every((h) => v.people.filter((p) => p.home === h.id).length <= 4));
+    v.houses = {};
+    if (state.length < 14) sim.tendHouses(v, true);
+    else {
+      const history = state[13];
+      check(Array.isArray(history) && history.length === homes.length);
+      homes.forEach(({ id }, i) => {
+        check(Array.isArray(history[i]) && history[i].length === 4);
+        const [built, keeper, improved, changed] = history[i];
+        check(
+          (built === null || int(built, tick)) &&
+            int(keeper, next - 1) &&
+            int(improved, 7) &&
+            (changed === 0 || int(changed, tick, built ?? 0)),
+        );
+        v.houses[id] = { built, keeper, improved, changed };
+      });
+    }
     return v;
   }
   async function encode(v) {

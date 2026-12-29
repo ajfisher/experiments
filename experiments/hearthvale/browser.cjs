@@ -87,6 +87,17 @@ async function run() {
         await shot(role);
         await click('#close');
       }
+      for (let t = 0; t < 2400; t++) V.step(village);
+      const resident = village.people.find((p) => village.houses[p.home].changed && p.age >= 16);
+      assert.ok(resident);
+      await visit(origin + (await Share.encode(village)));
+      await click('#roster');
+      await click('[data-person="' + resident.id + '"]');
+      await click('[data-site="' + resident.home + '"]');
+      assert.match(await page.innerText('#body'), /Renovated in Year/);
+      await click('#locate');
+      await page.waitForTimeout(800);
+      await shot('renovated');
       const hills = V.create(93913, 1);
       await visit(origin + (await Share.encode(hills)));
       await shot('uplands');

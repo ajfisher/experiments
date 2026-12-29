@@ -182,6 +182,38 @@ test('families, infants, gatherings and graves survive a shared snapshot', () =>
   assert.ok(visits && infants);
   assert.equal(events.size, 3);
 });
+test('cottages weather independently and pass improvements to the next household', () => {
+  const v = V.create();
+  const homes = V.homes(v);
+  const h = homes[0];
+  const house = v.houses[h.id];
+  const former = V.person(v, house.keeper);
+  const first = house.improved;
+  assert.equal(first, 1 << former.trait);
+  assert.equal(V.weathering(v, h), 0);
+  v.tick = 600;
+  assert.ok(new Set(homes.map((s) => V.weathering(v, s))).size > 1);
+  former.home = homes[1].id;
+  V.tendHouses(v);
+  assert.notEqual(former.id, house.keeper);
+  assert.equal(house.changed, 600);
+  assert.ok(house.improved & first);
+  assert.notEqual(house.improved, first);
+  const improved = house.improved;
+  V.tendHouses(v);
+  assert.equal(house.improved, improved);
+  const world = V.create(3);
+  for (let t = 0; t < 3600; t++) V.step(world);
+  const record = JSON.parse(Share.pack(world));
+  assert.ok(Object.values(world.houses).some((s) => s.built > 0));
+  assert.deepEqual(Share.unpack(JSON.stringify(record)).houses, world.houses);
+  const prior = Share.unpack(JSON.stringify(record.slice(0, 13)));
+  assert.equal(prior.map.revision, world.map.revision);
+  assert.equal(Object.keys(prior.houses).length, V.homes(prior).length);
+  record[13][0][2] = 8;
+  assert.throws(() => Share.unpack(JSON.stringify(record)));
+});
+
 test('original saves restore founder families, keep infants indoors and preserve plot IDs', () => {
   const v = V.create();
   const a = JSON.parse(Share.pack(v)).slice(0, 10);

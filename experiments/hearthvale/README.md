@@ -30,6 +30,13 @@ five neighbours. Repeated meetings can lead to friendship or feuds. Friends
 seek each other out. People who get along can work together to add food
 to the stores. Building sites need actual visits from working-age villagers.
 
+Cottages keep their shape as families come and go. Each home has an adult
+keeper who chooses the garden and shutter colours. A successor may add a
+porch, scullery or rose arbour. Earlier improvements stay in place. Moss
+and weathering spread at different rates across the village. Select a
+cottage to see its construction, additions and most recent renovation.
+Earlier saves have no record of past alterations or the dates of later builds.
+
 Infants stay home until age three. Households keep a family record separate
 from recent social encounters. Close adult friends may marry. New births record both parents, each aged 20 to 43 and within ten years
 of one another. Couples wait at least two years between births. A single

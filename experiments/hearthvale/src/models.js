@@ -100,13 +100,13 @@ const Models = (() => {
     b.pole(lightWood, x, y + 0.205, z, 0.155, 0.41, 0.16, 10);
     for (const h of [0.06, 0.32]) b.pole(dark, x, y + h, z, 0.165, 0.037, 0.165, 10);
   }
-  function windowPane(b, x, y, z, w = 0.36, side = 0) {
+  function windowPane(b, x, y, z, w = 0.36, side = 0, shutter = 0x795339, facing = 1) {
     function pane(c, dx, dy, dz, sx, sy, sz) {
       b.box(
         c,
         x + (side ? side * dz : dx),
         y + dy,
-        z + (side ? dx : dz),
+        z + (side ? dx : dz * facing),
         side ? sz : sx,
         sy,
         side ? sx : sz,
@@ -116,7 +116,7 @@ const Models = (() => {
     pane(0x695a43, 0, 0, 0.05, w, 0.49, 0.02);
     for (const sign of [-1, 1]) {
       pane(timber, sign * w * 0.5, 0, 0.064, 0.043, 0.54, 0.05);
-      pane(0x795339, sign * w * 0.79, 0, 0.025, w * 0.42, 0.49, 0.04);
+      pane(shutter, sign * w * 0.79, 0, 0.025, w * 0.42, 0.49, 0.04);
     }
     pane(timber, 0, 0, 0.072, 0.026, 0.47, 0.024);
     pane(timber, 0, 0.035, 0.072, w, 0.035, 0.024);
@@ -273,7 +273,39 @@ const Models = (() => {
       b.box(c, x, 1.244, z + 0.72, w / 9, 0.156, 0.054);
     }
   }
-  function cottage(b, s, roll, household, kind) {
+  function garden(b, s, house, keeper, side, x, z, accent) {
+    const grow = Land.random(house.keeper * 8653 + s.id * 21);
+    const taste = keeper?.trait ?? s.id % 3;
+    const bloom = [0xc23c48, 0xe09134, 0x8271ab, 0xf6e4d4][house.keeper % 4];
+    // Social households keep a seat by the gate. Others grow herbs or flowers.
+    if (taste === 0) {
+      b.box(lightWood, x, 0.253, z, 0.83, 0.09, 0.29);
+      for (const dx of [-0.31, 0.31]) b.box(timber, x + dx, 0.08, z, 0.09, 0.36, 0.19);
+      b.box(accent, x, 0.395, z - 0.132, 0.84, 0.24, 0.057);
+    } else {
+      b.box(0x69452c, x, 0.025, z, 0.87, 0.225, 0.44);
+      for (const sign of [-1, 1]) b.box(timber, x, 0.056, z + sign * 0.215, 0.9, 0.205, 0.048);
+      for (let i = 0; i < 12; i++) {
+        const u = x + ((i % 6) - 2.5) * 0.136;
+        const v = z + (i < 6 ? -0.092 : 0.092);
+        const y = 0.19 + grow() * (taste === 1 ? 0.061 : 0.152);
+        b.orb(i % 2 ? 0x608045 : 0x758d34, u, y, v, 0.112, y * 0.63, 0.105);
+        if (taste === 2) b.orb(i % 3 ? bloom : 0xf5d280, u, y * 1.62, v, 0.063);
+      }
+    }
+    if (house.improved & 4) {
+      for (const dx of [-0.42, 0.42]) b.box(lightWood, x + dx, 0.67, z, 0.063, 1.48, 0.063);
+      for (const dz of [-0.14, 0.14]) b.box(timber, x, 1.39, z + dz, 1.04, 0.069, 0.072);
+      for (let i = 0; i < 20; i++) {
+        const u = x + (i < 9 ? side * 0.42 : grow() - 0.5);
+        const v = z + grow() * 0.28 - 0.14;
+        const y = i < 9 ? 0.15 + i * 0.15 : 1.42 + grow() * 0.08;
+        b.orb(i % 2 ? 0x416336 : 0x63803d, u, y, v, 0.155, 0.16, 0.147);
+        b.orb(bloom, u, y + 0.045, v + 0.124, 0.064);
+      }
+    }
+  }
+  function cottage(b, s, roll, house, kind, wear, keeper) {
     const inn = s.type === 'The Stag Inn',
       baker = s.type === 'Bakehouse',
       shop = s.type !== 'Cottage';
@@ -282,14 +314,36 @@ const Models = (() => {
     const tall = inn || (!shop && (style === 1 || style === 4));
     const high = kind === 1;
     const thatch = !high && !shop && (style === 2 || style === 0);
-    const keeper = household[0];
-    const accent = keeper ? tunics[keeper.id % tunics.length] : 0x76432c;
+    const accent = house?.keeper ? tunics[house.keeper % tunics.length] : 0x76432c;
     const plain = !shop && (style === 0 || style === 3);
-    const w = inn ? 3.07 : baker ? 1.91 : 1.95 + roll() * 0.6,
-      d = inn ? 2.6 : baker ? 1.48 : 1.58 + roll() * 0.59;
+    const cross = !shop && (style === 1 || style === 3);
+    const w = inn
+      ? 3.07
+      : baker
+        ? 1.91
+        : shop
+          ? 1.95 + roll() * 0.6
+          : cross
+            ? 2.64 + roll() * 0.31
+            : 1.89 + roll() * 0.67;
+    const d = inn
+      ? 2.6
+      : baker
+        ? 1.48
+        : shop
+          ? 1.58 + roll() * 0.59
+          : cross
+            ? 1.58 + roll() * 0.42
+            : 1.75 + roll() * 0.64;
+    const span = cross ? d : w,
+      length = cross ? w : d;
     const h = tall ? 2.34 + roll() * 0.26 : 1.34 + roll() * 0.37,
-      r = w * (thatch ? 0.67 : 0.34 + roll() * 0.25);
-    const plaster =
+      r = span * (thatch ? 0.62 : 0.38 + roll() * 0.23);
+    const door = shop || style === 0 ? 0 : (roll() < 0.5 ? -1 : 1) * w * (0.17 + roll() * 0.085);
+    const gardenSide = door > 0 ? -1 : 1;
+    const flueSide = roll() < 0.5 ? -1 : 1;
+    const flue = shop ? [-0.28, -0.22] : [flueSide * (0.08 + 0.28 * roll()), roll() * 0.68 - 0.34];
+    const lime =
       high && !shop
         ? [0xacaeab, 0xc1bba7, 0xd6cdba][style % 3]
         : baker
@@ -297,40 +351,72 @@ const Models = (() => {
           : style === 3
             ? 0xb4a899
             : [0xf2dfbe, 0xddd1b3, 0xffefcd, 0xe4bf9f, 0xdfd3a7][(s.id + style) % 5];
+    const plaster = new T.Color(lime).lerp(new T.Color(0x9e8e71), wear * 0.066);
     const palettes = [
       [0xa44c2c, 0xb05733, 0xc16b42, 0xaf5232, 0xa95532],
       [0x6a5f55, 0x756454, 0x67564b, 0x6f5d52],
       [0xa47a40, 0xaf824b, 0xbb8e56, 0xb78a52],
       [0x88432d, 0x98492f, 0x92452a, 0xa34b2e],
     ];
-    const palette =
+    const tiles =
       high && !baker
         ? style % 2
           ? [0x465368, 0x515f71, 0x5c6471, 0x526477]
           : [0x525459, 0x6c6767, 0x5f616a]
-        : palettes[inn ? 1 : baker ? 0 : thatch ? 2 : (s.id + style) % 4];
+        : palettes[inn ? 1 : baker ? 0 : thatch ? 2 : [0, 1, 3][(s.id + style) % 3]];
+    const palette = tiles.map((c) => new T.Color(c).lerp(new T.Color(0x655e45), wear * 0.083));
     b.box(stone, 0, -0.13, 0, w + 0.09, 0.75, d + 0.08);
     b.box(plaster, 0, h / 2 + 0.09, 0, w, h - 0.17, d);
+    // A longhouse has its ridge parallel to the road. Rotate the roof
+    // and both gables together, leaving the street entrance in place.
+    const start = b.vertices.length;
     for (const sign of [-1, 1]) {
-      const z = sign * (d * 0.5 + 0.003);
-      b.triangle(plaster, [(-sign * w) / 2, h - 0.02, z], [(sign * w) / 2, h - 0.02, z], [0, h + r, z]);
-      b.box(timber, 0, h, z, w + 0.13, 0.13, 0.12);
+      const z = sign * (length / 2 + 0.003);
+      b.triangle(
+        plaster,
+        [(-sign * span) / 2, h - 0.02, z],
+        [(sign * span) / 2, h - 0.02, z],
+        [0, h + r, z],
+      );
       b.box(timber, 0, h + r * 0.46, z, 0.13, r, 0.12);
       for (const side of [-1, 1]) {
+        if (!plain) b.beam(timber, [side * span * 0.415, h, z], [0, h + r * 0.82, z], 0.089);
+        if (!high) b.box(timber, side * span * 0.25, h + r * 0.23, z, 0.074, r * 0.45, 0.08);
+      }
+    }
+    roof(b, span, length, h, r, palette, roll, thatch);
+    if (cross) {
+      for (const data of [b.vertices, b.normals]) {
+        for (let i = start; i < data.length; i += 3) {
+          const x = data[i];
+          data[i] = data[i + 2];
+          data[i + 2] = -x;
+        }
+      }
+    }
+    const shutters = shop ? 0x795339 : accent;
+    const front = d / 2;
+    for (const sign of [-1, 1]) {
+      const z = sign * (front + 0.003);
+      const x = (sign * w) / 2;
+      b.box(timber, 0, h, z, w + 0.13, 0.13, 0.12);
+      b.box(timber, x, h, 0, 0.13, 0.13, d + 0.09);
+      for (const side of [-1, 1]) {
         b.box(timber, side * w * 0.49, h * 0.5, z, 0.134, h, 0.13);
-        if (!plain) b.box(timber, side * 0.38, h * 0.5, z, 0.083, h, 0.096);
-        if (!plain) b.beam(timber, [side * w * 0.415, h, z], [0, h + r * 0.82, z], 0.089);
-        b.box(timber, side * w * 0.25, h + r * 0.23, z, 0.074, r * 0.45, 0.08);
-        windowPane(b, side * w * 0.305, 0.85, z * 1.007, 0.305);
-        if (tall) windowPane(b, side * w * 0.305, 1.92, z, 0.32);
+        if (sign === 1 && !door) windowPane(b, side * w * 0.31, 0.85, z, 0.3, 0, shutters);
+        if (sign === 1 && tall)
+          windowPane(b, side * w * (cross ? 0.32 : 0.25), 1.92, z, 0.32, 0, shutters);
+        if (tall) b.beam(timber, [x, 1.33, side * d * 0.45], [x, h, 0], 0.09);
+        if (!plain) b.box(timber, door + side * 0.364, 0.59, z, 0.084, 1.18, 0.093);
       }
-      const x = sign * w * 0.5;
-      if (!plain) for (const k of [-1, 0, 1]) b.box(timber, x, h / 2, d * 0.31 * k, 0.1, h, 0.095);
-      for (const k of [-1, 1]) {
-        windowPane(b, x, 0.82, k * d * 0.155, 0.33, sign);
-        if (tall) b.beam(timber, [x, 1.33, k * d * 0.45], [x, h, 0], 0.09);
+      if (!plain) b.box(timber, x, h / 2, 0, 0.1, h, 0.095);
+      const panes = d > 2 || shop ? [-0.23, 0.23] : [s.id % 2 ? -0.19 : 0.19];
+      for (const k of panes) windowPane(b, x, 0.82, k * d, 0.33, sign, shutters);
+      if (tall) {
+        b.box(timber, x, 1.34, 0, 0.15, 0.12, d + 0.1);
+        b.box(timber, 0, 1.34, z, w, 0.1, 0.13);
       }
-      if ((style === 3 || high) && !shop)
+      if ((style === 3 || high) && !shop) {
         for (let j = 0; j < 32; j++) {
           b.box(
             j % 3 ? 0x9c907d : 0xc9bba3,
@@ -342,24 +428,48 @@ const Models = (() => {
             0.13 + roll() * 0.18,
           );
         }
-      if (tall) {
-        b.box(timber, x, 1.34, 0, 0.15, 0.12, d + 0.1);
-        b.box(timber, 0, 1.34, z, w, 0.1, 0.13);
       }
     }
-    b.box(dark, 0, 0.53, d / 2 + 0.03, 0.65, 1.12, 0.12);
-    for (let i = -2; i <= 2; i++) b.box(accent, i * 0.102, 0.5, d / 2 + 0.104, 0.096, 1, 0.042);
-    for (const y of [0.19, 0.78]) b.box(dark, 0, y, d / 2 + 0.135, 0.48, 0.043, 0.023);
-    b.orb(0xd0a452, 0.16, 0.5, d / 2 + 0.17, 0.04);
-    b.box(stone, 0, 0.045, d / 2 + 0.19, 0.84, 0.166, 0.37);
-    roof(b, w, d, h, r, palette, roll, thatch);
-    if (!shop && (style === 4 || style === 0)) {
-      // Projecting porch and bargeboards
+    if (door) {
+      if (cross) {
+        for (const k of [0.075, 0.325])
+          windowPane(b, gardenSide * k * w, 0.83, front, 0.31, 0, shutters);
+      } else windowPane(b, gardenSide * w * 0.207, 0.76, front, w * 0.205, 0, shutters);
+    }
+    // The backs of the cottages face the fields and the opening camera.
+    windowPane(b, -gardenSide * w * 0.241, 0.807, -front, 0.361, 0, shutters, -1);
+    if (tall) windowPane(b, gardenSide * w * 0.21, 1.876, -front, 0.428, 0, shutters, -1);
+    b.box(dark, door, 0.53, front + 0.03, 0.65, 1.12, 0.12);
+    for (let i = -2; i <= 2; i++)
+      b.box(accent, door + i * 0.102, 0.5, front + 0.104, 0.096, 1, 0.042);
+    for (const y of [0.19, 0.78]) b.box(dark, door, y, front + 0.135, 0.48, 0.043, 0.023);
+    b.orb(0xd0a452, door + 0.16, 0.5, front + 0.17, 0.04);
+    b.box(stone, door, 0.045, front + 0.19, 0.84, 0.166, 0.37);
+    if (house?.improved & 1) {
       for (const side of [-1, 1]) {
-        b.box(timber, side * 0.44, 0.573, d / 2 + 0.46, 0.079, 1.19, 0.079);
-        b.box(palette[0], side * 0.275, 1.304, d / 2 + 0.26, 0.68, 0.099, 0.764, 0, 0, -side * 0.49);
-        b.beam(timber, [0, 1.42, d / 2 + 0.65], [side * 0.564, 1.14, d / 2 + 0.65], 0.07);
+        b.box(timber, door + side * 0.403, 0.573, front + 0.405, 0.079, 1.19, 0.079);
+        b.box(
+          palette[0],
+          door + side * 0.25,
+          1.304,
+          front + 0.26,
+          0.642,
+          0.099,
+          0.734,
+          0,
+          0,
+          -side * 0.49,
+        );
+        b.beam(timber, [door, 1.42, front + 0.62], [door + side * 0.51, 1.14, front + 0.62], 0.07);
       }
+    }
+    if (house?.improved & 2) {
+      // A low, separately roofed service wing against the back wall.
+      const x = gardenSide * (w / 2 - 0.46);
+      const depth = 1.57 - front;
+      b.box(stone, x, 0.39, -front - depth / 2, 1.12, 1.31, depth + 0.04);
+      b.box(palette[1], x, 1.074, -front - depth / 2, 1.35, 0.147, depth + 0.33, -0.34);
+      for (let k = -3; k <= 3; k++) b.box(timber, x + k * 0.155, 0.473, -1.6, 0.08, 0.94, 0.045);
     }
     if (baker) {
       oven(b, -w * 0.5 - 0.23, d * 0.29);
@@ -398,68 +508,41 @@ const Models = (() => {
       b.box(timber, 0, 1.953, d * 0.5 + 0.52, w, 0.07, 0.107);
       barrel(b, -1.07, 0.025, d / 2 + 0.3);
     }
-    const cx = -w * 0.28,
-      cz = -d * 0.22,
-      cy = h + r + 0.23;
-    if (high && !shop) {
-      b.box(0x89847d, -w * 0.49, h * 0.5, -d * 0.19, 0.57, h + 0.44, 0.7);
-      b.box(0x777572, -w * 0.49, h + 0.29, -d * 0.19, 0.66, 0.145, 0.81);
-      for (let j = 0; j < 5; j++) b.box(0x8f8d87, 0, 0.136 + j * 0.091, d * 0.5, w + 0.09, 0.088, 0.09);
-    }
-    b.box(0x95715c, cx, cy - 0.83, cz, 0.32, 1.63, 0.36);
+    const cx = flue[0] * w,
+      cz = flue[1] * d;
+    const cy = h + r + (shop ? 0.23 : 0.16 + roll() * 0.37);
+    const masonry = high && !shop ? 0x89847d : 0x95715c;
+    b.box(masonry, cx, cy - 0.89, cz, 0.32, 1.79, 0.36);
     b.box(0x704835, cx, cy, cz, 0.4, 0.16, 0.44);
     b.box(dark, cx, cy + 0.086, cz, 0.215, 0.025, 0.22);
-    barrel(b, w * 0.5 + 0.25, 0, d * 0.34);
+    if (shop) barrel(b, w * 0.5 + 0.25, 0, d * 0.34);
     if (inn) {
       b.box(timber, w * 0.4, 1.4, d * 0.5 + 0.33, 0.064, 0.074, 0.81);
       b.box(0x67432b, w * 0.4, 1.1, d * 0.5 + 0.64, 0.49, 0.36, 0.069);
       b.box(0xdfb960, w * 0.4, 1.1, d * 0.5 + 0.683, 0.19, 0.19, 0.03, 0, 0, PI / 4);
-    } else if (!shop) {
-      for (let i = 0; i < 5; i++)
-        b.pole(
-          lightWood,
-          w * 0.52 + 0.135,
-          0.095 + (i % 2) * 0.15,
-          -0.56 + Math.floor(i / 2) * 0.17,
-          0.09,
-          0.52,
-          0.09,
-          7,
-          0,
-          0,
-          PI / 2,
-        );
     }
-    // A small kitchen garden below the shutters.
-    if (shop) return [cx, cy, cz];
-    if (keeper?.trait === 0) {
-      b.box(lightWood, -0.82, 0.25, d * 0.5 + 0.46, 0.83, 0.09, 0.26);
-      for (const x of [-1.12, -0.51]) b.box(timber, x, 0.112, d * 0.5 + 0.46, 0.09, 0.25, 0.16);
-    } else if (keeper?.trait === 1) {
-      for (let i = 0; i < household.length; i++)
-        b.orb(0xb9a47a, -1.25 + i * 0.21, 0.19, d * 0.5 + 0.24, 0.16, 0.23, 0.15, true);
-    } else if (keeper) {
-      for (let j = 0; j < 6; j++)
-        b.orb(0x526936, -w * 0.49, 0.31 + j * 0.24, d * 0.5 + 0.067, 0.185, 0.255, 0.15);
-    }
-    const garden = Land.random(s.id * 7489);
-    for (const side of [-1, 1]) {
-      const wx = side * w * 0.316,
-        wz = d / 2 + 0.185;
-      b.box(0x805037, wx, 0.46, wz, 0.62, 0.152, 0.21);
-      for (let i = 0; i < 12; i++) {
-        const x = wx + garden() * 0.54 - 0.27,
-          z = wz + garden() * 0.18 - 0.09;
-        const y = 0.57 + garden() * 0.083;
-        b.orb(0x597b32, x, y - 0.048, z, 0.093, 0.094, 0.076);
+    if (house) {
+      const x = gardenSide * (w * 0.5 - 0.32);
+      garden(b, s, house, keeper, gardenSide, x, front + 0.369, accent);
+      // The same patches spread over successive years. A new keeper
+      // repaints shutters, but moss stays on the old side of the house.
+      const moss = Land.random(s.id * 4189 + Math.floor(roll() * 9056));
+      for (let j = 0; j < wear * 7; j++) {
+        const u = (moss() * (w - 0.25)) / 2 + 0.109;
+        const y = 0.132 + moss() * 0.27;
+        b.orb(j % 2 ? 0x6a703a : 0x717649, flueSide * u, y, front, 0.147, 0.08, 0.05);
+        const pos = moss() * 0.95 - 0.475;
+        const side = flueSide * (0.16 + moss() * 0.77);
+        const run = span / 2 + 0.22;
+        const height = h + r * (1 - Math.abs(side)) + (thatch ? 0.237 : 0.175);
         b.orb(
-          [0xb83628, 0xffbc56, 0xf4e9c4][keeper?.trait ?? s.id % 3],
-          x,
-          y + 0.017,
-          z + 0.018,
-          0.047,
-          0.041,
-          0.047,
+          j % 3 ? 0x74784c : 0x81805b,
+          cross ? length * pos : side * run,
+          height,
+          cross ? -side * run : length * pos,
+          0.133,
+          0.065,
+          0.131,
         );
       }
     }
@@ -623,7 +706,7 @@ const Models = (() => {
       b.orb(i % 2 ? flower : 0xffefe3, side + 0.105 * sin(i * 5), 0.214, 0.14 + 0.06 * cos(i * 5), 0.032);
     }
   }
-  function site(s, mat, map, progress, household, grave) {
+  function site(s, mat, map, progress, house, wear, grave, keeper) {
     const group = new T.Group(),
       b = new Batch(mat);
     const roll = Land.random(map.seed + s.id * 7887);
@@ -653,7 +736,7 @@ const Models = (() => {
     else if (s.type === 'Smithy') group.userData.chimney = forge(b, roll);
     else if (s.type === 'Graveyard') graveyard(b, map, s, roll);
     else if (grave) headstone(b, grave);
-    else group.userData.chimney = cottage(b, s, roll, household, map.kind);
+    else group.userData.chimney = cottage(b, s, roll, house, map.kind, wear, keeper);
     group.add(b.mesh());
     group.rotation.y = s.angle;
     group.userData.site = s.id;

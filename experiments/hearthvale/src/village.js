@@ -92,6 +92,40 @@ const Village = ((land) => {
   }
   const buildings = (v) => v.map.sites.filter((s) => v.built.includes(s.id));
   const homes = (v) => buildings(v).filter((s) => s.type === 'Cottage');
+  // The building outlives any one household. Keep its original date and
+  // improvements without retaining a growing list of former occupants.
+  const additions = ['Porch', 'Scullery', 'Rose arbour'];
+  function tendHouses(v, restoring = false) {
+    for (const s of homes(v)) {
+      const house = (v.houses[s.id] ??= {
+        built: restoring && s.required ? null : s.required ? v.tick : 0,
+        keeper: 0,
+        improved: 0,
+        changed: 0,
+      });
+      const residents = v.people.filter((p) => p.home === s.id && p.age >= 16);
+      if (residents.some((p) => p.id === house.keeper)) continue;
+      const next = residents[0];
+      if (!next) continue;
+      if (!house.keeper) {
+        house.improved = 1 << next.trait;
+      } else {
+        // New keepers favour their own project and retain previous work.
+        const choice = [0, 1, 2]
+          .map((i) => (next.trait + i) % 3)
+          .find((i) => !(house.improved & (1 << i)));
+        if (choice != null) house.improved |= 1 << choice;
+        house.changed = v.tick;
+      }
+      house.keeper = next.id;
+    }
+  }
+  function weathering(v, s) {
+    // Earlier snapshots have no construction dates. Weather those buildings
+    // with the rest of the village without inventing a date for the register.
+    const age = v.tick - (v.houses[s.id].built ?? 0);
+    return Math.min(5, Math.floor(age / (60 * (6 + (((v.map.seed ^ s.id) >>> 0) % 8)))));
+  }
   const fields = (v) => buildings(v).filter((s) => s.type === 'Field');
   // New fields are further from the green, on less productive marginal land.
   function yieldOf(v) {
@@ -198,6 +232,7 @@ const Village = ((land) => {
       graves: [],
       gathering: null,
       people: [],
+      houses: {},
       built: map.sites.filter((s) => !s.required).map((s) => s.id),
       project: null,
     };
@@ -209,6 +244,7 @@ const Village = ((land) => {
       add(v, age, cottages[i % 7].id, families[i % 7]);
     }
     founders(v);
+    tendHouses(v);
     // Two stones predate the village chronicle.
     for (const [child, f, age, trade] of [
       [10, 3, 79, map.wild],
@@ -546,6 +582,7 @@ const Village = ((land) => {
       );
     }
     employ(v);
+    tendHouses(v);
     plan(v);
   }
   function step(v) {
@@ -569,6 +606,7 @@ const Village = ((land) => {
       if (v.project.work >= 27) {
         const id = v.project.id;
         v.built.push(id);
+        if (v.map.sites[id].type === 'Cottage') tendHouses(v);
         note(v, 'The village finished ' + v.map.sites[id].label + '.', builders[0].id, id);
         v.project = null;
         employ(v);
@@ -646,6 +684,9 @@ const Village = ((land) => {
     action,
     words,
     homes,
+    tendHouses,
+    additions,
+    weathering,
     fields,
     buildings,
     capacity,
