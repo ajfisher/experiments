@@ -437,6 +437,16 @@
   }
   const collapsed = new Set();
   let reading = false, chapter = null;
+  function showDecades(show) {
+    const index = $('decades');
+    index.hidden = !show;
+    $('years').setAttribute('aria-expanded',String(show));
+    $('body').scrollTop = 0;
+    if (!show) return $('years').focus({preventScroll:true});
+    const current = index.querySelector('[aria-current]');
+    current.focus({preventScroll:true});
+    current.scrollIntoView({block:'nearest'});
+  }
   function turnTo(year) {
     const keyboard = document.activeElement?.matches(':focus-visible');
     chapter = year;
@@ -446,6 +456,8 @@
   }
   function refresh(force = false) {
     if (!panel) return;
+    // Keep the open index still while new entries arrive in the background.
+    if (!force && panel==='news' && $('years')?.getAttribute('aria-expanded')==='true') return;
     const body = $('body'), scroll = body.scrollTop;
     const news = panel === 'news';
     let records, entries;
@@ -634,8 +646,7 @@
       }
       const ranges = spans.map(span => {
         const y = span.start, end = Math.min(span.end, V.yearAt(v.tick));
-        const label = end === y ? 'Year '+y : 'Years '+y+'–'+end;
-        return `<option value="${y}" ${y===year ? 'selected' : ''}>${label}${span.gap ? ' · No records' : ''}</option>`;
+        return end === y ? 'Year '+y : 'Years '+y+'–'+end;
       });
       const missing = spans[index]?.gap;
       const earlier = missing || rows.some(e=>e[5]);
@@ -652,7 +663,12 @@
           class="${footer ? 'outline' : ''}">${direction<0 ? icon('back') : ''}${footer ? label : ''}${direction>0 ? icon('next') : ''}</button>`;
       };
       const picker = years.length>1 ? `<div class="year-picker">${turn(-1)}
-        <select id="years" aria-label="Chronicle years">${ranges.join('')}</select>${turn(1)}</div>` : '';
+        <button id="years" value="${year}" aria-expanded="false" aria-controls="decades"
+          aria-label="Choose Chronicle years, ${ranges[index]}">${ranges[index]}${missing?' · No records':''}${icon('down')}</button>${turn(1)}</div>
+        <div id="decades" hidden role="group" aria-label="Chronicle years">
+          ${spans.map(({start,gap},i)=>`<button data-year="${start}" ${gap?'class="missing"':''}
+            ${start===year?'aria-current="true"':''}>${ranges[i]}${gap?'<em>No records</em>':''}</button>`).join('')}
+        </div>` : '';
       html = '<div class="book-links">' +
         (v.gathering
           ? `<button data-place="${v.gathering[2]}">${icon('people')}${$('gathering').textContent}</button>`
@@ -840,6 +856,7 @@
     if (b.id === 'walkStart') return walk();
     if (b.id === 'walkNext') return selection.step===3 ? close() : walk(selection.step+1);
     if (b.id === 'walkExit') return selection.step===3 ? open('news') : close();
+    if (b.id==='years') return showDecades($('decades').hidden);
     if (b.dataset.year) return turnTo(Number(b.dataset.year));
     if (b.dataset.edition) {
       reading = b.dataset.edition === 'story';
@@ -875,7 +892,6 @@
     }
   };
   $('body').onchange = (e) => {
-    if (e.target.id === 'years') return turnTo(Number(e.target.value));
     if (e.target.id === 'wish') {
       V.person(v, selection.person).wish = Number(e.target.value);
       save();
@@ -917,6 +933,19 @@
     if (!arrival.hidden) {
       if (e.key==='Escape') $('returnVillage').click();
       return;
+    }
+    if (panel==='news' && $('decades') && !$('decades').hidden) {
+      if (e.key==='Escape') return showDecades(false);
+      if (e.target.closest('#decades')) {
+        const buttons = [...$('decades').children], current = buttons.indexOf(e.target);
+        const next = {Home:0,End:buttons.length-1,ArrowLeft:current-1,ArrowRight:current+1,
+          ArrowUp:current-2,ArrowDown:current+2}[e.key];
+        if (next!=null) {
+          e.preventDefault();
+          buttons[Math.max(0,Math.min(next,buttons.length-1))].focus();
+          return;
+        }
+      }
     }
     if (e.key === 'Escape') {
       close();

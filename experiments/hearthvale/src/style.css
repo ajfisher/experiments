@@ -819,26 +819,54 @@ input {
   margin: 2px 0;
   color: #334b35;
 }
-.year-picker select {
-  justify-self: center;
-  field-sizing: content;
-  width: auto;
-  max-width: 100%;
-  padding: 5px 4px;
-  text-align: center;
-  text-align-last: center;
-  min-height: 40px;
-  margin: 0;
+#years {
   font: 650 15px Bitter, Georgia, serif;
-  border: 0;
-  background: none;
+  gap: 5px;
+  text-align: center;
 }
+#years svg { width: 15px; }
+#years[aria-expanded=true] { color: var(--gold); background: transparent; }
+#years[aria-expanded=true] svg { transform: rotate(180deg); }
+#body:has(#decades:not([hidden])) .year-picker {
+  position: sticky;
+  top: -9px;
+  z-index: 1;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+#decades {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  column-gap: 10px;
+  background: linear-gradient(var(--line),var(--line)) center / 1px 100% no-repeat;
+}
+#decades button {
+  position: relative;
+  isolation: isolate;
+  min-height: 42px;
+  font: 600 14px Bitter, Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  scroll-margin: 58px 0 6px;
+}
+#decades .missing { flex-direction: column; gap: 0; color: #794c31; }
+#decades em { font: italic 13px Georgia, serif; }
+#decades [aria-current] { color: #fff3d7; }
+#decades [aria-current]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 1px 0;
+  background: var(--pine);
+  mask: var(--brush) center / 100% 100% no-repeat;
+}
+#decades:not([hidden]) ~ * { display:none; }
 @media (max-width: 360px) {
   .year-picker { gap: 0; }
-  .year-picker select { font-size: 13px; padding-inline: 0; }
+  #years, #decades button { font-size: 13px; }
 }
-.year-picker select:hover { background-color: #8e693122; }
-.year-picker select:focus-visible { outline-offset: -2px; }
 .year-picker button { min-height: 40px; }
 .year-picker button:disabled { opacity: .3; cursor: default; background: transparent; }
 #body .entry.prose {
