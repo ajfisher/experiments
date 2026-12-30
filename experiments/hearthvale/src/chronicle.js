@@ -10,36 +10,49 @@ class Chronicle {
     this.family = new Map();
     this.dirty = new Set();
     let through = -1;
+    this.firstEntry = v.news.at(-1)?.[0] ?? v.tick;
     for (const page of saved) {
       if (page.village !== this.village || !Number.isInteger(page.year) || page.year > Chronicle.decade(v.tick)) continue;
       // The snapshot is authoritative if the tab closed between writes.
       const rows = page.rows.filter(e => e[0] <= v.tick);
       const people = page.people.filter(p => (p.died ?? p.left) <= v.tick);
       if (rows.length) through = Math.max(through, rows.at(-1)[0]);
+      const original = rows.find(e => !e[5]);
+      if (original) this.firstEntry = Math.min(this.firstEntry, original[0]);
       this.chapters.set(page.year, { ...page, rows, people });
       for (const p of people) this.index(p);
     }
     this.replace = through < 0;
-    const oldest = v.news.at(-1)?.[0] ?? v.tick;
-    if (this.replace && oldest > 0) {
-      // Old snapshots lost the prose, but some dates are still on the deeds
-      // and in the parish roll. Never infer a biography from the seed.
-      const sim = typeof module === 'undefined' ? Village : require('./village');
-      const earlier = [];
-      for (const [id, house] of Object.entries(v.houses)) {
-        if (house.built > 0 && house.built < oldest)
-          earlier.push([house.built, v.map.sites[id].label + ' was built.', 0, Number(id), 0, 'deed']);
-      }
-      for (const g of [...v.graves, ...v.register]) {
-        if (g.died > 0 && g.died < oldest)
-          earlier.push([g.died, sim.name(g) + ' died aged ' + g.age + '.', g.id, null, 0, 'register']);
-      }
-      for (const entry of earlier.sort((a,b) => a[0] - b[0])) this.record(entry);
-    }
+    if (this.firstEntry > 0) this.recover(v);
     // Every tick is committed as a unit. Replay the recent tail if an
     // asynchronous write was still outstanding at the last page hide.
     for (const e of v.news.slice().reverse()) if (e[0] > through) this.record(e);
     for (const g of [...v.graves, ...v.register]) this.remember(g);
+  }
+
+  recover(v) {
+    // Only the year of a birth is known. Age advances in spring, and
+    // newcomers from outside the village do not have local parent links.
+    const sim = typeof module === 'undefined' ? Village : require('./village');
+    const add = (tick, text, id, site, source) => {
+      if (tick == null || tick < 0 || tick >= this.firstEntry) return;
+      const rows = this.chapters.get(Chronicle.decade(tick))?.rows || [];
+      if (rows.some(e => e[0]===tick && e[2]===id && e[3]===site && e[5]===source)) return;
+      this.record([tick, text, id, site, 0, source]);
+    };
+    for (const [id, house] of Object.entries(v.houses)) {
+      const label = v.map.sites[id].label;
+      if (house.built) add(house.built, label + ' was built.', 0, Number(id), 'deed');
+      if (house.changed) add(house.changed, label + ' changed hands.', 0, Number(id), 'keeper');
+      if (house.vacant) add(house.vacant, label + ' stood empty.', 0, Number(id), 'vacant');
+    }
+    for (const p of [...v.people, ...v.graves, ...v.register]) {
+      if (p.died) add(p.died, sim.name(p) + ' died aged ' + p.age + '.', p.id, null, 'register');
+      const year = sim.yearAt(p.died ?? v.tick) - p.age;
+      if (p.parents.length && year > 0 && year < sim.yearAt(this.firstEntry))
+        add((year-1)*60, sim.name(p) + ' was born in Year ' + year + '.', p.id, null, 'birth');
+    }
+    for (const year of this.dirty) this.chapters.get(year).rows.sort((a,b) => a[0] - b[0]);
   }
 
   chapter(tick) {
@@ -77,6 +90,17 @@ class Chronicle {
   }
   years() {
     return [...this.chapters].filter(([,p]) => p.rows.length).map(([year]) => year).sort((a,b) => a-b);
+  }
+  // One stop for each continuous gap, even on a very old shared visit.
+  ranges() {
+    const result = [];
+    let start = 1;
+    for (const year of this.years()) {
+      if (start < year) result.push({start, end: year-1, gap: true});
+      result.push({start: year, end: year+9});
+      start = year+10;
+    }
+    return result;
   }
   static open() {
     return new Promise((resolve, reject) => {

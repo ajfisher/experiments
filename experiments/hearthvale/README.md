@@ -1,6 +1,8 @@
 # Hearthvale
 
-An idle village simulation. Watch the windmill, choose a person from the green
+An idle village simulation. The controls take their colours from an illustrated
+parish almanac. Look for blossom, wheat, oak leaves and holly beside the year.
+Watch the windmill, choose a person from the green
 or **Villagers**, then **Follow** them to work. The **Encourage** menu gives a
 small bias to their next choices. Try **Go fishing** for an occasional trip
 to the water, or **Start an impromptu celebration** for a chance to lead a
@@ -11,8 +13,9 @@ or choose a place to fly to its residents, workers and visitors. **Chronicle**
 keeps a local archive by decade. **Facts** opens at the latest news and
 **Story** starts with the earliest record. Choose a span of years or use
 the arrows to turn the page. Select a linked name or place in either view.
-An older save can supply dated cottage deeds and parish records before
-its first surviving entry. Lost accounts of past events cannot be recovered.
+Earlier saves can supply cottage dates, recorded deaths and birth years
+calculated from the ages of villagers with known parents. The year picker
+marks missing spans. Lost accounts of past events cannot be recovered.
 **View family tree** opens a larger view with pan, zoom and links to
 relatives and memorials. Select a relative for details. **Trace branch**
 centres the tree on that person. Use the compass on their card to visit

@@ -355,6 +355,33 @@ async function run() {
       await show('saddle',null,riding());
       return;
     }
+    if (process.argv.includes('--almanac')) {
+      const V = require('./src/village'), v = V.create();
+      const art = new Set();
+      for (const [i, [width,height]] of [[1440,900],[360,800],[320,640],[844,390]].entries()) {
+        while (v.tick < 15*i) V.step(v);
+        await page.setViewportSize({width,height});
+        await visit(origin+(i%2 ? '' : '/')+await Share.encode(v));
+        assert.equal(await page.getAttribute('#seasonIcon','data-season'),V.seasons[i]);
+        art.add(await page.innerHTML('#seasonIcon'));
+        const clashes = await page.evaluate(() => {
+          const elements = ['time','nav','village','camera','tools','gathering']
+            .map(id => [id,document.getElementById(id).getBoundingClientRect()]);
+          const problems = [];
+          for (const [i,[id,r]] of elements.entries()) {
+            if (r.left<0 || r.right>innerWidth || r.top<0 || r.bottom>innerHeight) problems.push(id);
+            for (const [other,b] of elements.slice(i+1))
+              if (r.left<b.right && b.left<r.right && r.top<b.bottom && b.top<r.bottom) problems.push([id,other]);
+          }
+          return problems;
+        });
+        console.log(V.seasons[i],width,clashes);
+        assert.deepEqual(clashes,[]);
+        await shot('season-'+i);
+      }
+      assert.equal(art.size,4);
+      return;
+    }
     if (process.argv.includes('--archive')) {
       // Seed a disposable local save from a visit so pagehide cannot replace it.
       const V = require('./src/village'), v = V.create();
@@ -371,6 +398,11 @@ async function run() {
       await click('#back');
       assert.equal(await page.inputValue('#years'), '1');
       await shot('deeds');
+      const gap = page.locator('#years option').filter({hasText:'No records'}).first();
+      await page.selectOption('#years', await gap.getAttribute('value'));
+      assert.match(await page.innerText('.archive-source'),/No entries survive/);
+      assert.equal(await page.locator('.entry').count(),0);
+      await shot('gap');
       // A fresh playthrough keeps all the original entries and people.
       await visit(origin + '/' + visitCode);
       const expected = await page.evaluate(async () => {

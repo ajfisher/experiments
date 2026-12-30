@@ -1379,8 +1379,13 @@ test('older villages recover dated records only, then resume the local chronicle
   const old=rows.slice(0,-24);
   assert.ok(old.some(e=>e[5]==='register') && old.some(e=>e[5]==='deed'));
   for(const [tick,,id,site,,source] of old) {
-    assert.ok(tick>0 && tick<first);
-    assert.equal(tick,source==='deed' ? v.houses[site].built : V.relative(v,id).died);
+    assert.ok(tick>=0 && tick<first);
+    const p=V.relative(v,id);
+    if (source==='birth') {
+      assert.ok(p.parents.length);
+      assert.equal(V.yearAt(tick),V.yearAt(p.died ?? v.tick)-p.age);
+    } else if (source==='register') assert.equal(tick,p.died);
+    else assert.equal(tick,v.houses[site][{deed:'built',keeper:'changed',vacant:'vacant'}[source]]);
   }
   v.archive = book;
   const saved=structuredClone([...book.chapters.values()]);
@@ -1389,4 +1394,17 @@ test('older villages recover dated records only, then resume the local chronicle
   for(const y of book.years()) assert.deepEqual(resumed.chapters.get(y),book.chapters.get(y));
   const other = V.create(2718);
   assert.deepEqual(new Chronicle(other,saved).chapters,new Chronicle(other).chapters);
+});
+
+test('a gap in the local chronicle has a labelled span between surviving decades', () => {
+  const v=V.create();
+  const book=new Chronicle(v);
+  book.record([11*60,'A dated deed.',0,null,0,'deed']);
+  book.record([145*60,'A second deed.',0,null,0,'deed']);
+  book.record([214*60,'Market day.',0,null,0]);
+  assert.deepEqual(book.ranges(),[
+    {start:1,end:10}, {start:11,end:20},
+    {start:21,end:140,gap:true}, {start:141,end:150},
+    {start:151,end:210,gap:true}, {start:211,end:220},
+  ]);
 });

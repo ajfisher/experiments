@@ -13,13 +13,38 @@
 <div id="veil"></div>
 <div id="hud">
 <button id="village" class="glass" aria-label="Village and landscape" title="Village and landscape">
-<svg viewBox="0 0 64 64" id="seal" aria-hidden="true">
-<circle cx="32" cy="32" r="30" fill="#283e32" stroke="#c99f5b"/>
-<path fill="#edc778" d="M20 24a12 12 0 1 1 24 0v6H20z"/>
-<path fill="#384e3e" stroke="#cfa85f" d="M5 35l11-11 11 8 12-12 19 17-6 6H12z"/>
-<path fill="#162d25" stroke="#ecce90" stroke-linejoin="round" d="M19 36l13-13 15 14h-4v11H22V37z"/>
-<path fill="#efce8b" d="M24 37l8-9 9 9v10h-6v-9h-6v9h-5zM8 39l6-17 6 17h-4v6h-3v-6zm37 1 5-16 6 16h-4v5h-3v-5z"/>
-<path fill="none" stroke="#edc678" stroke-width="1.5" d="M11 47q17-4 38 4m-34 0 18 5m7-9 12-2"/>
+<svg id="seal" viewBox="0 0 80 80" aria-hidden="true">
+  <defs>
+    <clipPath id="roundel"><circle cx="40" cy="40" r="35"/></clipPath>
+    <linearGradient id="dawn" x2="0" y2="1">
+      <stop stop-color="#96b8ae"/><stop offset=".53" stop-color="#fbe3a7"/><stop offset="1" stop-color="#eba264"/>
+    </linearGradient>
+  </defs>
+  <circle cx="40" cy="40" r="38.5" fill="#233f33" stroke="#ecc278" stroke-width="1.5"/>
+  <g clip-path="url(#roundel)">
+    <path fill="url(#dawn)" d="M3 3h74v74H3z"/>
+    <circle cx="51" cy="26" r="12" fill="#fff5c4"/>
+    <path fill="#fff4d6" opacity=".65" d="M3 19q9 2 12-1t9 2l8 2H4zm45 5q7-1 11-3t6 0l10 2z"/>
+    <path fill="#86a38b" d="M2 42Q22 23 43 36Q73 23 81 31V78H1Z"/>
+    <path fill="#4d7860" d="M-1 34Q27 39 38 51Q51 44 79 37V81H1Z"/>
+    <path fill="#a6ae65" d="M2 60Q44 39 79 52V81H1Z"/>
+    <path fill="#ecd393" d="M45 50Q23 62 42 63T33 76H16Q58 68 33 65T45 50"/>
+    <path fill="#2f533e" d="M15 59v-5Q1 51 10 41q-1-11 5-11q4-7 9 4q5 2 2 10q2 8-8 9v6zm46-4v-9q-7-2-4-9q1-11 6-11q6 2 4 8q7 10-3 12l-1 9z"/>
+    <path fill="#89a75c" d="M9 45q-1-8 4-8q1-12 7-7q4 3-1 9l-6 1zM57 39q0-12 7-12q3 6-2 7z"/>
+    <g stroke="#523d29" stroke-width="1.35" stroke-linejoin="round">
+      <path fill="#fff0c4" d="M23 44l11-14 11 13v14H23z"/>
+      <path fill="#d1a66d" d="M45 43h14v11l-14 3z"/>
+      <path fill="#b46c42" d="M47 33V22h5v13z"/>
+      <path fill="#d28a44" d="M19 46l14-19 17 3 13 15-18 1-11-14-11 14z"/>
+      <path fill="#f9c974" stroke="none" d="M22 43l11-15 17 3 4 4-17-4-4-1z"/>
+      <path fill="#60412c" d="M30 57v-9q4-6 8 0v9zm19-9h5v4h-5zm-17-9h4v3h-4z"/>
+    </g>
+    <path stroke="#fff1d5" opacity=".72" stroke-width="2.5" fill="none" d="M49 20q4-2-5-5t-7-9"/>
+    <path stroke="#364f3e" fill="none" stroke-linecap="round" stroke-width="1.4" d="M18 19q4 0 5 3q1-4 5-5m-1-4q3 0 4 2l3-3"/>
+    <path fill="#355a3e" d="M7 52l10 8 6-3q2 6 9 6L16 74zm38 23q14-8 11-15l5 3q3-12 11-11l3 6z"/>
+    <path stroke="#efbe68" stroke-width="2" d="M18 56l5 10m1-6 1 6m35 2 3-11m-1 9 6-6"/>
+  </g>
+  <circle cx="40" cy="40" r="35" fill="none" stroke="#efd293"/>
 </svg>
 <span><strong><span id="name">Hearthvale</span><i data-icon="down"></i></strong>
 <span id="stats"><i data-icon="people"></i><span id="count"></span><b></b><i data-icon="house"></i><span id="homes"></span></span></span>

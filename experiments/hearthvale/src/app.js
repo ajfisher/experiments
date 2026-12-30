@@ -20,12 +20,37 @@
     play: 'M6 4l13 8-13 8z',
     compass: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.6 7.4l-3 6.2-6.2 3 3-6.2z',
     follow: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 1v6m0 10v6M1 12h6m10 0h6',
-    spring: 'M12 22V11Q11 3 2 3q0 9 10 9m0 4Q12 7 22 7q0 9-10 9',
-    summer:
-      'M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
-    autumn: 'M5 19Q0 6 20 3q2 20-15 16zm-3 3L15 9',
-    winter:
-      'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4M20 14l-4 1 1 4M4 14l4 1-1 4M20 10l-4-1 1-4',
+  };
+  // The date carries a botanical illustration like the corner of a calendar.
+  const branch = (content) =>
+    `<svg viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${content}</svg>`;
+  const blossom = (x,y,r) => `<g transform="translate(${x} ${y}) scale(${r})">
+    <path fill="#f8d9ca" d="M0-3C-6-14-11-3-5 0C-15 4-5 11-2 6C3 15 7 6 5 3C15 2 10-6 5-4Q5-11 0-3"/>
+    <path fill="#fff5db" d="M-1 1Q-7-2-5-5T1-2Q6-9 6-3L3 0Q12-1 6 4L2 2Q4 10-1 6L-2 3Q-10 7-6 2Z"/>
+    <circle r="2.5" fill="#e3a746"/></g>`;
+  const seasons = {
+    Spring: branch(`<path stroke="#dfb877" stroke-width="2" d="M9 45Q19 25 37 10M21 27Q25 17 16 9M16 34L37 27"/>
+      <path fill="#9eb974" d="M13 36Q0 32 4 19Q16 24 13 36M15 36Q28 31 32 42Q21 45 15 36M25 18Q21 6 31 3Q32 10 25 18M31 24Q38 12 46 18Q42 24 31 24"/>
+      <path stroke="#e2db92" d="M6 23L13 35M18 37L29 41M27 13L29 6"/>
+      ${blossom(35,10,.79)}${blossom(14,13,.99)}${blossom(34,29,.88)}
+      <circle fill="#ffe4ab" cx="26" cy="24" r="2"/>`),
+    Summer: branch(`<path stroke="#d6ae62" stroke-width="1.9" d="M11 46L34 7M12 43L11 14M18 40L39 26"/>
+      <path fill="#98a961" d="M12 45Q1 42 1 27Q11 32 12 45M16 44Q28 34 41 37Q34 44 16 44"/>
+      <g transform="rotate(30 28 17)" fill="#f0c064" stroke="#f8d690">
+      <path d="M28 8q-5-6 0-12q5 7 0 12"/>
+      ${[5,12,19].map(y=>`<path d="M27 ${y+8}q-7-2-6-10q7 4 6 10m2 1q8-4 7-11q-7 4-7 11"/>`).join('')}</g>
+      <path fill="#efd797" d="M11 20Q4 15 10 8Q15 13 11 20M13 25Q13 15 19 16Q19 22 13 25M23 35Q29 22 34 24Q32 32 23 35M36 29Q35 23 46 21Q44 29 36 29"/>`),
+    Autumn: branch(`<path stroke="#dfb877" stroke-width="2.2" d="M5 43L36 10M14 34L34 33"/>
+      <path fill="#cf7139" d="M14 33Q2 30 6 24L13 23Q3 9 17 14Q14 5 21 5L26 10Q34-2 39 7Q45 15 36 17Q48 25 32 26Q30 32 14 33"/>
+      <path fill="#edab51" d="M14 33Q1 32 6 24L14 24Q4 10 17 14Q17 2 23 7L25 12Q33-1 39 7Z"/>
+      <path stroke="#ffda91" stroke-width="1.45" d="M11 36L36 10M26 20L23 12M21 25L32 23M17 30L15 21"/>
+      <path fill="#d4a35a" d="M28 34Q26 41 38 45Q43 38 37 32Z"/>
+      <path fill="#996244" stroke="#ffda91" d="M26 37Q26 28 33 29Q39 30 40 34Z"/>`),
+    Winter: branch(`<path stroke="#d0bb8e" stroke-width="2" d="M6 42L37 8M18 29L14 9M11 37L35 33"/>
+      <path fill="#75a199" d="M17 26L7 22L9 18L4 11L11 12L14 4L18 11L24 11L19 18ZM21 34L31 27L33 31L44 30L39 38L41 44L32 40L29 43ZM25 21L25 9L29 10L34 1L37 8L45 8L40 15L43 20L33 18Z"/>
+      <path stroke="#dfefe6" stroke-width="2.6" d="M5 11L11 12L14 5M26 10L30 10L34 3M30 29L34 32L43 30"/>
+      <g fill="#d66651" stroke="#ffb594"><circle cx="18" cy="27" r="4"/><circle cx="26" cy="25" r="4"/><circle cx="23" cy="33" r="3.8"/></g>
+      <path stroke="#fff7e9" stroke-width="2" d="M16 25h2M24 23h2M21 31h2"/>`),
   };
   const icon = (id) =>
     `<svg viewBox="0 0 24 24" fill="${id === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${id === 'pause' ? 4 : 1.75}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id]}"/></svg>`;
@@ -126,7 +151,11 @@
     $('season').textContent = season;
     const weather = V.weather(v);
     $('date').title = [weather.summer,weather.winter].join(' · ');
-    $('seasonIcon').innerHTML = icon(season.toLowerCase());
+    const illustration = $('seasonIcon');
+    if (illustration.dataset.season !== season) {
+      illustration.innerHTML = seasons[season];
+      illustration.dataset.season = season;
+    }
     $('year').textContent = 'Year ' + V.yearAt(v.tick);
     const gathering = $('gathering');
     gathering.hidden = !v.gathering;
@@ -539,12 +568,13 @@
         .join('');
     } else if (panel === 'news') {
       title = 'Chronicle';
-      const years = archive.years();
+      const spans = archive.ranges();
+      const years = spans.map(s => s.start);
       const latest = years.at(-1);
       // Don't switch decades underneath someone halfway through a page.
       if (!force && scroll && chapter == null && $('years') && !pinned)
         chapter = Number($('years').value);
-      const year = chapter ?? (reading ? years[0] : latest);
+      const year = chapter ?? (reading ? spans.find(s=>!s.gap)?.start : latest);
       const index = years.indexOf(year);
       const rows = archive.chapters.get(year)?.rows || [];
       records = reading ? rows : rows.slice().reverse();
@@ -553,11 +583,18 @@
         seen = v.tick;
         $('dot').hidden = true;
       }
-      const ranges = years.map(y => {
-        const end = Math.min(y+9, V.yearAt(v.tick));
+      const ranges = spans.map(span => {
+        const y = span.start, end = Math.min(span.end, V.yearAt(v.tick));
         const label = end === y ? 'Year '+y : 'Years '+y+'–'+end;
-        return `<option value="${y}" ${y===year ? 'selected' : ''}>${label}</option>`;
+        return `<option value="${y}" ${y===year ? 'selected' : ''}>${label}${span.gap ? ' · No records' : ''}</option>`;
       });
+      const missing = spans[index]?.gap;
+      const earlier = missing || rows.some(e=>e[5]);
+      const origin = shared ? 'this share link' : 'the earlier save';
+      const context = earlier ? `<small class="archive-source">${missing
+        ? 'No entries survive for these years.'
+        : 'Earlier dates come from surviving household and parish records.'}
+        The journal in ${origin} begins in Year ${V.yearAt(archive.firstEntry)}.</small>` : '';
       const turn = (direction,footer=false) => {
         const to = years[index+direction];
         const label = direction < 0 ? 'Earlier years' : 'Later years';
@@ -567,19 +604,20 @@
       };
       const picker = years.length>1 ? `<div class="year-picker">${turn(-1)}
         <select id="years" aria-label="Chronicle years">${ranges.join('')}</select>${turn(1)}</div>` : '';
-      html =
+      html = '<div class="book-links">' +
         (v.gathering
-          ? `<button class="primary" data-place="${v.gathering[2]}">${$('gathering').innerHTML}</button>`
+          ? `<button class="primary" data-place="${v.gathering[2]}">${$('gathering').textContent}${icon('next')}</button>`
           : '') +
-        `<button class="outline" data-place="${v.map.yard}">${icon('book')}Visit the graveyard</button>` +
+        `<button class="outline" data-place="${v.map.yard}" aria-label="Visit the graveyard">${icon('book')}Graveyard</button></div>` +
         `<div class="editions" role="group" aria-label="Chronicle view">
           <button data-edition="facts" aria-pressed="${!reading}">Facts</button>
           <button data-edition="story" aria-pressed="${reading}">Story</button></div>` +
-        picker + entries
+        picker + context + entries
           .map(([t], i) => {
             const source = entries[i][5];
-            const date = V.seasons[V.seasonAt(t)] + ' · Year ' + V.yearAt(t) +
-              (source === 'deed' ? ' · Cottage deed' : source === 'register' ? ' · Parish register' : '');
+            const date = source === 'birth' ? 'Year ' + V.yearAt(t) + ' · From recorded age' :
+              V.seasons[V.seasonAt(t)] + ' · Year ' + V.yearAt(t) +
+              (source === 'register' ? ' · Parish register' : source ? ' · Cottage deed' : '');
             const heading = !reading || !i || source || entries[i-1][5] || Math.floor(entries[i - 1][0] / 15) !== Math.floor(t / 15);
             return `<div class="entry${reading ? ' prose' : ''}">${heading ? '<small>' + date + '</small>' : ''}<span></span></div>`;
           })
