@@ -79,6 +79,8 @@ async function run() {
       };
       find(()=>v.gathering?.[0]==='Feasting with' && v.gathering[3]-v.tick===10);
       await show('harvest',0);
+      for(let j=0;j<7;j++) V.step(v);
+      await show('departure',0);
       find(()=>V.vows(v));
       await show('ceremony',0);
       const riding=()=>v.people.find(p=>V.saddle(v,p,v.tick)===1 && p.arrive-v.tick>2);

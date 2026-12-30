@@ -712,7 +712,8 @@ const Village = ((land) => {
     return a.links[0][1];
   }
   // Guests finish their current walk before joining the group. Nothing teleports.
-  const invited = (v, p) => v.gathering?.[4].includes(p.id);
+  const invited = (v, p) => v.gathering?.[4].includes(p.id) &&
+    !(p.exit!=null && p.from===0 && p.to!==0 && p.depart>=v.gathering[3]-3);
   const attending = (v, p) => invited(v, p) && p.to === v.gathering[2] && p.arrive <= v.tick;
   function gather(v, kind, subject, site) {
     if (v.gathering) return;
@@ -744,6 +745,7 @@ const Village = ((land) => {
     v.gathering = [kind, subject.id, site, finish, ids];
     if (site===0) arrange(v,party);
     for (const p of party) {
+      if (p.to===0) delete p.exit;
       if (p.arrive <= v.tick) {
         const q = person(v, p.withId);
         if (q) q.withId = 0;
@@ -816,7 +818,41 @@ const Village = ((land) => {
         b.id,
       );
   }
+  // Twelve lanes lead away from the green. Two neighbours can travel
+  // abreast, with the next pair waiting a little further back.
+  function wayOut(v,slot) {
+    const lane=Math.floor(slot/4);
+    const gate=v.map.exits[lane][0].path[0];
+    const a=bearing(gate)+(slot%2?0.073:-0.073)+0.022*Math.sin(slot*1.71);
+    const radius=Math.min(4.1,Math.hypot(gate.x,gate.z))-(slot%4>=2?0.81:0.14)+Math.cos(slot*4.1)*0.09;
+    return {x:radius*Math.sin(a), z:radius*Math.cos(a),lane};
+  }
+  function journey(v,p) {
+    if (p.exit==null || p.from!==0 || p.to===0) return v.map.routes[p.from][p.to];
+    const start=wayOut(v,p.exit);
+    const route=v.map.exits[start.lane][p.to];
+    const gate=route.path[0];
+    return {path:[start,...route.path],length:route.length+Math.hypot(start.x-gate.x,start.z-gate.z)};
+  }
+  function disperse(v) {
+    const layout=green(v);
+    const open=Array.from({length:48},(_,slot)=>({slot,...wayOut(v,slot)}));
+    const used=new Map();
+    for (const [i,id] of v.gathering[4].entries()) {
+      const p=person(v,id);
+      if (!p || !attending(v,p)) continue;
+      const seat=layout.tables.length ? chairAt(layout,i) : position(v,p,v.tick);
+      const aim=layout.tables.length ? {x:Math.sign(seat.x)*2.21,z:seat.z} : seat;
+      const cost=q=>Math.hypot(aim.x-q.x,aim.z-q.z)+0.39*(used.get(q.lane)||0);
+      open.sort((a,b)=>cost(a)-cost(b));
+      const q=open.shift(), count=used.get(q.lane)||0;
+      used.set(q.lane,count+1);
+      p.exit=q.slot;
+      p.until=v.gathering[3]-3+count+(q.lane%3)+(p.id%2);
+    }
+  }
   function leave(v, p) {
+    if (p.to!==0) delete p.exit;
     const other = person(v, p.withId);
     if (other?.withId === p.id) other.withId = 0;
     p.withId = 0;
@@ -856,7 +892,7 @@ const Village = ((land) => {
       .find((q) => q?.died != null && stone(v, q) !== p.from);
     if (ancestor && roll(v) < 0.045) p.to = stone(v, ancestor);
     if (v.baskets.some(([id]) => id === p.id)) p.to = p.home;
-    if (invited(v, p)) p.to = v.gathering[2];
+    if (invited(v, p) && !(p.exit!=null && p.from===0)) p.to = v.gathering[2];
     // A single saddle horse can be out on loan. Its rider brings it back
     // before accepting another errand, even if a celebration has started.
     if (v.ride?.[0] === p.id) {
@@ -868,7 +904,7 @@ const Village = ((land) => {
     }
     p.depart = v.tick;
     const riding=v.ride?.[0]===p.id;
-    p.arrive = v.tick + (riding?2:0) + Math.max(1, Math.ceil(v.map.routes[p.from][p.to].length / (riding ? 2.15 : 1.65)));
+    p.arrive = v.tick + (riding?2:0) + Math.max(1, Math.ceil(journey(v,p).length / (riding ? 2.15 : 1.65)));
     p.until = p.arrive + 3 + Math.floor(roll(v) * 5);
     if (p.to === v.map.fishing && p.job === p.to && (p.arrive+p.id)%3 !== 0) p.until += 10;
     if (place(v,p).type === 'Landmark') p.until += 4;
@@ -1064,6 +1100,7 @@ const Village = ((land) => {
     }
     if (wedding(v) && v.gathering[3] - v.tick === 15)
       v.food = Math.max(0, v.food - 0.18 * v.gathering[4].length);
+    if (v.gathering?.[2]===0 && v.gathering[3]-v.tick===7) disperse(v);
     if (v.gathering && v.gathering[3] <= v.tick) v.gathering = null;
     for (const p of v.people) {
       if (p.age < 3) {
@@ -1110,8 +1147,36 @@ const Village = ((land) => {
     const open = Math.max(0, Math.min(1, crossing * 3, (1.18 - crossing) * 3));
     return { inside, open, progress: Math.min(1, crossing / 0.8), entering: elapsed < remaining };
   }
-  // Use the same personal space on shared paths and at stops. Relax
-  // coincident arrivals too, with walkers yielding to those standing still.
+  function walkFacing(pos,from,aim,k) {
+    // Look along the actual step while walking. A changing destination
+    // (e.g. a dance partner behind us) is only a gaze target at rest.
+    const heading=pos.heading ?? aim;
+    const diff=Math.atan2(Math.sin(heading-from),Math.cos(heading-from));
+    const weight=pos.heading==null ? k : Math.max(k,1-1.14/Math.max(1.14,Math.abs(diff)));
+    return from+diff*weight;
+  }
+  function advanceWalk(pos,previous,t) {
+    const elapsed=previous ? t-previous.t : Infinity;
+    if (elapsed>=0 && elapsed<0.5) {
+      const dx=pos.x-previous.x, dz=pos.z-previous.z;
+      const gap=Math.hypot(dx,dz);
+      const limit=elapsed*(pos.radius>0.5 ? 3.45 : 2.55);
+      if (gap>0) {
+        const f=Math.min(1,limit/gap,1-Math.exp(-elapsed*18));
+        pos.x=previous.x+dx*f;
+        pos.z=previous.z+dz*f;
+        if (elapsed && gap*f>elapsed*0.24) {
+          pos.moving=true;
+          pos.heading=Math.atan2(dx,dz);
+        }
+      }
+      if (!elapsed) {
+        pos.heading=previous.heading;
+        pos.moving=previous.moving;
+      }
+    }
+    return {x:pos.x,z:pos.z,t,heading:pos.heading,moving:pos.moving};
+  }
   function separate(crowd, constrain) {
     for (let pass = 0; pass < 16; pass++) {
       let changed = false;
@@ -1137,7 +1202,7 @@ const Village = ((land) => {
     }
   }
   function position(v, p, t) {
-    const route = v.map.routes[p.from][p.to];
+    const route = journey(v,p);
     const horse = mounted(v,p);
     const pause = horse && p.arrive-p.depart>2 ? 1 : 0;
     const progress = Math.max(0, Math.min(1, (t - p.depart - pause) / (p.arrive - p.depart - pause*2 || 1)));
@@ -1181,8 +1246,10 @@ const Village = ((land) => {
         const wait = Math.max(0,1-route.length*Math.min(progress,1-progress)/1.34);
         x += 0.43*wait;
       } else {
-      x += (Math.sin(p.id * 2.4)*radius*(1-lane) + Math.cos(angle)*0.26*lane)*distance;
-      z += (Math.cos(p.id * 2.4)*radius*(1-lane) - Math.sin(angle)*0.26*lane)*distance;
+        const width=p.exit!=null && p.from===0 ? radius*progress : radius;
+        const offset=0.26+(p.id%7)*0.017;
+        x += (Math.sin(p.id*2.4)*width*(1-lane)+Math.cos(angle)*offset*lane)*distance;
+        z += (Math.cos(p.id*2.4)*width*(1-lane)-Math.sin(angle)*offset*lane)*distance;
       }
     }
     const friend=playmate(v,p);
@@ -1267,12 +1334,37 @@ const Village = ((land) => {
         const before=route.path[mid-1] || route.path[mid+1];
         const after=route.path[mid+1] || before;
         if (before) {
-          const along=0.5+(a===origin?1:-1)*near/6.98;
+          // Unwrap the lane distance through zero. Using the lateral
+          // walking offset here would skip a section of the arc.
+          const signed=a===origin ? left : left-Math.hypot(b.x-a.x,b.z-a.z);
+          const along=ease(0.5+signed/6.98);
           const theta=turnTo(bearing(before),bearing(after),along);
-          const r=3.49-((tableTime?0:0.76)*Math.sin(Math.PI*along));
+          const r=3.49-((tableTime?0.13:0.76)*Math.sin(Math.PI*along));
           x=r*Math.sin(theta); z=r*Math.cos(theta);
         }
       }
+    }
+    if (p.exit!=null && p.to===0 && t>=p.arrive) {
+      const dest=wayOut(v,p.exit);
+      const leaving=attending(v,p);
+      const since=leaving ? 7-(v.gathering[3]-t) : 7;
+      const delay=((p.id*17)%13)/11;
+      const blend=ease((since-delay)/(3.27+(p.exit%4)*0.44));
+      if (leaving && (wedding(v) || feast(v))) {
+        // Peel directly away from the table at different times. Guests
+        // at its ends clear first, leaving the aisle free for others.
+        const seat=chairAt(green(v,t),v.gathering[4].indexOf(p.id));
+        const walk=ease((since-delay-(1.38-Math.abs(seat.x))*0.44)/3.18);
+        const across=ease(walk*1.61);
+        const clear=ease((walk-0.39)/0.61);
+        x=seat.x+(dest.x-seat.x)*across;
+        z=seat.z+(dest.z-seat.z)*clear;
+      } else {
+        x+=(dest.x-x)*blend;
+        z+=(dest.z-z)*blend;
+      }
+      angle=Math.atan2(dest.x-x,dest.z-z);
+      moving=blend>0 && blend<1;
     }
     // Keep feet on the pier even at the outermost mooring.
     const edge = v.map.bridge;
@@ -1307,7 +1399,7 @@ const Village = ((land) => {
     stone,
     graveAt, epitaph,
     attending,
-    threshold, separate, playmate,
+    threshold, separate, advanceWalk, walkFacing, playmate, journey,
     step,
     position,
     person,

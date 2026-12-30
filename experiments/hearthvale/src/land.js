@@ -601,7 +601,21 @@ const Land = (() => {
     const via = points.map(() => points.map((_, i) => i));
     for (const [a, b] of edges)
       dist[a][b] = dist[b][a] = hypot(points[a].x - points[b].x, points[a].z - points[b].z);
-    for (let k = 0; k < N; k++)
+    function walk(start,end) {
+      let i=start;
+      const path=[points[i]];
+      while(i!==end) {
+        i=via[i][end];
+        path.push(points[i]);
+      }
+      return {path,length:dist[start][end]};
+    }
+    // Process the central junction last so departures can also use
+    // the shortest path around the ring without re-entering the market.
+    let exits;
+    for (let pass = 1; pass <= N; pass++) {
+      const k=pass%N;
+      if (k===0) exits=ring.map(start=>sites.map(s=>walk(start,s.door)));
       for (let i = 0; i < N; i++)
         if (Number.isFinite(dist[i][k])) for (let j = 0; j < N; j++) {
           const d = dist[i][k] + dist[k][j];
@@ -610,17 +624,8 @@ const Land = (() => {
             via[i][j] = via[i][k];
           }
         }
-    const routes = sites.map((a) =>
-      sites.map((b) => {
-        let i = a.door;
-        const path = [points[i]];
-        while (i !== b.door) {
-          i = via[i][b.door];
-          path.push(points[i]);
-        }
-        return { path, length: dist[a.door][b.door] };
-      }),
-    );
+    }
+    const routes=sites.map(a=>sites.map(b=>walk(a.door,b.door)));
     const fair = random(seed ^ 22591);
     const specialStall = coast ? 'fish' : high ? 'wool' : ['bread', 'pottery', 'herbs'][seed % 3];
     const stalls = [
@@ -629,7 +634,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
+      exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,

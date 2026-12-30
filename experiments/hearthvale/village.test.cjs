@@ -767,3 +767,76 @@ test('a thriving town opens a second staffed inn and bakery and remains shareabl
   const copy=await Share.decode(await Share.encode(v));
   assert.equal(Share.pack(copy),Share.pack(v));
 });
+
+test('large groups leave by different lanes in waves and keep those paths on reload',()=>{
+  const v=V.create();
+  for (let i=0;i<6500;i++) {
+    V.step(v);
+    const guests=v.people.filter(p=>p.exit!=null && p.to===0 && V.attending(v,p));
+    if(guests.length<30) continue;
+    assert.ok(new Set(guests.map(p=>p.until)).size>=4);
+    assert.ok(new Set(guests.map(p=>Math.floor(p.exit/4))).size>=7);
+    const copy=Share.unpack(Share.pack(v));
+    const end=v.gathering[3];
+    let n=0;
+    const last=new Map();
+    while(v.tick<end+7) {
+      for(let j=0;j<30;j++){
+        const t=v.tick+j/30;
+        const crowd=guests.map(p=>V.position(v,p,t));
+        V.separate(crowd);
+        for (const [i,pos] of crowd.entries()) {
+          const before=last.get(i);
+          last.set(i,V.advanceWalk(pos,before,t));
+          if (before) assert.ok(Math.hypot(pos.x-before.x,pos.z-before.z)<0.086);
+        }
+      }
+      V.step(v); V.step(copy);
+      for(const p of guests) if(p.depart===v.tick && p.from===0 && p.exit!=null) {
+        n++;
+        assert.ok(!V.journey(v,p).path.includes(v.map.points[0]));
+      }
+    }
+    assert.equal(Share.pack(copy),Share.pack(v));
+    assert.ok(n>=guests.length-2);
+    return;
+  }
+  assert.fail('Expected a large gathering');
+});
+
+test('motion in repeated weddings and feasts faces forward without two post-supper queues', () => {
+  const v=V.create();
+  while(v.tick<10000) V.step(v);
+  let weddings=0, feasts=0, steps=0, mostInLine=0;
+  for(let i=0;i<5000 && (weddings<2 || feasts<2);i++) {
+    V.step(v);
+    const stage=V.green(v);
+    if (!stage.tables.length || stage.age!==0) continue;
+    if (V.weddingPhase(v)) weddings++;
+    else feasts++;
+    const tracks=new Map(), end=v.gathering[3], ids=v.gathering[4];
+    for(;v.tick<end+5;V.step(v)) for(let f=0;f<12;f++) {
+      const t=v.tick+f/12, layout=V.green(v,t);
+      const tables=layout.cover>0.1 ? layout.tables.map(z=>Land.box({x:0,z},1.66,0.35)) : [];
+      const crowd=v.people.filter(p=>ids.includes(p.id)).map(p=>({...V.position(v,p,t),p}));
+      const avoid=a=>Land.keepClear(a,tables);
+      crowd.forEach(avoid);
+      V.separate(crowd,avoid);
+      let inLine=0;
+      for(const a of crowd) {
+        const prev=tracks.get(a.p.id), next=V.advanceWalk(a,prev,t);
+        const target=layout.dining ? (ids.indexOf(a.p.id)%2 ? Math.PI : 0) : a.angle;
+        next.yaw=V.walkFacing(a,prev?.yaw??target,target,0.596);
+        tracks.set(a.p.id,next);
+        if (!prev || Math.hypot(a.x,a.z)>4.5) continue;
+        if (end-t<6 && Math.abs(Math.abs(a.x)-2.19)<0.08) inLine++;
+        const dx=a.x-prev.x, dz=a.z-prev.z;
+        if (Math.hypot(dx,dz)<0.04) continue;
+        assert.ok(dx*Math.sin(next.yaw)+dz*Math.cos(next.yaw)>0);
+        steps++;
+      }
+      mostInLine=Math.max(mostInLine,inLine);
+    }
+  }
+  assert.ok(steps>1000 && weddings>=2 && feasts>=2 && mostInLine<10);
+});

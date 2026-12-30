@@ -490,9 +490,9 @@ function valleyView(canvas, onPick, onPan) {
       if (p.age < 3) continue;
       const pos = V.position(v, p, t);
       const lot = V.delivery(v, p), order = v.baskets.find(([id]) => id === p.id);
-      pos.basket = (lot != null || !!order) && !V.attending(v, p) && !layout.tables.length;
+      pos.basket = p.exit==null && (lot != null || !!order) && !V.attending(v, p) && !layout.tables.length;
       const errand = V.marketTask(v,p);
-      if (errand && lot == null && !order && !layout.tables.length) {
+      if (errand && p.exit==null && lot == null && !order && !layout.tables.length) {
         const stall = v.map.stalls[2];
         const mix = clamp(Math.min(t-p.arrive, p.until-t)/1.5, 0, 1);
         pos.stall = stall;
@@ -516,7 +516,9 @@ function valleyView(canvas, onPick, onPan) {
     for (const p of v.people) {
       const g = people.get(p.id);
       if (!g) continue;
-      let { x, z, angle, moving, work, stall, basket } = offsets.get(p.id);
+      const pos=offsets.get(p.id);
+      g.userData.walk=V.advanceWalk(pos,g.userData.walk,t);
+      let { x, z, angle, moving, work, stall, basket } = pos;
       let y = v.map.ground(x, z);
       const boat = V.afloat(v,p,t);
       if (boat) {
@@ -613,17 +615,16 @@ function valleyView(canvas, onPick, onPan) {
           : look
             ? Math.atan2(look.x - x, look.z - z)
             : p.id * 2.4 + Math.PI;
-      g.rotation.y +=
-        Math.atan2(Math.sin(facing - g.rotation.y), Math.cos(facing - g.rotation.y)) *
-        (changed ? 1 : k * 1.13);
+      const onFoot=!boat && !picnic && !smithing && !crossing && !seated && !working;
+      g.rotation.y=V.walkFacing(onFoot?pos:{},g.rotation.y,facing,changed?1:Math.min(1,k*1.13));
       if (mounted) horse.rotation.y=g.rotation.y;
       const size = p.age < 16 ? 0.54 + p.age * 0.027 : 1;
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
-        mount, playing: !!V.playmate(v,p), boat, picnic, mounted, smithing, basket, vows: gathering && V.vows(v), seated, moving: moving && !mounted, casting, gathering: gathering && !layout.label && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
+        mount, playing: !!V.playmate(v,p), boat, picnic, mounted, smithing, basket, vows: gathering && V.vows(v), seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
-        meal: V.meal(v, p),
+        meal: moving ? null : V.meal(v, p),
         soil: working ? v.map.level(x + Math.sin(angle)*0.31, z + Math.cos(angle)*0.31) + 0.029 : y,
       });
     }

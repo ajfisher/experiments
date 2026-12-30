@@ -17,7 +17,7 @@ const Share = ((land, sim) => {
       v.built,
       v.project ? [v.project.id, v.project.work] : null,
       v.news,
-      v.people.map((p) => keys.map((k) => p[k])),
+      v.people.map(p => keys.map(k => p[k]).concat(p.exit==null ? [] : [p.exit])),
       v.graves.map((p) => memorialKeys.map((k) => p[k])),
       v.gathering,
       v.map.revision,
@@ -124,8 +124,12 @@ const Share = ((land, sim) => {
     }
     const visible = (i) => built.includes(i) || i === project?.id;
     for (const row of rows) {
-      check(Array.isArray(row) && row.length === keys.length - (legacy ? 3 : 0));
+      check(Array.isArray(row) && (legacy ? row.length===keys.length-3 : [keys.length,keys.length+1].includes(row.length)));
       const p = Object.fromEntries(keys.map((k, i) => [k, row[i]]));
+      if (row.length>keys.length) {
+        check(int(row[keys.length],47) && (p.from===0 || p.to===0));
+        p.exit=row[keys.length];
+      }
       if (legacy) Object.assign(p, { parents: [], partner: 0, trade: p.job });
       check(validFamily(p));
       check(
