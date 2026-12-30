@@ -539,12 +539,15 @@ function valleyView(canvas, onPick, onPan) {
       mesh.scale.set(0.68+0.32*f,Math.max(0.001,f),0.68+0.32*f);
     };
     barriers.push(Land.box({x:-2.96,z:-1.55},0.52,0.49));
+    const fixed=v.map.rails.filter(rail=>
+      buildings.has(rail.id) || v.map.sites[rail.id].type==='Cottage');
     green.stalls.forEach((mesh,i)=>{
       const f=ramp(i*0.16,0.68+i*0.16,layout.market);
       unfold(mesh,f);
       if (i===0) mesh.position.z=v.map.stalls[2].z+(1-f)*1.41;
-      if (f>0.1) barriers.push(Land.box(mesh.position,0.83,i?0.35:0.62));
+      if (f>0.1) fixed.push(Land.marketBox(mesh.position,i===0,mesh.scale.x));
     });
+    barriers.push(...fixed);
     if (green.arch) unfold(green.arch,layout.arch);
     green.tables.forEach((mesh,i)=>{
       const f=ramp(i*0.1,0.7+i*0.1,layout.cover);
@@ -562,8 +565,9 @@ function valleyView(canvas, onPick, onPan) {
         const stall = v.map.stalls[2];
         const mix = clamp(Math.min(t-p.arrive, p.until-t)/1.5, 0, 1);
         pos.stall = stall;
-        pos.x += (stall.x + (p.id%3-1)*0.44 - pos.x)*mix;
-        pos.z += (stall.z + (errand.startsWith('Selling') ? 0.88 : -0.84) - pos.z)*mix;
+        const selling=errand.startsWith('Selling');
+        pos.x += (stall.x + (selling ? 1.08 : (p.id%3-1)*0.44) - pos.x)*mix;
+        pos.z += (stall.z + (selling ? -0.18 : -0.96) - pos.z)*mix;
       }
       if (pos.basket && p.to === 0 && !pos.moving && !V.attending(v, p)) {
         const stall = v.map.stalls[lot ?? order[1]];
@@ -597,8 +601,12 @@ function valleyView(canvas, onPick, onPan) {
       const pos=offsets.get(p.id);
       // A smoothed step must not cut a corner of the bridleway or
       // interpolate a pedestrian back through the moving horse.
+      if (!pos.horse && pos.previous && t>pos.previous.t) Land.detour(pos,pos.previous,fixed);
       const walk=V.advanceWalk(pos,pos.horse ? null : g.userData.walk,t);
-      if (horseBox && !pos.horse) Land.keepClear(pos,[horseBox]);
+      if (!pos.horse) {
+        Land.keepClear(pos,fixed);
+        if (horseBox) Land.keepClear(pos,[horseBox]);
+      }
       g.userData.walk={...walk,x:pos.x,z:pos.z};
       let { x, z, angle, moving, work, stall, basket } = pos;
       let y = v.map.ground(x, z);

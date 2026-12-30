@@ -518,8 +518,8 @@ const Village = ((land) => {
     if (mounted(v,p)) return v.tick-p.depart<mountingTime(p) ? 'Mounting the horse' :
       p.arrive-v.tick<=mountingTime(p) ? 'Dismounting' : 'Riding to ' + place(v,p).label;
     if (p.age < 3) return 'Being cared for at home';
-    if (p.stool!=null && v.tick-p.arrive<1) return 'Finding a seat at the inn';
-    if (p.stool!=null && p.until-v.tick<=1) return 'Leaving the table';
+    if (!other && p.stool!=null && v.tick-p.arrive<1) return 'Finding a seat at the inn';
+    if (!other && p.stool!=null && p.until-v.tick<=1) return 'Leaving the table';
     const grave = graveAt(v, p.to);
     if (!attending(v, p) && !other) {
       const lot = delivery(v, p), order = v.baskets.find(([id]) => id === p.id);

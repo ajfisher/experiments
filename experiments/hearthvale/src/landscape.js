@@ -395,11 +395,8 @@ const Landscape = (() => {
         }
       }
     }
-    for (const sign of [-1, 1]) {
-      Models.fence(b, pos(2.89 * sign, -2.62), pos(2.89 * sign, 2.57));
-      Models.fence(b, pos(2.89 * sign, 2.57), pos(0.85 * sign, 2.57));
-    }
-    Models.fence(b, pos(-2.89, -2.62), pos(2.89, -2.62));
+    for (const rail of map.rails) if (rail.id===s.id)
+      Models.fence(b,...rail.ends.map(([x,z])=>pos(x,z)));
     const group = new T.Group();
     group.userData.site = s.id;
     const crop = stalks.mesh(false);
@@ -635,8 +632,8 @@ const Landscape = (() => {
           z = s.z - sin(s.angle) * u + cos(s.angle) * v;
         return [x, map.level(x, z), z];
       };
-      Models.fence(b, corner(-1.53, -1.72), corner(1.55, -1.72));
-      Models.fence(b, corner(-1.53, -1.72), corner(-1.53, 0.28));
+      for (const rail of map.rails) if (rail.id===s.id)
+        Models.fence(b,...rail.ends.map(([x,z])=>corner(x,z)));
     }
     // A grazing flock occupies the pasture between the two outer lanes.
     const flock = [];

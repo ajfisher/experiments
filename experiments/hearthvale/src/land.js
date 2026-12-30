@@ -89,6 +89,47 @@ const Land = (() => {
     return box({x:(p.x+q.x)/2,z:(p.z+q.z)/2,angle:atan2(q.x-p.x,q.z-p.z)},
       r,hypot(q.x-p.x,q.z-p.z)/2);
   }
+  // Protect the shafts as one unit. The gap between the two handles
+  // is too narrow to use as a lane, even for children.
+  function marketBox(pos,cart,scale=1) {
+    return cart ? box(pos,0.79*scale,1.14*scale,0,0.47*scale)
+      : box(pos,1.04*scale,0.39*scale,0.19*scale,0);
+  }
+  // Clip a walking segment against an oriented, padded rectangle. A
+  // point test alone lets a smoothed or accelerated step cross a rail.
+  function crosses(a,b,wall,pad) {
+    const x=a.x-wall.x, z=a.z-wall.z, dx=b.x-a.x, dz=b.z-a.z;
+    const u=x*wall.c-z*wall.a, w=x*wall.a+z*wall.c;
+    const du=dx*wall.c-dz*wall.a, dw=dx*wall.a+dz*wall.c;
+    const r=wall.rx+pad, h=wall.rz+pad;
+    if ((Math.abs(u)<r && Math.abs(w)<h) || (Math.abs(du)<1e-8 && Math.abs(u)>=r) ||
+        (Math.abs(dw)<1e-8 && Math.abs(w)>=h)) return false;
+    const x0=(-r-u)/(du||1e-12),x1=(r-u)/(du||1e-12);
+    const z0=(-h-w)/(dw||1e-12),z1=(h-w)/(dw||1e-12);
+    return Math.max(0,Math.min(x0,x1),Math.min(z0,z1))<Math.min(1,Math.max(x0,x1),Math.max(z0,z1));
+  }
+  function detour(pos,prev,boxes) {
+    if (!prev || pos.horse || Math.abs(pos.x-prev.x)+Math.abs(pos.z-prev.z)<0.003) return;
+    const pad=(pos.radius||0.24)-0.015;
+    const wall=boxes.find(b=>crosses(prev,pos,b,pad));
+    if (!wall) return;
+    const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+    const corners=[];
+    for (const i of [-1,1]) for (const j of [-1,1]) {
+      const u=(wall.rx+pad+0.075)*i, w=(wall.rz+pad+0.075)*j;
+      corners.push({x:wall.x+wall.c*u+wall.a*w,z:wall.z-wall.a*u+wall.c*w});
+    }
+    let best=Infinity, via;
+    for (const a of corners) {
+      if (dist(prev,a)<0.015 || boxes.some(b=>crosses(prev,a,b,pad))) continue;
+      for (const b of corners) {
+        if (crosses(a,b,wall,pad) || crosses(b,pos,wall,pad)) continue;
+        const score=dist(prev,a)+dist(a,b)+dist(b,pos);
+        if (score<best) { best=score; via=a; }
+      }
+    }
+    if (via) { pos.x=via.x; pos.z=via.z; }
+  }
   function keepClear(p, boxes) {
     for (const b of boxes) {
       const dx=p.x-b.x, dz=p.z-b.z;
@@ -435,6 +476,7 @@ const Land = (() => {
     edges.push([ring[11], ring[0]]);
     // Streets grow out from the green. A plot faces its street, including on
     // the far side of a bend. All walks end outside the front door.
+    const fieldSide=new Map();
     let southernLane, northernLane, eastEnd;
     for (const [spoke, rows] of [
       [
@@ -475,6 +517,7 @@ const Land = (() => {
         if (spoke===3) eastEnd=near;
         for (const side of [-1, 1]) {
           const [t, req] = row.slice(side < 0 ? 0 : 2);
+          if (t==='Field') fieldSide.set(sites.length,spoke===3 || spoke===0 ? -side : side);
           const w = (t === 'Field' ? 3.45 : 2.5) + jitter(0.2);
           plot(
             t,
@@ -534,14 +577,27 @@ const Land = (() => {
     plot('Brewhouse', 9.62, -7.19, lane, 24, 0.1);
     const meadow = node(11.45, -4.83, lane);
     plot('Pasture', 12.15, -7.45, meadow, 26, -0.14);
-    // Keep a continuous lane along the paddock. A jittered outer field
-    // fence can otherwise block the gate or cut across the eastern lane.
-    for (const s of sites) {
-      if (s.type!=='Field' || s.x<12.4 || Math.abs(s.z)>9) continue;
-      s.x=16.72;
-      s.z=Math.sign(s.z)*3.54;
-      s.angle=s.z>0 ? PI : 0;
-      Object.assign(points[s.door], {x:s.x, z:Math.sign(s.z)*0.89});
+    // Move the junction and both gateposts with each field. Offsetting
+    // a field alone leaves a diagonal public path across the crop rows.
+    for (const s of sites.filter(s=>s.type==='Field')) {
+      const spur=edges.find(([,b])=>b===s.door);
+      const lane=spur[0];
+      const centre=points[lane];
+      const east=lane===eastEnd;
+      const sign=fieldSide.get(s.id);
+      if (east) {
+        Object.assign(centre,{x:16.72,z:0});
+        Object.assign(s,{x:16.72,z:sign*3.54,angle:sign>0 ? PI : 0});
+      } else {
+        const north=lane===northernLane;
+        Object.assign(centre,{x:north ? 0.36 : 0,z:north ? -15.45 : 15.78});
+        Object.assign(s,{x:centre.x+sign*3.64,z:centre.z,angle:-sign*PI/2});
+      }
+      Object.assign(points[s.door],{x:s.x+2.65*sin(s.angle),z:s.z+2.65*cos(s.angle)});
+    }
+    for (const [lane,x,z] of [[eastEnd,12.83,0],[northernLane,0.36,-11.94],[southernLane,0,12.07]]) {
+      const link=edges.find(([,b])=>b===lane);
+      link[0]=node(x,z,link[0]);
     }
     const easternLane = node(11.84, 6.17, node(8.58,5.46,junction));
     const stableGate = node(14.28, 7.16, easternLane);
@@ -550,7 +606,7 @@ const Land = (() => {
     const trail = node(17.38, 7.16, stableGate);
     const stile = node(16.91, 11.65, trail);
     const walks = [];
-    for (const [x,z,near,angle] of [[14.25,14.15,stile,Math.PI],[16.6,-8.47,meadow,-0.29]]) {
+    for (const [x,z,near,angle] of [[14.25,14.15,stile,Math.PI],[16.6,-8.47,node(13.02,-6.91,meadow),-0.29]]) {
       const i = walks.length;
       walks.push(sites.length);
       plot('Landmark',x,z,near,0,angle);
@@ -596,8 +652,9 @@ const Land = (() => {
     const bridgeLandings = [box({x:bx-0.8,z:bz},1.37,1.09)];
     if (creek) bridgeLandings.push(box({x:0,z:creek(0)},1.07,2.45));
     reserved.push(...bridgeLandings);
+    const crofts=sites.filter(s=>s.type==='Field').map(s=>box(s,2.92,2.65));
+    reserved.push(...crofts);
     for (const s of sites) {
-      if (s.type === 'Field') reserved.push(box(s,1.76,2.17));
       if (s.type === 'Pasture') reserved.push(box(s,1.59,0.91));
     }
     for (const id of terracePlots) {
@@ -641,6 +698,7 @@ const Land = (() => {
         if (creek && (near.z-creek(near.x))*(here.z-creek(here.x))<0) continue;
         if ([0.25,0.5,0.75,1].some(f=>river(near.x+(end.x-near.x)*f,near.z+(end.z-near.z)*f)<0.1)) continue;
         const spur=strip(near,end,0.29);
+        if (crofts.some(b=>overlaps(spur,b))) continue;
         if (overlaps(spur,box(here,rx,rz),tight ? -0.05 : 0.18) || footprints.some(b=>overlaps(spur,b,tight ? -0.07 : 0))) continue;
         if ([1,-1].some(k=>[1,-1].some(j=>{
           const p=box(here,0,0,k*rx,j*rz);
@@ -686,6 +744,32 @@ const Land = (() => {
         plot('Field',x,side*3.54,eastEnd,39+i*24+(side>0?12:0),side===1?PI:0);
         sites.at(-1).earliest=64;
       }
+    }
+    // Rails have actual gaps for workers entering fields and the paddock.
+    // The renderer uses the same endpoints to build the visible fences.
+    const rails=[];
+    for (const s of sites) {
+      const rail=(a,b,c,d)=>{
+        const p=box(s,0,0,a,b),q=box(s,0,0,c,d);
+        rails.push({...strip(p,q,0.054),id:s.id,ends:[[a,b],[c,d]]});
+      };
+      if (s.type==='Cottage' && s.id<outskirts && !s.terrace) {
+        rail(-1.53,-1.72,1.55,-1.72);
+        rail(-1.53,-1.72,-1.53,0.28);
+      }
+      for (const sign of [-1,1]) {
+        if (s.type==='Pasture') rail(sign*0.64,0.68,sign*1.56,0.68);
+        if (s.type==='Stables') {
+          rail(sign*2,1.39,sign*2,-1.73);
+          rail(sign*2,1.39,sign*0.62,1.39);
+        }
+        if (s.type==='Field') {
+          rail(2.89*sign,-2.62,2.89*sign,2.57);
+          rail(2.89*sign,2.57,0.85*sign,2.57);
+        }
+      }
+      if (s.type==='Field') rail(-2.89,-2.62,2.89,-2.62);
+      if (s.type==='Stables') rail(-2,-1.733,2,-1.733);
     }
     // Grade a small terrace for furniture and its users. Match the actual
     // terrain mesh and foot heights, feathering the edge into the hillside.
@@ -773,7 +857,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
+      rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,
@@ -797,6 +881,6 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, innTable, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear };
+  return { make, innTable, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
 })();
 if (typeof module !== 'undefined') module.exports = Land;

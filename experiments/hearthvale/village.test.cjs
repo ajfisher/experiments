@@ -344,8 +344,9 @@ test('fishers take their lines to a dry platform over water in every landscape',
     const v = V.create(1729, kind);
     const worker = v.people.find((p) => p.job === v.map.fishing);
     assert.equal(V.role(v, worker), 'Fisher');
+    // A visit can also be a net trip or a conversation on the pier.
     let trips = 0;
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 600; i++) {
       V.step(v);
       if (V.action(v, worker) === 'Casting a line') {
         const { x, y, z } = V.position(v, worker, v.tick);
@@ -635,6 +636,16 @@ test('the inn table and every stool rest on their terrace in all landscapes', ()
 test('fitted plots leave lanes and bridge landings clear and keep walkers outside walls', () => {
   for (let seed=0;seed<100;seed++) for (let kind=0;kind<3;kind++) {
     const m=Land.make(seed,kind);
+    for (const s of m.sites.filter(s=>s.type==='Field')) {
+      const rails=m.rails.filter(b=>b.id===s.id);
+      assert.equal(rails.length,5);
+      for (const [a,b] of m.edges) {
+        const road=Land.strip(m.points[a],m.points[b],0.22);
+        assert.ok(rails.every(f=>!Land.overlaps(f,road)),[seed,kind,s.id,a,b].join('/'));
+      }
+      const gate=Land.strip(m.points[s.door],s,0.4);
+      assert.ok(rails.every(f=>!Land.overlaps(f,gate)));
+    }
     for (const id of [m.yard,m.annex]) {
       const yard=Land.box(m.sites[id],2.52,2.35);
       for (const wall of m.footprints) {
@@ -984,4 +995,21 @@ test('inn guests walk around the table, turn and keep their seats through a relo
     return;
   }
   assert.fail('No seated visitor');
+});
+
+test('market walkers go round both cart shafts and the barrel beside the stall',()=>{
+  const cart=Land.marketBox({x:0,z:0},true);
+  const counter=Land.marketBox({x:0,z:0},false);
+  for(const [b,axis] of [[cart,1.28],[counter,0]]) {
+    let prev={x:-2,z:axis,t:0};
+    for(let i=1;i<=120;i++) {
+      const p={x:2,z:axis,radius:0.24};
+      Land.detour(p,prev,[b]);
+      const next=V.advanceWalk(p,prev,i/20);
+      assert.ok(!Land.crosses(prev,next,b,0.2));
+      assert.ok(!Land.overlaps(b,Land.box(next,0.19,0.19)));
+      prev=next;
+    }
+    assert.ok(prev.x>1.96);
+  }
 });
