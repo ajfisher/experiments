@@ -6,6 +6,10 @@ From the collection root, run `make feedback NAME=hearthvale`. Open
 
 - Press **N** or choose **Note** to start a note. The preview captures the
   context at that instant. The game continues to run.
+- Hearthvale shows the active landscape and seed on the draft. Each note
+  and follow-up logs the seed, landscape name and kind, map revision and
+  simulation tick. Taking a screenshot refreshes these details. This also
+  works when visiting another village through a share link.
 - Type or choose **Dictate**. If offered, choose **Install English** once,
   then **Dictate** again and allow microphone access. **Stop** ends listening
   so you can edit the transcript. A browser without on-device recognition
@@ -64,6 +68,10 @@ for a given ID. Use `required` with a question. `DONE=0123456789ab` still works.
 
 The log is `.local/feedback/<slug>.jsonl` in the current worktree. It's ignored
 by Git, outside the served directory and never included in a share link.
+To recreate the Hearthvale map from a note's `context`, use
+`Village.create(Number(context.seed), Number(context.kind), Number(context.revision))`.
+The tick helps locate the reported moment. Player choices can alter later
+events and the log contains no save or share code.
 It contains saved text, an ID, timestamps, project, dictation flag, viewport
 and optional context. The loopback preview exposes just the ID,
 text, current status, attachment names, message and update time to its queue via a GET with
@@ -80,7 +88,8 @@ Choose a different built experiment via `NAME`. The preview reads files from
 DOM overlay and server live here, independent of the game source, hosted
 build and offline export. Without an adapter the overlay records just the
 opening time and viewport alongside the note. Add an entry in `adapters` in
-`overlay.js` for extra labels. Use only explicit display labels, avoiding
+`overlay.js` for extra labels. Use only explicit display labels or fields
+allowlisted by a preview adapter, avoiding
 private content, form fields, storage and URL fragments. Hearthvale includes
 the village, season, year, population, homes, playback, open panel and any
 selected resident's activity and follow state.

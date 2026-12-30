@@ -9,6 +9,7 @@
       const panel = document.querySelector('#panel:not([hidden])');
       return {
         village: label('#name'),
+        ...window.previewVillage?.(),
         date: [label('#season'), label('#year')].join(', '),
         population: label('#count'),
         homes: label('#homes'),
@@ -171,6 +172,11 @@
     $('#status').toggleAttribute('data-error', error);
   }
   let capturing = false;
+  function showContext() {
+    const { village, seed, landscape, date, panel } = draft.context;
+    $('#where').textContent = [village || project, landscape, seed && 'Seed ' + seed, date, panel]
+      .filter(Boolean).join(' · ');
+  }
   function picture() {
     const src = draft?.image;
     $('#picture').hidden = !src;
@@ -215,8 +221,7 @@
         if (src.length > 2000023 || !src.startsWith('data:image/jpeg;base64,')) throw Error();
         draft.image = src;
         draft.context = capture();
-        const { village, date, panel } = draft.context;
-        $('#where').textContent = [village || project, date, panel].filter(Boolean).join(' · ');
+        showContext();
         picture();
         status('Attached to this draft. Save a note to store it locally.');
       } catch {
@@ -469,8 +474,7 @@
     else if (!draft.reopen) input.placeholder = 'What did you notice?';
     $('form strong').textContent = draft.reopen ? 'Add a follow-up' : 'Playtest note';
     $('#save').textContent = draft.reopen ? 'Reopen note' : 'Save note';
-    const { village, date, panel } = draft.context;
-    $('#where').textContent = [village || project, date, panel].filter(Boolean).join(' · ');
+    showContext();
     launch.hidden = true;
     form.hidden = false;
     picture();

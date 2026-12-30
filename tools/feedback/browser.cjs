@@ -25,7 +25,7 @@ async function run() {
     const hearthvale = project === 'hearthvale';
     if (hearthvale) {
       for (const file of ['dist/hearthvale/index.html', 'exports/Hearthvale.html']) {
-        if (fs.existsSync(file)) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\/_feedback\/|previewFrame/);
+        if (fs.existsSync(file)) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\/_feedback\/|previewFrame|previewVillage/);
       }
     }
     const overlay = page.locator('aside:has(#launch)');
@@ -44,7 +44,18 @@ async function run() {
       await overlay.getByText('No matching notes.').waitFor();
       await filter.selectOption('done');
       await overlay.locator('article[data-state=done]').waitFor();
+      if (hearthvale) {
+        // A visiting village can use an older layout than the local save.
+        const Village = require('../../experiments/hearthvale/src/village');
+        const Share = require('../../experiments/hearthvale/src/share');
+        const visit = Village.create(4294967295,2,0);
+        while (visit.tick<75) Village.step(visit);
+        await page.goto(url.slice(0,-1)+await Share.encode(visit));
+        await page.waitForSelector('#loading',{state:'hidden'});
+        await click('#queue');
+      }
       await overlay.getByText('Reopen', { exact: true }).click();
+      if (hearthvale) assert.match(await overlay.locator('#where').innerText(),/Sheltered coast · Seed 4294967295/);
       await input.fill('A follow-up');
       await click('#save');
       await overlay.getByText('Saved ✓').waitFor();
@@ -98,6 +109,7 @@ async function run() {
       if (hearthvale) {
         assert.equal(await page.innerText('#follow'), 'Stop following');
         assert.equal(await page.getAttribute('#pause', 'aria-label'), 'Play');
+        assert.match(await overlay.locator('#where').innerText(),/River valley · Seed 1729/);
       }
       await shot('note');
       await page.route('**/_feedback/notes', (route) => route.abort(), { times: 1 });
@@ -222,7 +234,15 @@ async function run() {
     });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(url.slice(0, -1));
+    if (hearthvale) {
+      await page.waitForSelector('#loading',{state:'hidden'});
+      await page.click('#village');
+      await page.selectOption('#kind','1');
+      await page.fill('#seed','0');
+      await page.click('#new');
+    }
     await click('#launch');
+    if (hearthvale) assert.match(await overlay.locator('#where').innerText(),/Pine highlands · Seed 0/);
     await click('#voice');
     await overlay.getByRole('button', { name: 'Install English', exact: true }).waitFor();
     await click('#voice');

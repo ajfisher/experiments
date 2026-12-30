@@ -18,6 +18,15 @@ def digest(data):
 # Compatible simulations validate the current state with the NEW reader before
 # changing any live bindings. Keep the existing camera and frame loop.
 HOOK = b"""
+  // Read the active village at capture time, including visits and live updates.
+  // Return only map identifiers and the clock, never the village or its save.
+  window.previewVillage = () => ({
+    seed: String(v.map.seed),
+    landscape: Land.kinds[v.map.kind],
+    kind: String(v.map.kind),
+    revision: String(v.map.revision),
+    tick: String(v.tick),
+  });
   window.applyPreview = (next, engineChanged) => {
     if (engineChanged) {
       const resumed = next.Share.unpack(Share.pack(v));

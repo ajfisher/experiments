@@ -10,6 +10,16 @@ from notes import append, log_path, pending
 from server import HERE, preview
 
 name = os.environ['NAME']
+
+
+def check_map(row, seed, kind, landscape, revision=2):
+    if name == 'hearthvale':
+        context = row['context']
+        assert context['seed'] == str(seed) and context['revision'] == str(revision)
+        assert context['kind'] == str(kind) and context['landscape'] == landscape
+        assert int(context['tick']) >= 0
+
+
 with tempfile.TemporaryDirectory() as tmp, preview(name, 0) as http:
     http.log = log_path(name, Path(tmp))
     if '--reopen' in sys.argv:
@@ -23,13 +33,18 @@ with tempfile.TemporaryDirectory() as tmp, preview(name, 0) as http:
         if '--reopen' in sys.argv:
             row, = rows
             assert row['id'] == '222222222222' and row['text'] == 'Original\n\nFollow-up · A follow-up'
+            check_map(row, 4294967295, 2, 'Sheltered coast', 0)
+            if name == 'hearthvale':
+                assert row['context']['tick'] == '75'
             print('Verified reopened note and original history.')
             sys.exit(0)
         spoken = rows.pop()
         assert spoken['text'] == 'Follow the miller today' and spoken['dictated']
+        check_map(spoken, 0, 1, 'Pine highlands')
         if '--speech' not in sys.argv:
             typed = rows.pop()
             assert typed['text'] == 'A villager walks west' and not typed['dictated']
+            check_map(typed, 1729, 0, 'River valley')
             if name == 'hearthvale':
                 shot, = typed['shots']
                 assert (http.log.with_suffix('') / shot).stat().st_size > 30000
