@@ -61,6 +61,15 @@ async function run() {
       await page.evaluate(() => document.fonts.ready);
     };
     const click = (id) => page.locator(id).first().click();
+    async function checkIcon() {
+      const icon = page.locator('link[rel="icon"]');
+      assert.match(await icon.getAttribute('href'), /^data:image\/svg\+xml,/);
+      await icon.evaluate(async (link) => {
+        const image = new Image();
+        image.src = link.href;
+        await image.decode();
+      });
+    }
     if (process.argv.includes('--grab')) {
       await visit(origin+'/');
       await page.keyboard.press('Space');
@@ -412,6 +421,7 @@ async function run() {
       return;
     }
     await visit(origin + '/');
+    await checkIcon();
     await shot('village');
     if (process.argv.includes('--poses')) {
       fs.mkdirSync('build', { recursive: true });
@@ -593,6 +603,7 @@ async function run() {
     assert.equal(await page.innerText('#name'), local);
     await page.context().setOffline(true);
     await visit(pathToFileURL(path.resolve('../../exports/Hearthvale.html')).href);
+    await checkIcon();
     await click('#share');
     assert.ok((await code()).startsWith('#v1.'));
     await page.fill('#paste', hash);

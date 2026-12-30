@@ -6,6 +6,7 @@ const read = (file) => fs.readFileSync(file, 'utf8');
 const font = (name) =>
   fs.readFileSync('../../gallery/fonts/' + name + '-latin-wght-normal.woff2').toString('base64');
 const fields = {
+  favicon: encodeURIComponent(read('src/favicon.svg').trim()),
   style: read('src/style.css')
     .replace('@bitter', font('bitter'))
     .replace('@schibsted', font('schibsted-grotesk')),
