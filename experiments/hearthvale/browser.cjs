@@ -36,6 +36,11 @@ async function run() {
         return route.abort();
       }
       const file=path.join(process.env.EXPERIMENT_OUTPUT || 'dist', 'index.html');
+      if (process.argv.includes('--hillside')) return route.fulfill({
+        body:fs.readFileSync(file,'utf8').replace('    paint(scene, camera, v.map, radius);',
+          '    camera.position.set(22,13,3); camera.lookAt(13,1.3,15); paint(scene, camera, v.map, radius);'),
+        contentType:'text/html',
+      });
       if (process.argv.includes('--smoke')) return route.fulfill({
         body:fs.readFileSync(file,'utf8')
           .replace('v.tick + fraction, dt, clock, selection','v.tick + fraction, dt, window.windClock ?? 0, selection')
@@ -360,6 +365,17 @@ async function run() {
       const riding=()=>v.people.find(p=>V.saddle(v,p,v.tick)===1 && p.arrive-v.tick>2);
       find(riding);
       await show('saddle',null,riding());
+      return;
+    }
+    if (process.argv.includes('--hillside')) {
+      const V=require('./src/village');
+      for (const seed of [2,38]) {
+        const v=V.create(seed,1);
+        while(v.tick<7230) V.step(v);
+        assert.equal(v.map.sites[v.map.walks[0]].label,'The wishing well');
+        await visit(origin+'/'+await Share.encode(v));
+        await shot('hillside-'+seed);
+      }
       return;
     }
     if (process.argv.includes('--smoke')) {

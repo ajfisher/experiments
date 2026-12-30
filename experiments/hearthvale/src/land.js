@@ -405,7 +405,14 @@ const Land = (() => {
     const reliefAt = (x, z) => {
       const d = hypot(x, z),
         r = river(x, z);
-      const hills = Math.max(0, d - 17);
+      // Leave room for the southern parish, the northern street and the
+      // eastern farms. The steeper foothills start beyond those lanes.
+      const beyondFields = Math.max(0, Math.min(
+        Math.max(-10-x, x-25, -16-z, z-21.5),
+        Math.max(-5-x, x-29, -26-z, z+14),
+        Math.max(15-x, x-34, -9-z, z-9),
+      ));
+      const hills = Math.min(Math.max(0, d - 17), beyondFields);
       const knoll = Math.max(0, 1 - ((x - hillX) ** 2 + (z - hillZ) ** 2) / 25);
       const relief =
         sin(x * 0.31 + phase) * cos(z * 0.24) +
@@ -416,9 +423,9 @@ const Land = (() => {
         knoll * knoll * 0.86 +
         relief * 0.14 +
         lift * Math.min(1, Math.max(0, (shelf * z - 2) / 8)) +
-        (high && varied ? Math.max(0, Math.min(1, (d - 12) / 8)) * (1.7 + 0.78 * relief) : 0) +
+        (high && varied ? Math.max(0, Math.min(1, (d - 9) / 12)) * (1.1 + 0.19 * relief) : 0) +
         Math.min(hills * 0.126, 1.5) * (high ? 2.1 : 1) * (1.35 + 0.72 * relief) +
-        Math.min(1, Math.max(0, (d - 19) * 0.07)) *
+        Math.min(1, Math.max(0, (hills - 2) * 0.07)) *
           (high ? 6 : 2.4) *
           (1 + sin(z * 0.14 + phase) * cos(x * 0.19));
       if (coast && x < -25) return -0.48+(0.82+Math.max(0,r)*(0.38+relief*0.12))*
@@ -780,7 +787,8 @@ const Land = (() => {
     // Reserve a gently rising high street beyond the northern fields.
     // Append every plot so a share from a seven-house village still loads.
     const outskirts=sites.length;
-    let street=node(0.36,-21.32,northernLane);
+    const northEnd=node(0.36,-21.32,northernLane);
+    let street=northEnd;
     let cottages=0;
     for(let i=0;i<8;i++) {
       const x=2.28+i*3.54;
@@ -901,28 +909,71 @@ const Land = (() => {
     // terrain mesh and foot heights, feathering the edge into the hillside.
     const terraces = [];
     function terrace(s, u, w, rx, rz) {
-      const c = cos(s.angle), a = sin(s.angle);
-      terraces.push({ x:s.x+c*u+a*w, z:s.z-a*u+c*w, c, a, rx, rz, y:reliefAt(s.x,s.z) });
+      terraces.push({ ...box(s,rx,rz,u,w), y:hillside(s.x,s.z) });
     }
     const tavern = sites.find(s => s.type === 'The Stag Inn');
     terrace(tavern,innTable.x,innTable.z,1.02,1.02);
     terrace(tavern, 0, 0, 1.65, 1.6);
     terrace(sites[0], 0, 0, 3.48, 3.51);
+    // The field gates break up the long climb to the northern street.
+    terrace(points[northernLane],0,0,1.13,0.5);
+    terrace(points[northEnd],0,0,1,0.7);
+    terrace(points[southernLane],0,0,1.13,0.5);
+    if (creek) terrace({x:0,z:creek(0)-2.2},0,0,0.77,0.12);
     terrace(sites[stables], 0, 0, 2.23, 1.96);
     terrace({x:14.27,z:18.67,angle:0},0,0,2.8,1.65);
     terrace(sites[church], 0, 0, 1.87, 2.05);
     terrace(sites[school],1.55,1.05,3.42,2.46);
-    terraces.at(-1).y=1.55;
     terrace(sites[newMill],0,0.7,1.26,1.78);
-    terraces.at(-1).y=1.55;
     for (const id of walks) terrace(sites[id],0,0.93,1.37,1.95);
+    for (const id of [yard,annex]) terrace(sites[id],0,0,2.43,2.24);
+    for (const plot of footprints) {
+      const s=sites[plot.id];
+      if (s.terrace || s.id===school || s.id===newMill || s===tavern) continue;
+      terrace(s,0,0,plot.rx+0.12,plot.rz+0.12);
+    }
     function hillside(x,z) {
       const natural = reliefAt(x,z);
       if (natural<=0 || x< -10 || x>40 || Math.abs(z)>35) return natural;
-      const highStreet = Math.max(0,Math.min(1,(x+6)/6,(-z-15.4)/1.9,(36+z)/10,(38-x)/8));
-      const meadows = Math.max(0,Math.min(1,(x-17)/4,(40-x)/8,(13-Math.abs(z))/6));
-      const grade = highStreet>0 ? 1.46+(high?1.74:0.4) : 1.25+0.18*sin(x*0.55+z*0.4);
-      return natural+(grade-natural)*Math.max(highStreet,meadows);
+      // Ease the high street into the rising road from the fields.
+      const street = Math.max(0,Math.min(1,(x+6)/6,(-z-14)/5,(36+z)/10,(38-x)/8));
+      const meadows = Math.max(0,Math.min(1,(x-17)/6,(40-x)/8,(13-Math.abs(z))/6));
+      const grade = street>0 ? 1.25+(high ? 0.78 : 0)+(shelf<0 ? lift*0.75 : 0) : 1.25+0.18*sin(x*0.55+z*0.4);
+      return natural+(grade-natural)*Math.max(street,meadows);
+    }
+
+    // A path between two flat pads only has the space between their edges
+    // to climb. Cut the higher pad down until every pair fits the grade.
+    // Touching pads (well, chapel, school and nearby homes) share a level.
+    const slopes=[];
+    for (let i=0;i<terraces.length;i++) for(let j=0;j<i;j++) {
+      const p=terraces[i], q=terraces[j], dx=p.x-q.x, dz=p.z-q.z;
+      const c=Math.abs(p.c*q.c+p.a*q.a), a=Math.abs(p.c*q.a-p.a*q.c);
+      const gap=Math.max(0,
+        Math.abs(dx*p.c-dz*p.a)-p.rx-q.rx*c-q.rz*a,
+        Math.abs(dx*p.a+dz*p.c)-p.rz-q.rz*c-q.rx*a,
+        Math.abs(dx*q.c-dz*q.a)-q.rx-p.rx*c-p.rz*a,
+        Math.abs(dx*q.a+dz*q.c)-q.rz-p.rz*c-p.rx*a);
+      if (gap<14) slopes.push([p,q,gap*0.23]);
+    }
+    for(let pass=0;pass<terraces.length;pass++) {
+      let moved=false;
+      for (const [p,q,rise] of slopes) {
+        if (p.y>q.y+rise) { p.y=q.y+rise; moved=true; }
+        if (q.y>p.y+rise) { q.y=p.y+rise; moved=true; }
+      }
+      if (!moved) break;
+    }
+    // Index the earthworks once, outside the per-vertex and footstep loop.
+    const pads=new Map(), cell=(x,z)=>x*256+z;
+    for(const p of terraces) {
+      const radius=Math.hypot(p.rx+7,p.rz+7);
+      for(let x=Math.floor((p.x-radius)/4);x<=Math.floor((p.x+radius)/4);x++)
+        for(let z=Math.floor((p.z-radius)/4);z<=Math.floor((p.z+radius)/4);z++) {
+          const k=cell(x,z);
+          if(!pads.has(k)) pads.set(k,[]);
+          pads.get(k).push(p);
+        }
     }
     // Main roads have room for two walkers and a passing neighbour.
     // The last few steps to a cottage or gate stay a narrower footpath.
@@ -935,20 +986,20 @@ const Land = (() => {
       if (base<=0 || x< -10 || x>40 || Math.abs(z)>35) return base;
       const bankWeight=Math.min(1,Math.max(0,river(x,z)-1));
       const y=base+(gradeRoad(x,z,base)-base)*bankWeight;
-      if (z < -16.4 || x>26) return y;
-      let best = 0, height = y;
-      for (const t of terraces) {
-        const dx = x-t.x, dz = z-t.z;
-        if (Math.abs(dx)>5 || Math.abs(dz)>5) continue;
-        const d = Math.max(Math.abs(dx*t.c-dz*t.a)-t.rx, Math.abs(dx*t.a+dz*t.c)-t.rz);
-        if (d <= 0) return t.y;
-        const f = 1 - Math.min(1,d/1.02);
-        if (f > best) {
-          best = f;
-          height = y+(t.y-y)*f*f*(3-2*f);
-        }
+      const near=pads.get(cell(Math.floor(x/4),Math.floor(z/4)));
+      if (!near) return y;
+      // Intersect the allowable slopes instead of switching abruptly to
+      // whichever terrace is nearest. Feather back into untouched hills.
+      let height=y;
+      for (const p of near) {
+        const dx=x-p.x,dz=z-p.z;
+        const d=Math.max(Math.abs(dx*p.c-dz*p.a)-p.rx, Math.abs(dx*p.a+dz*p.c)-p.rz);
+        if (d<=0) return p.y;
+        if (d>=7) continue;
+        const rise=0.27*d + 0.87*Math.max(0,d-4.5)**2;
+        height=Math.max(p.y-rise,Math.min(p.y+rise,height));
       }
-      return height;
+      return y+(height-y)*bankWeight;
     }
     const bridge = { bx, bz, end };
     function ground(x, z) {

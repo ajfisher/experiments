@@ -1430,3 +1430,40 @@ test('the village breeze turns gently, with quiet spells across different landsc
     assert.equal(quadrants.size,4);
   }
 });
+
+test('highland houses sit on level foundations with walkable approaches past the wishing well', () => {
+  let wells=0;
+  for(let seed=0;seed<48;seed++) {
+    const map=Land.make(seed,1);
+    for(const b of map.footprints) {
+      const s=map.sites[b.id], base=map.ground(s.x,s.z);
+      for(const u of [-b.rx,0,b.rx]) for(const w of [-b.rz,0,b.rz]) {
+        const p=Land.box(s,0,0,u,w);
+        assert.ok(Math.abs(base-map.level(p.x,p.z))<0.01, [seed,s.label,u,w].join('/'));
+      }
+    }
+    const landmark=map.sites[map.walks[0]];
+    if(landmark.label==='The wishing well') wells++;
+    const path=map.points[landmark.door];
+    assert.equal(map.ground(landmark.x,landmark.z),map.level(path.x,path.z));
+    // Sample the lane and both sides of its walking surface at the
+    // resolution of the terrain mesh. Include the school and churchyard.
+    for(const [i,j] of map.edges) {
+      const a=map.points[i], b=map.points[j];
+      if (Math.min(a.x,b.x)<5 || Math.min(a.z,b.z)<10) continue;
+      const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
+      if (d<0.01) continue;
+      const steps=Math.ceil(d*6);
+      for (const side of [-0.38,0,0.38]) {
+        const x=a.x+side*dz/d,z=a.z-side*dx/d;
+        let last=map.level(x,z);
+        for(let k=1;k<=steps;k++) {
+          const y=map.level(x+dx*k/steps,z+dz*k/steps);
+          assert.ok(Math.abs(y-last)<=0.34*d/steps,[seed,i,j,k,side,y,last].join('/'));
+          last=y;
+        }
+      }
+    }
+  }
+  assert.ok(wells>=10);
+});
