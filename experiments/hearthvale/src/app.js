@@ -12,6 +12,7 @@
     down: 'm5 9 7 7 7-7',
     back: 'm14 5-7 7 7 7',
     next: 'm9 5 7 7-7 7',
+    camera: 'M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2ZM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0M18.5 10h.1',
     share:
       'M9 11l7-4m-7 6 7 4M6 15a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6',
     help: 'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.2',
@@ -719,13 +720,15 @@
       <h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
       <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, older stones are reused. The local parish register keeps family connections. Use the Chronicle year picker to revisit earlier decades.</p>
       <h3>Look around</h3><p>Drag to orbit. Hold Space and drag to pan, or use right-drag or Shift-drag. Tap Space to pause or resume. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
+      <p>Use the camera, press P or choose Save village picture in Share to keep a picture without the controls.</p>
       <h3>Let time pass</h3><p>One minute is a year at 1×. The village runs while this tab is visible. Food, homes and harvests shape how many people stay. New workshops appear as the village grows.</p>
       <p>${shared ? 'You’re visiting a shared village. Use Share to keep your changes.' : 'This village saves on this device. Choose its name to start another landscape.'}</p>
       <h3>Shortcuts</h3><p>Space pauses time. Use arrows to orbit, WASD to pan, + and − to zoom, C to reset, V for villagers, J for the chronicle and Esc to close.</p>`;
     } else if (panel === 'share') {
       title = 'Share village';
       const offline = location.protocol === 'file:';
-      html = `<p>${offline ? 'Send this code with the Hearthvale HTML file.' : 'Send a snapshot of the village at this moment.'} It opens paused with recent family records and up to 24 events. The full archive stays on this device.</p>
+      html = `<button class="outline" id="savePicture">${icon('camera')}Save village picture</button>
+      <h3>Share a snapshot</h3><p>${offline ? 'Send this code with the Hearthvale HTML file.' : 'Send a snapshot of the village at this moment.'} It opens paused with recent family records and up to 24 events. The full archive stays on this device.</p>
       <input readonly id="code" aria-label="Village link or code" placeholder="Saving…"><button class="primary" id="copy" disabled>Copy ${offline ? 'code' : 'link'}</button>
       <h3>Visit another village</h3><input id="paste" aria-label="Paste a village link or code" placeholder="Paste a link or code"><button id="visit" class="outline">Open village</button>
       <small>Your local village stays saved while you visit.</small>`;
@@ -870,6 +873,7 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.id === 'savePicture') return savePicture();
     if (b.id === 'walkStart') return walk();
     if (b.id === 'walkNext') return selection.step===3 ? close() : walk(selection.step+1);
     if (b.id === 'walkExit') {
@@ -923,6 +927,27 @@
     $(id).onclick = () => (panel === id ? dismiss() : open(id));
   $('back').onclick = () => panel === 'tour' ? walk(selection.step-1) : open(...historyStack.pop(), true);
   $('close').onclick = $('resumeGuide').onclick = dismiss;
+  let savingPicture = false;
+  async function savePicture() {
+    if (savingPicture || !arrival.hidden) return;
+    savingPicture = true;
+    const filename = v.map.name + '-' + V.seasons[V.seasonAt(v.tick)] + '-Year-' + V.yearAt(v.tick) + '.png';
+    try {
+      const image = await view.picture(v.map);
+      if (!image) throw Error('Empty canvas');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(image);
+      link.download = filename;
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      link.click();
+      toast('Saving ' + filename);
+    } catch {
+      toast('Could not save this picture. Try again.');
+    } finally {
+      savingPicture = false;
+    }
+  }
+  $('cameraShot').onclick = savePicture;
   $('pause').onclick = () => setPaused(!paused);
   $('reset').onclick = () => {
     if (panel !== 'tour') dismiss();
@@ -984,6 +1009,7 @@
       return;
     }
     const controls = {
+      p: 'cameraShot',
       c: 'reset',
       b: 'places',
       v: 'roster',
@@ -995,7 +1021,7 @@
     const key = e.key.toLowerCase();
     if (controls[key]) {
       e.preventDefault();
-      $(controls[key]).click();
+      if (key !== 'p' || !e.repeat) $(controls[key]).click();
     }
     const pan = { w: [0, -54], a: [-54, 0], s: [0, 54], d: [54, 0] };
     const orbit = {

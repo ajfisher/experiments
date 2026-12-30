@@ -884,5 +884,19 @@ function valleyView(canvas, onPick, onPan) {
     paint(scene, camera, v.map, radius);
     return angle;
   }
-  return { render, grab, follow, locate, tag, reset, magnify, rotate, pan };
+  function picture(map) {
+    // Repaint the current pose without the selection ring. Read the WebGL
+    // canvas immediately, before the browser discards its drawing buffer.
+    return new Promise(resolve => {
+      const visible = ring.visible;
+      try {
+        ring.visible = false;
+        paint(scene, camera, map, radius);
+        canvas.toBlob(resolve, 'image/png');
+      } finally {
+        ring.visible = visible;
+      }
+    });
+  }
+  return { render, picture, grab, follow, locate, tag, reset, magnify, rotate, pan };
 }

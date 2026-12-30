@@ -41,6 +41,10 @@ pan and pinch on touchscreens. The compass returns to the opening view.
 Arrow keys orbit, WASD pans, + and − zoom, C recentres, V opens Villagers, B opens Buildings,
 J opens the chronicle, tapping Space pauses and Esc closes the panel.
 
+Choose the camera, press **P** or use **Share → Save village picture** to
+download a PNG of the current view without labels or controls. The filename
+includes the village, season and year. The picture stays on your device.
+
 Select the village name for the food stores, capacity, seed and landscape
 picker. Starting a new village replaces the local autosave. Keep a share code
 first if you want to return.

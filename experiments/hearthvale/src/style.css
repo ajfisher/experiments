@@ -771,6 +771,10 @@ input {
 @media (max-width: 470px) {
   #nav button { padding: 0 6px; gap: 4px; }
 }
+@media (max-width: 400px) {
+  /* Narrow screens keep the same action in Share. */
+  #cameraShot { display: none; }
+}
 @media (max-width: 380px) {
   #time { gap: 5px; }
   #nav button { padding: 0 5px; }

@@ -90,6 +90,42 @@ async function run() {
       }
     };
     const click = (id) => page.locator(id).first().click();
+    async function picture(action) {
+      const filename = await page.evaluate(() => ['name','season','year']
+        .map(id => document.getElementById(id).textContent.replace(' ','-')).join('-') + '.png');
+      const size = await page.locator('#scene').evaluate(c => [c.width,c.height]);
+      const [download] = await Promise.all([page.waitForEvent('download'), action()]);
+      assert.equal(download.suggestedFilename(),filename);
+      const png = fs.readFileSync(await download.path());
+      assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a');
+      assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],size);
+      assert.ok(png.length > 30000, 'Expected painted landscape, got ' + png.length + ' bytes');
+      console.log('Verified picture',filename,size,png.length);
+      return png;
+    }
+    if (process.argv.includes('--photo')) {
+      const V = require('./src/village');
+      await visit(origin+'/'+await Share.encode(V.create()));
+      await picture(() => click('#cameraShot'));
+      await click('#roster');
+      await click('[data-person]');
+      await click('#follow');
+      await page.waitForTimeout(850);
+      const png = await picture(() => page.keyboard.press('p'));
+      assert.ok(await page.isVisible('#follow'));
+      assert.equal(await page.getAttribute('#pause','aria-label'),'Play');
+      await page.setViewportSize({width:320,height:640});
+      await click('#share');
+      assert.ok(await page.locator('#savePicture').evaluate(b => {
+        const box=b.getBoundingClientRect(), panel=b.closest('#body').getBoundingClientRect();
+        return box.top>=panel.top && box.bottom<=panel.bottom;
+      }));
+      await shot('phone-picture');
+      if (process.env.HEARTHVALE_PREVIEWS) fs.writeFileSync('build/souvenir.png',png);
+      await picture(() => click('#savePicture'));
+      assert.deepEqual(errors,[]);
+      return;
+    }
     async function checkIcon() {
       const icon = page.locator('link[rel="icon"]');
       assert.match(await icon.getAttribute('href'), /^data:image\/svg\+xml,/);
@@ -1022,6 +1058,7 @@ async function run() {
     await click('#share');
     assert.equal(Share.pack(await Share.decode(await code())), Share.pack(snapshot));
     await shot('offline');
+    await picture(() => click('#savePicture'));
   } finally {
     await browser.close();
   }
