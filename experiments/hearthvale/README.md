@@ -140,6 +140,18 @@ a second inn and a second bakehouse. Up to 25 cottages support 87 people
 in the highlands, 96 on the coast and 100 in a river valley. These are game parameters inspired by the farmland and trade
 support ideas in S. John Ross’s [Medieval Demographics Made Easy](https://donjon.bin.sh/fantasy/demographics/medieval-demographics-made-easy.pdf).
 
+## Gallery and link previews
+
+The [Featured gallery](https://experiments.ajf.io/?topic=featured) and
+[game link](https://experiments.ajf.io/hearthvale/) share the description
+in [experiment.json](experiment.json) and a [1200 × 630 cover](src/share.jpg).
+The timeline feed stays off. The hosted build copies the JPEG for link
+previews. The offline game still fits in one HTML file.
+
+After changing the cover, run `make build NAME=hearthvale`, `make gallery-card`
+and `make check-gallery` at the repository root with Chrome and Playwright.
+Check the collection preview and its image descriptions in `gallery/index.html`.
+
 ## Sharing a village
 
 Open Share to capture a snapshot. The hosted link carries a versioned,
@@ -176,6 +188,8 @@ build directory. For close-ups of workshops, highlands and seasons use
 `HEARTHVALE_DETAILS=1 make preview` inside this project with the same NODE_PATH.
 
 ## Credits
+
+The village cover illustration and lettering were generated with OpenAI ImageGen.
 
 Meshes, leaves, materials and motion are generated locally. The build uses
 the collection’s [Bitter and Schibsted Grotesk fonts](../../gallery/fonts/)

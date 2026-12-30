@@ -3,9 +3,17 @@ const path = require('node:path');
 const portable = process.argv.includes('--portable');
 const dir = portable ? '../../exports' : process.env.EXPERIMENT_OUTPUT || 'dist';
 const read = (file) => fs.readFileSync(file, 'utf8');
+const { slug, title, description, thumbnail } = require('./experiment.json');
+const url = 'https://experiments.ajf.io/' + slug + '/';
+const escape = (s) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 const font = (name) =>
   fs.readFileSync('../../gallery/fonts/' + name + '-latin-wght-normal.woff2').toString('base64');
 const fields = {
+  title: escape(title) + ' · A living medieval village',
+  description: escape(description),
+  url,
+  image: url + thumbnail,
+  alt: 'Hearthvale. Three villagers walk past a stream towards timber cottages and a windmill in a sunlit valley.',
   favicon: encodeURIComponent(read('src/favicon.svg').trim()),
   style: read('src/style.css')
     .replace(/@art\(([a-z-]+)\)/g, (_, name) =>
@@ -30,5 +38,6 @@ new Function(fields.script);
 const html = read('src/index.html').replace(/@@(\w+)/g, (_, name) => fields[name]);
 const output = path.join(dir, portable ? 'Hearthvale.html' : 'index.html');
 fs.mkdirSync(dir, { recursive: true });
+if (!portable) fs.copyFileSync(path.join('src', thumbnail), path.join(dir, thumbnail));
 fs.writeFileSync(output, html);
 console.log('Built', output);

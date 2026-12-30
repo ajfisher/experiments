@@ -1,11 +1,12 @@
 {
   "slug": "hearthvale",
   "title": "Hearthvale",
-  "description": "Watch a medieval village grow through the seasons, follow a neighbour and discover who gets along.",
+  "description": "A year passes in a minute. Follow a medieval villager to work, meet their family and watch the village change over generations.",
   "date": "2026-12-30",
   "type": "game",
   "tags": ["games", "visuals", "simulation"],
-  "status": "draft",
-  "featured": false,
+  "thumbnail": "share.jpg",
+  "status": "published",
+  "featured": true,
   "timeline": false
 }
