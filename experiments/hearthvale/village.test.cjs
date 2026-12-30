@@ -1242,3 +1242,31 @@ test('the new mill takes over grinding and the old tower becomes a staffed grana
     assert.equal(V.role(town,town.people.find(p=>p.job===oldMill)),'Grain keeper');
   }
 });
+
+test('older towns above 60 prioritise relocation on resuming without a new population milestone',()=>{
+  const v=V.create(),{school,newMill,oldMill}=v.map;
+  // Generate a town with the earlier list of available sites.
+  v.map.sites[newMill].required=999;
+  v.map.sites[school].required=999;
+  while (v.tick<11000 && (v.people.length<71 || v.project)) V.step(v);
+  assert.ok(v.people.length>=71 && !v.project);
+  const copy=Share.unpack(Share.pack(v));
+  copy.food=9;
+  V.step(copy);
+  assert.equal(copy.project.id,newMill);
+  for (let i=0;i<1200 && !copy.built.includes(newMill);i++) V.step(copy);
+  assert.equal(copy.map.sites[oldMill].type,'Granary');
+});
+
+test('mature households retain extended family through parish records and share links',async()=>{
+  const v=V.create();
+  while(v.tick<12000) V.step(v);
+  assert.ok(v.register.length>0 && v.register.length<=V.registerLimit);
+  const copy=await Share.decode(await Share.encode(v));
+  assert.deepEqual(copy.register,v.register);
+  const trees=copy.people.map(p=>V.familyTree(copy,p));
+  assert.ok(trees.filter(t=>t.length>=3).length>copy.people.length/2);
+  assert.ok(trees.some(t=>t.length>=4 && t.flat().some(n=>copy.register.includes(n.p))));
+  for (const g of copy.register) assert.equal(V.stone(copy,g),undefined);
+  for (const tree of trees) assert.equal(new Set(tree.flat().map(n=>n.p.id)).size,tree.flat().length);
+});

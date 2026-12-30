@@ -26,9 +26,10 @@ const Share = ((land, sim) => {
         return [h.built, h.keeper, h.improved, h.changed, ...(h.vacant==null ? [] : [h.vacant])];
       }),
       [v.stock, v.baskets, v.ride],
-      ...(v.mayor || v.poll || v.electionDue || v.foundingDue ? [[
+      ...(v.register?.length || v.mayor || v.poll || v.electionDue || v.foundingDue ? [[
         v.mayor||0, v.electionDue?1:0, v.foundingDue?1:0, v.poll ? [v.poll.candidates,v.poll.papers] : null,
       ]] : []),
+      ...(v.register?.length ? [v.register.map(p=>memorialKeys.map(k=>p[k]))] : []),
     ]);
   }
   function check(ok) {
@@ -38,7 +39,7 @@ const Share = ((land, sim) => {
     check(typeof data === 'string' && data.length <= 32000);
     const state = JSON.parse(data),
       legacy = state.length === 10;
-    check(Array.isArray(state) && (legacy || [12, 13, 14, 15, 16].includes(state.length)));
+    check(Array.isArray(state) && (legacy || [12, 13, 14, 15, 16, 17].includes(state.length)));
     const [
       seed,
       kind,
@@ -98,7 +99,7 @@ const Share = ((land, sim) => {
         ),
     );
     check(Array.isArray(rows) && int(rows.length, 100, 1));
-    const v = { map, tick, rng, next, food, built, project, news, people: [], graves: [], gathering };
+    const v = { map, tick, rng, next, food, built, project, news, people: [], graves: [], register: [], gathering };
     const validFamily = (p) =>
       int(p.partner, next - 1) &&
       p.partner !== p.id &&
@@ -108,7 +109,9 @@ const Share = ((land, sim) => {
       built.includes(p.trade);
     check(Array.isArray(graves) && graves.length <= map.gravePlots.length);
     check([map.annex,...map.gravePlots.slice(12)].every(id=>built.includes(id)===(graves.length>12)));
-    for (const row of graves) {
+    const register=state.length===17 ? state[16] : [];
+    check(Array.isArray(register) && register.length<=sim.registerLimit);
+    for (const row of [...graves,...register]) {
       check(Array.isArray(row) && row.length === memorialKeys.length);
       const g = Object.fromEntries(memorialKeys.map((k, i) => [k, row[i]]));
       check(
@@ -123,7 +126,7 @@ const Share = ((land, sim) => {
           map.sites[g.home].type === 'Cottage' &&
           validFamily(g),
       );
-      v.graves.push(g);
+      (v.graves.length<graves.length ? v.graves : v.register).push(g);
     }
     const visible = (i) => built.includes(i) || i === project?.id;
     for (const row of rows) {
@@ -189,7 +192,7 @@ const Share = ((land, sim) => {
       check(!p.partner || sim.person(v, p.partner)?.partner === p.id);
       check(p.age >= 3 || (p.from === p.home && p.to === p.home && !p.job && !p.withId));
     }
-    if (state.length===16) {
+    if (state.length>=16) {
       const civic=state[15];
       check(Array.isArray(civic) && civic.length===4);
       const [mayor,due,founding,poll]=civic;

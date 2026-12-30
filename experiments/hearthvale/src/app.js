@@ -254,13 +254,22 @@
     const memorial=q.died!=null;
     const description=memorial ? V.trade(v,q)+' · Aged '+q.age+' · '+deathDate(q) :
       V.role(v,q)+' · Age '+q.age+' · '+V.traits[q.trait];
-    const where=memorial ? v.map.sites[V.stone(v,q)].label : V.action(v,q);
-    const action=memorial ? 'Visit grave' : q.age<3 ? 'Visit home' : 'Find villager';
+    const recorded=memorial && V.stone(v,q)==null;
+    const where=recorded ? 'Parish register · '+v.map.sites[q.home].label : memorial ? v.map.sites[V.stone(v,q)].label : V.action(v,q);
+    const action=recorded ? 'Former home' : memorial ? 'Visit grave' : q.age<3 ? 'Visit home' : 'Find villager';
     for (const el of $('pedigree').querySelectorAll('button'))
       el.setAttribute('aria-pressed',String(el===button));
     $('relativeCard').innerHTML=face(q)+'<div><strong>'+V.name(q)+'</strong><small>'+description+
       '</small><small>'+where+'</small></div><button id="visitKin" aria-label="'+action+'">'+
       icon('compass')+'<span>'+action+'</span></button>';
+    if (!button.classList.contains('root')) {
+      const trace=document.createElement('button');
+      trace.id='traceKin';
+      trace.setAttribute('aria-label','Trace family of '+V.name(q));
+      trace.innerHTML=icon('people')+'<span>Trace branch</span>';
+      trace.onclick=()=>showTree(q);
+      $('visitKin').before(trace);
+    }
     $('visitKin').onclick=()=>{ tree.close(); jump(q.id); };
   }
   $('pedigree').onclick = (e) => {
@@ -311,7 +320,7 @@
     }
     let cards = '';
     for (const { p: q, x, y, tie } of nodes.values()) {
-      const label = q.died != null ? 'Memorial' : 'Age ' + q.age;
+      const label = v.register.includes(q) ? 'Register' : q.died != null ? 'Memorial' : 'Age ' + q.age;
       cards += `<button class="${q === p ? 'root' : 'kin'}" data-jump="${q.id}"
         style="left:${x-88}px;top:${y-34}px">${face(q)}<span>${V.name(q)}
         <small>${tie} · ${label}</small></span></button>`;
@@ -320,7 +329,7 @@
     $('pedigree').innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${width} ${height}">${links.join('')}</svg>` + cards;
     $('depth').setAttribute('aria-expanded', 'true');
     selectRelative($('pedigree').querySelector('.root'));
-    tree.showModal();
+    if (!tree.open) tree.showModal();
     let scale = 1;
     function resizeTree(next, fit = false) {
       const node = nodes.get(p.id);
@@ -341,7 +350,7 @@
   function jump(id) {
     const p = V.relative(v, id);
     if (!p) return;
-    if (p.died != null) return goTo(V.stone(v, p));
+    if (p.died != null) return goTo(V.stone(v, p) ?? p.home);
     inspect(id);
     if (p.age < 3) view.locate(v.map.sites[p.home]);
     else toggleFollow();
@@ -437,7 +446,7 @@
         const guest = s.id===V.visitor(v)?.inn.id && V.visitor(v);
         if (guest) history = '<h3>Passing through</h3><p>' + V.name(guest) + ' · ' + guest.occupation +
           (guest.tick < 6 ? ' · arriving' : guest.tick < 24 ? ' · at the table' : ' · heading out') + '</p>';
-        if (s.type==='Schoolhouse' && !building) history='<h3>Spring lessons</h3><p>Children aged six to fifteen gather to practise letters and numbers.</p>';
+        if (s.type==='Schoolhouse' && !building) history='<h3>Lessons in the schoolyard</h3><p>Children aged six to fifteen gather to practise letters and numbers.</p>';
         if (s.type==='Granary') history='<h3>From mill to grain store</h3><p>With the sails moved east, the old tower keeps grain dry for the village.</p>';
         if (s.id===v.map.newMill && !building) history='<p>The new mill grinds flour beyond the eastern fields.</p>';
         if (house) {

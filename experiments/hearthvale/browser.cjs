@@ -171,6 +171,27 @@ async function run() {
       }
       return;
     }
+    if (process.argv.includes('--register')) {
+      const V=require('./src/village'), v=V.create();
+      while(v.tick<12000) V.step(v);
+      for(const p of v.people) {
+        const kin=V.familyTree(v,p).flat().find(n=>v.register.includes(n.p))?.p;
+        if (!kin || p.age<3) continue;
+        await visit(origin+'/'+await Share.encode(v));
+        await click('#roster');
+        await click('[data-person="'+p.id+'"]');
+        await click('#depth');
+        await click('#pedigree [data-jump="'+kin.id+'"]');
+        assert.match(await page.innerText('#relativeCard'),/Parish register/);
+        await click('#traceKin');
+        assert.ok((await page.innerText('#familyTitle')).startsWith(V.name(kin)));
+        await shot('register');
+        await click('#visitKin');
+        assert.ok(!await page.locator('#tree').isVisible());
+        return;
+      }
+      assert.fail('No parish register entry');
+    }
     if (process.argv.includes('--school')) {
       const V=require('./src/village'), v=V.create();
       const {school,oldMill,newMill}=v.map;

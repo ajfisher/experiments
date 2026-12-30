@@ -65,7 +65,8 @@ const Village = ((land) => {
   const seasonAt = (t) => Math.floor(t / 15) % 4;
   const yearAt = (t) => 1 + Math.floor(t / 60);
   const person = (v, id) => v.people.find((p) => p.id === id);
-  const relative = (v, id) => person(v, id) || v.graves.find((g) => g.id === id);
+  const registerLimit=24;
+  const relative = (v, id) => person(v, id) || v.graves.find((g) => g.id === id) || v.register?.find(g=>g.id===id);
   const graveAt = (v, id) => v.graves[v.map.gravePlots.indexOf(id)];
   const stone = (v, p) => v.map.gravePlots[v.graves.indexOf(p)];
   const trade = (v, p) => trades[v.map.sites[p.trade]?.type]?.[0] || 'Villager';
@@ -108,7 +109,7 @@ const Village = ((land) => {
   }
   function kin(v, p) {
     const family = [];
-    for (const q of [...v.people, ...v.graves]) {
+    for (const q of [...v.people, ...v.graves,...(v.register||[])]) {
       if (p === q) continue;
       const tie = p.parents.includes(q.id)
         ? 'Parent'
@@ -125,19 +126,35 @@ const Village = ((land) => {
     }
     return family;
   }
-  // Group the connected family by generation. A visited map bounds the
-  // search even when branches reconnect through marriage or a shared ancestor.
+  // Follow the direct line in both directions. Include close branches,
+  // without expanding every marriage into another village-sized tree.
   function familyTree(v, root) {
-    const known = new Map([[root.id, { p: root, level: 0, tie: 'Selected' }]]);
-    for (const { p, level } of known.values()) {
-      for (const [q, relation] of kin(v, p)) {
-        if (known.has(q.id)) continue;
-        const delta = relation === 'Parent' ? -1 : relation === 'Child' ? 1 : 0;
-        const depth = level + delta;
-        const label = level === -1 && relation === 'Parent' ? 'Grandparent' :
-          level === 1 && relation === 'Child' ? 'Grandchild' : 'Family';
-        known.set(q.id, { p: q, level: depth, tie: p === root ? relation : label });
+    const known=new Map();
+    const add=(p,level,tie)=>{
+      if (p && !known.has(p.id)) known.set(p.id,{p,level,tie});
+    };
+    add(root,0,'Selected');
+    for (const {p,level} of known.values()) {
+      if (level<=0) for (const id of p.parents) {
+        const tie=level===0 ? 'Parent' : level===-1 ? 'Grandparent' :
+          level===-2 ? 'Great-grandparent' : 'Ancestor';
+        add(relative(v,id),level-1,tie);
       }
+      if (level>=0) for (const [q,tie] of kin(v,p)) if (tie==='Child')
+        add(q,level+1,level===0 ? 'Child' : level===1 ? 'Grandchild' :
+          level===2 ? 'Great-grandchild' : 'Descendant');
+    }
+    for (const {p,level} of [...known.values()]) {
+      if (level!==0 && level!==-1) continue;
+      for (const [q,tie] of kin(v,p)) if (tie==='Sibling') {
+        add(q,level,level===0 ? 'Sibling' : 'Parent’s sibling');
+        for (const [child,label] of kin(v,q)) if (label==='Child')
+          add(child,level+1,level===0 ? 'Sibling’s child' : 'Cousin');
+      }
+    }
+    for (const {p,level} of [...known.values()]) {
+      for (const [q,tie] of kin(v,p)) if (tie==='Partner' || tie==='Late partner')
+        add(q,level,p===root ? tie : 'Family');
     }
     const levels = [...new Set([...known.values()].map((n) => n.level))].sort((a, b) => a - b);
     return levels.map((level) => {
@@ -800,6 +817,7 @@ const Village = ((land) => {
       ride: null,
       news: [],
       graves: [],
+      register: [],
       gathering: null,
       people: [],
       houses: {},
@@ -894,7 +912,7 @@ const Village = ((land) => {
     const {oldMill,newMill}=v.map;
     restoreMill(v);
     // Preserve retired millers' and ancestors' trade before hiring a keeper.
-    for (const p of [...v.people,...v.graves]) {
+    for (const p of [...v.people,...v.graves,...(v.register||[])]) {
       if (p.job===oldMill) p.job=newMill;
       if (p.trade===oldMill) p.trade=newMill;
     }
@@ -1130,7 +1148,7 @@ const Village = ((land) => {
     p.to = pick(v, preferred.length ? preferred : destinations);
     const ancestor = ancestors(v, p)
       .map((id) => relative(v, id))
-      .find((q) => q?.died != null && stone(v, q) !== p.from);
+      .find((q) => q?.died != null && stone(v,q)!=null && stone(v, q) !== p.from);
     if (ancestor && roll(v) < 0.045) p.to = stone(v, ancestor);
     // Spring lessons leave time for the longer walk from the high street.
     const school=v.map.school;
@@ -1161,17 +1179,22 @@ const Village = ((land) => {
     if (p.job === p.to && place(v, p).type === 'Field') p.until += 5;
     if (invited(v, p) && p.to === v.gathering[2]) p.until = Math.max(p.arrive + 1, v.gathering[3]);
   }
+  function startProject(v,site) {
+    v.project = { id: site.id, work: 0 };
+    note(v, 'The neighbours laid foundations for ' + site.label + '.', 0, site.id);
+  }
+  function millDue(v) {
+    return !v.project && v.people.length+2>=v.map.sites[v.map.newMill].required && !v.built.includes(v.map.newMill);
+  }
   function plan(v) {
+    if (millDue(v)) return startProject(v,v.map.sites[v.map.newMill]);
     if (v.project || v.food < 12) return;
     const site = v.map.sites
       .filter((s) => !v.built.includes(s.id) && s.required <= v.people.length + 2 &&
         (!s.earliest || (yearAt(v.tick)>=s.earliest && v.food>=35 &&
           (s.terrace===1 || v.built.includes(v.map.terracePlots[0])))))
       .sort((a, b) => a.required - b.required)[0];
-    if (site) {
-      v.project = { id: site.id, work: 0 };
-      note(v, 'The neighbours laid foundations for ' + site.label + '.', 0, site.id);
-    }
+    if (site) startProject(v,site);
   }
   function depart(v, p, reason) {
     v.baskets = v.baskets.filter(([id]) => id !== p.id);
@@ -1196,6 +1219,13 @@ const Village = ((land) => {
         const oldest = v.graves.slice().sort((a, b) => a.died - b.died);
         const free = oldest.find((g) => !v.people.some((q) => q.to === stone(v, g))) || oldest[0];
         v.graves[v.graves.indexOf(free)] = memorial;
+        // A reused plot needn't sever a living family's ancestry. Keep a
+        // bounded parish register, retaining parents before distant branches.
+        const records=[free,...v.register];
+        const needed=new Set(v.people.flatMap(p=>p.parents));
+        const byId=new Map([...v.graves,...records].map(g=>[g.id,g]));
+        for (const id of needed) for (const parent of byId.get(id)?.parents||[]) needed.add(parent);
+        v.register=records.filter(g=>needed.has(g.id)).slice(0,registerLimit);
       }
       const yard=v.graves.indexOf(memorial)<12 ? v.map.yard : v.map.annex;
       note(v, name(p) + reason + ' Laid to rest in the ' + v.map.sites[yard].label + '.', p.id, yard);
@@ -1256,13 +1286,17 @@ const Village = ((land) => {
     }
     // A second encounter often happens during someone else's celebration.
     // Give established friends a chance to marry when the green is free.
-    if (season===1 && !v.gathering) {
+    const settled=yearAt(v.tick)>=65;
+    if ((season===1 || (settled && season===3)) && !v.gathering) {
       for (const p of v.people) {
-        if (p.age<20 || p.age>40 || p.partner || !p.parents.length) continue;
+        if (p.age<20 || p.age>40 || p.partner || (!settled && !p.parents.length)) continue;
         const match=p.links.find(([id,bond])=>{
           const q=person(v,id);
-          return bond>=2 && q && q.age>=20 && q.age<=43 && canMarry(v,p,q) &&
-            q.links.some(([other,feeling])=>other===p.id && feeling>=2);
+          // In a large parish neighbours meet less often. A mutual
+          // liking can turn to courtship over the quiet winter.
+          const mutual=settled && season===3 ? 1 : 2;
+          return bond>=mutual && q && q.age>=20 && q.age<=43 && canMarry(v,p,q) &&
+            q.links.some(([other,feeling])=>other===p.id && feeling>=mutual);
         });
         if (match) { marry(v,p,person(v,match[0])); break; }
       }
@@ -1296,9 +1330,11 @@ const Village = ((land) => {
       const vacant=v.houses[h.id]?.vacant;
       return vacant==null || v.tick-vacant>=240;
     });
+    const growing=settled && v.people.some(p=>p.partner && p.age>=20 && p.age<=41 &&
+      person(v,p.partner)?.age<=43);
     if (bounty && v.food>45 && yearAt(v.tick)>8) {
       // Keep a spare bed for a young household when possible.
-      const reserve=v.people.some(p=>p.partner && p.age>=20 && p.age<=40) ? 1 : 0;
+      const reserve=growing ? 3 : v.people.some(p=>p.partner && p.age>=20 && p.age<=40) ? 1 : 0;
       for (let i=0;i<2 && v.people.length<capacity(v)-reserve;i++) {
         const h=habitable().sort((a,b)=>occupancy(a)-occupancy(b))[0];
         if (!h) break;
@@ -1310,7 +1346,7 @@ const Village = ((land) => {
     if (
       room > 0 && !poor && habitable().length &&
       (v.food > 10 || v.people.length < 16) &&
-      roll(v) < Math.min(0.82, (count>=31 ? 0.08 : 0.18) + room * 0.065)
+      roll(v) < Math.min(0.82, (growing ? 0.41 : count>=31 ? 0.08 : 0.18) + room * 0.065)
     ) {
       const vacantBeds=habitable(), ready=vacantBeds.filter(h=>!vacancy(v,h));
       const available=ready.length ? ready : vacantBeds;
@@ -1336,7 +1372,7 @@ const Village = ((land) => {
       // households a second chance at a spare bed before taking a lodger.
       const supported=candidates.filter(p=>p.parents.some(id=>person(v,id)));
       const parent=pick(v,candidates.concat(supported));
-      const birth = parent && roll(v) < 0.91 && v.people.length >= 16;
+      const birth = parent && roll(v) < (growing ? 0.98 : 0.91) && v.people.length >= 16;
       if (birth && !available.some((h) => h.id === parent.home)) {
         lodger(parent).home = pick(v, available).id;
       }
@@ -1362,6 +1398,9 @@ const Village = ((land) => {
   }
   function step(v) {
     v.tick++;
+    // Existing towns may already be past the milestone. Catch up even
+    // between seasonal planning rounds, leaving any current build intact.
+    if (millDue(v)) plan(v);
     if (v.tick % 120 === 5) {
       const guest = visitor(v);
       note(v, name(guest) + ', a travelling ' + guest.occupation + ', took a room at The Stag Inn.', 0, guest.inn.id);
@@ -1796,7 +1835,7 @@ const Village = ((land) => {
     stone,
     graveAt, epitaph,
     attending,
-    restoreMill, lesson, gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
+    registerLimit, restoreMill, lesson, gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
     step,
     position,
     person,
