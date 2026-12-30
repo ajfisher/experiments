@@ -1305,7 +1305,38 @@ const Village = ((land) => {
     pos.x+=c*shift;
     pos.z-=s*shift;
   }
+  // Project two paths onto their relative direction of travel. The
+  // perpendicular miss distance is stable on both sides of the crossing,
+  // so a pair gives way early and returns to its lane without swapping.
+  function passing(crowd) {
+    const walkers=crowd.filter(p=>p.pace>0 && !p.horse);
+    for (const p of walkers) {
+      p.vx=Math.sin(p.angle)*p.pace;
+      p.vz=Math.cos(p.angle)*p.pace;
+      p.stepX=p.stepZ=0;
+    }
+    for (let i=0;i<walkers.length;i++) for (let j=0;j<i;j++) {
+      const a=walkers[i], b=walkers[j];
+      const dx=a.x-b.x, dz=a.z-b.z;
+      if (dx*dx+dz*dz>5.76) continue;
+      const vx=a.vx-b.vx, vz=a.vz-b.vz, speed=Math.hypot(vx,vz);
+      if (speed<0.25) continue;
+      const across=(dx*vz-dz*vx)/speed;
+      const margin=(a.radius||0.25)+(b.radius||0.25)+0.055;
+      if (Math.abs(across)>=margin) continue;
+      const along=Math.abs((dx*vx+dz*vz)/speed);
+      const f=ease((2.28-along)/1.86);
+      const shift=(across< -0.0001 ? -1 : 1)*(margin-Math.abs(across))*f*f*(3-2*f)/(2*speed);
+      a.stepX+=vz*shift; a.stepZ-=vx*shift;
+      b.stepX-=vz*shift; b.stepZ+=vx*shift;
+    }
+    for (const p of walkers) {
+      const f=0.35/Math.max(0.35,Math.hypot(p.stepX,p.stepZ));
+      p.x+=f*p.stepX; p.z+=f*p.stepZ;
+    }
+  }
   function separate(crowd, constrain) {
+    passing(crowd);
     for (let pass = 0; pass < 16; pass++) {
       let changed = false;
       for (let i = 0; i < crowd.length; i++) {
@@ -1372,9 +1403,23 @@ const Village = ((land) => {
       // Keep left on lanes. Blend back into a personal spot at either end.
       const lane = Math.min(1, route.length * Math.min(progress, 1-progress) / 2.3);
       const width=p.exit!=null && p.from===0 ? radius*progress : radius;
-      const offset=0.26+(p.id%7)*0.017;
-      x += (Math.sin(p.id*2.4)*width*(1-lane)+Math.cos(angle)*offset*lane)*distance;
-      z += (Math.cos(p.id*2.4)*width*(1-lane)-Math.sin(angle)*offset*lane)*distance;
+      const offset=0.31+(p.id%7)*0.027;
+      // Round the walking offset through the bend. Switching the normal
+      // instantly would teleport a walker across the width of the road.
+      let nx=Math.cos(angle), nz=-Math.sin(angle);
+      const i=route.path.indexOf(a), length=Math.hypot(b.x-a.x,b.z-a.z);
+      const blend=(p,q,d)=>{
+        if (!p || !q || d>=0.75) return;
+        const n=Math.hypot(q.x-p.x,q.z-p.z);
+        if (n<0.001) return;
+        const f=0.5*(1-d/0.75);
+        nx+=((q.z-p.z)/n-nx)*f;
+        nz+=((p.x-q.x)/n-nz)*f;
+      };
+      blend(route.path[i-1],a,left);
+      blend(b,route.path[i+2],length-left);
+      x += (Math.sin(p.id*2.4)*width*(1-lane)+nx*offset*lane)*distance;
+      z += (Math.cos(p.id*2.4)*width*(1-lane)+nz*offset*lane)*distance;
     }
     const friend=playmate(v,p);
     if (friend) {
@@ -1493,7 +1538,9 @@ const Village = ((land) => {
     // Keep feet on the pier even at the outermost mooring.
     const edge = v.map.bridge;
     const px = Math.abs(z - edge.bz) < 0.96 ? Math.max(edge.end + 0.09, x) : x;
-    return { work, x: px, z, y: v.map.ground(px, z), angle, moving };
+    const pace=t<p.arrive && !(v.gathering?.[2]===0 && Math.hypot(x,z)<3.5)
+      ? route.length/(p.arrive-p.depart) : 0;
+    return { work, x: px, z, y: v.map.ground(px, z), angle, moving, pace };
   }
   return {
     first,

@@ -174,7 +174,7 @@ const Landscape = (() => {
     return hypot(a.x + t * dx - x, a.z + t * dz - z);
   }
   function roadMap(map) {
-    const lines = map.edges.map(([a, b]) => [map.points[a], map.points[b], a === 0 ? 0.72 : 0.51]);
+    const lines = map.edges.map(([a, b, width]) => [map.points[a], map.points[b], width]);
     return (x, z) => {
       if (abs(x) > 33 || abs(z) > 27) return 9;
       let d = hypot(x, z) - 2.86;

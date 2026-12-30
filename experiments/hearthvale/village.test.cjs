@@ -1013,3 +1013,39 @@ test('market walkers go round both cart shafts and the barrel beside the stall',
     assert.ok(prev.x>1.96);
   }
 });
+
+test('public lanes are wider than door paths and ease over hills without levelling the fields',()=>{
+  const m=Land.make(1729,0);
+  const doors=new Set(m.sites.map(s=>s.door));
+  assert.ok(m.edges.some(([,b,w])=>doors.has(b) && w<=0.56));
+  assert.ok(m.edges.every(([,b,w])=>doors.has(b) || w>=0.75));
+  const grade=Land.roadGrade([{x:-4,z:0},{x:4,z:0}],[[0,1,0.76]],x=>1+x/10);
+  assert.ok(grade(0,0,1.6)>1 && grade(0,0,1.6)<1.3);
+  assert.ok(grade(0,1,1.6)>grade(0,0,1.6));
+  assert.equal(grade(0,2,1.6),1.6);
+  assert.equal(grade(0,0,-0.3),-0.3);
+  assert.equal(grade(2,0,1.2),1.2);
+});
+
+test('crossing walkers step aside early and resume their lanes without a skip',()=>{
+  for (const angle of [Math.PI/2,Math.PI]) for (const reverse of [true,false]) {
+    let prev=[];
+    for (let frame=-60;frame<=60;frame++) {
+      const t=frame/30;
+      const pair=[0,angle].map(angle=>({
+        x:1.55*t*Math.sin(angle),z:1.55*t*Math.cos(angle),moving:true,angle,pace:1.55,radius:0.25,
+      }));
+      V.separate(reverse ? [...pair].reverse() : pair);
+      const next=pair.map((p,i)=>V.advanceWalk(p,prev[i],t));
+      assert.ok(Math.hypot(pair[0].x-pair[1].x,pair[0].z-pair[1].z)>0.5);
+      if(frame===-12) assert.ok(pair[0].x>0.12);
+      if(frame===60) assert.ok(Math.abs(pair[0].x)<0.001);
+      if(prev.length) for(const [i,p] of pair.entries()){
+        const dx=p.x-prev[i].x, dz=p.z-prev[i].z;
+        assert.ok(dx*Math.sin(p.angle)+dz*Math.cos(p.angle)>0);
+        assert.ok(Math.hypot(dx,dz)<0.071);
+      }
+      prev=next;
+    }
+  }
+});

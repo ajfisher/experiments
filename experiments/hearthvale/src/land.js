@@ -89,6 +89,40 @@ const Land = (() => {
     return box({x:(p.x+q.x)/2,z:(p.z+q.z)/2,angle:atan2(q.x-p.x,q.z-p.z)},
       r,hypot(q.x-p.x,q.z-p.z)/2);
   }
+  // Blend neighbouring road grades at junctions. Index the short stretches
+  // once so every footstep and terrain vertex samples only local slopes.
+  function roadGrade(points,edges,height) {
+    const cells=new Map(), key=(x,z)=>x*256+z;
+    for (const [i,j,width] of edges) {
+      const a=points[i], b=points[j], dx=b.x-a.x, dz=b.z-a.z;
+      const start=height(a.x,a.z), end=height(b.x,b.z);
+      const length2=dx*dx+dz*dz, reach=width+0.91;
+      if (length2<0.01 || Math.min(start,end,height(a.x+dx/2,a.z+dz/2))<0.12) continue;
+      const line={a,dx,dz,length2,start,rise:end-start,reach};
+      for(let x=Math.floor((Math.min(a.x,b.x)-reach)/4);x<=Math.floor((Math.max(a.x,b.x)+reach)/4);x++)
+        for(let z=Math.floor((Math.min(a.z,b.z)-reach)/4);z<=Math.floor((Math.max(a.z,b.z)+reach)/4);z++){
+          const k=key(x,z);
+          if (!cells.has(k)) cells.set(k,[]);
+          cells.get(k).push(line);
+        }
+    }
+    return (x,z,y)=>{
+      const lines=cells.get(key(Math.floor(x/4),Math.floor(z/4)));
+      if (!lines || y<=0.12) return y;
+      let total=0, weight=0, strength=0;
+      for(const {a,dx,dz,length2,start,rise,reach} of lines){
+        const u=x-a.x,w=z-a.z;
+        const t=Math.max(0,Math.min(1,(u*dx+w*dz)/length2));
+        const d2=(u-t*dx)**2+(w-t*dz)**2;
+        if(d2>=reach*reach) continue;
+        const f=(1-d2/(reach*reach))**2;
+        strength=Math.max(strength,f);
+        total+=f*(start+t*rise);
+        weight+=f;
+      }
+      return weight ? y+0.64*strength*Math.max(-0.64,Math.min(0.64,total/weight-y)) : y;
+    };
+  }
   // Protect the shafts as one unit. The gap between the two handles
   // is too narrow to use as a lane, even for children.
   function marketBox(pos,cart,scale=1) {
@@ -786,13 +820,25 @@ const Land = (() => {
     terrace({x:14.27,z:18.67,angle:0},0,0,2.8,1.65);
     terrace(sites[church], 0, 0, 1.87, 2.05);
     for (const id of walks) terrace(sites[id],0,0.93,1.37,1.95);
-    function level(x,z) {
+    function hillside(x,z) {
       const natural = reliefAt(x,z);
       if (natural<=0 || x< -10 || x>40 || Math.abs(z)>35) return natural;
       const highStreet = Math.max(0,Math.min(1,(x+6)/6,(-z-15.4)/1.9,(36+z)/10,(38-x)/8));
       const meadows = Math.max(0,Math.min(1,(x-17)/4,(40-x)/8,(13-Math.abs(z))/6));
       const grade = highStreet>0 ? 1.46+(high?1.74:0.4) : 1.25+0.18*sin(x*0.55+z*0.4);
-      const y=natural+(grade-natural)*Math.max(highStreet,meadows);
+      return natural+(grade-natural)*Math.max(highStreet,meadows);
+    }
+    // Main roads have room for two walkers and a passing neighbour.
+    // The last few steps to a cottage or gate stay a narrower footpath.
+    const privateEnds=new Set(sites.map(s=>s.door));
+    const streets=edges.slice(0,roadCount).concat(edges.slice(tradeRoad)).map(([a,b])=>
+      [a,b,privateEnds.has(b) ? 0.55 : a===0 ? 0.9 : 0.76]);
+    const gradeRoad=roadGrade(points,streets,hillside);
+    function level(x,z) {
+      const base=hillside(x,z);
+      if (base<=0 || x< -10 || x>40 || Math.abs(z)>35) return base;
+      const bankWeight=Math.min(1,Math.max(0,river(x,z)-1));
+      const y=base+(gradeRoad(x,z,base)-base)*bankWeight;
       if (z < -16.4 || x>20) return y;
       let best = 0, height = y;
       for (const t of terraces) {
@@ -873,7 +919,7 @@ const Land = (() => {
       ground,
       points,
       sites,
-      edges: edges.slice(0, roadCount).concat(edges.slice(tradeRoad)),
+      edges: streets,
       bridge,
       routes,
       wild,
@@ -881,6 +927,6 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, innTable, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
+  return { make, roadGrade, innTable, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
 })();
 if (typeof module !== 'undefined') module.exports = Land;
