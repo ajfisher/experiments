@@ -1265,7 +1265,7 @@ const Models = (() => {
         ['cap', 'hood', 'bare', 'linen', 'bare', 'band', 'bonnet'][dress.headwear];
     const apron = role === 'Brewer' ? 0x8a582c : role === 'Baker' || role === 'Miller' ? 0xf1e0bf : role === 'Smith' ? 0x694433 : 0;
     const masculine =
-      'Ansel Auden Basil Bram Cedric Edric Edwin Elwin Emmet Ewan Felix Finn Giles Hal Hugh Ivo Kit Leo Ned Oren Oswin Otto Pip Robin Rowan Silas Tom Winn'
+      'Ansel Auden Basil Bram Cedric Edric Edwin Elwin Emmet Ewan Felix Finn Giles Hal Hugh Ivo Kit Leo Ned Oren Oswin Otto Pip Robin Rowan Silas Tom Winn Alfred Alwin Arthur Benedict Ben Clem Colin David Edmund George Gilbert Godric Guy Henry Hughie Jasper John Julian Matthew Miles Nicholas Peter Philip Ralph Robert Roger Simon Walter William'
         .split(' ')
         .includes(Village.first[p.first]);
     const features=Land.random(Math.imul(35419,p.id+47));
@@ -1286,13 +1286,30 @@ const Models = (() => {
     };
   }
   // Join elliptical cross-sections, gathering the cloth into folds at the hem.
-  function cloth(batch, colour, sections, count = 16, arc = PI) {
+  function cloth(batch, colour, sections, count = 16, arc = PI, neckline = null) {
     const rings = sections.map(([y, w, d, fold = 0, z = 0, dip = 0]) =>
       Array.from({ length: count + 1 }, (_, j) => {
         const a = arc * (j * 2 / count - 1);
         const pleat = 1 + fold * (0.62 * cos(9 * a + y * 7) + 0.38 * cos(13 * a - y * 4));
         return [sin(a) * w * pleat, y - dip * sin(a) ** 2, cos(a) * d * pleat + z];
       }));
+    // Re-sample each column of the bodice along its own profile. The braid
+    // and facing share vertices with the garment even in a side view.
+    if (neckline) {
+      const profile = rings.splice(3);
+      for (let j=0;j<=count;j++) {
+        const u=Math.min(1,Math.abs(j*2/count-1)*3);
+        const curve=neckline.cut===3 ? u : neckline.cut===4 ? u*u : u**6;
+        const seam=1.15+2.67*curve;
+        const inset=seam+0.29;
+        const rows=[0,seam/3,2*seam/3,seam,inset,(2*inset+5)/3,(inset+10)/3,5];
+        for (const [i,t] of rows.entries()) {
+          const lo=Math.min(4,Math.floor(t));
+          const a=profile[lo][j], b=profile[lo+1][j];
+          (rings[i+3]??=[]).push(a.map((v,k)=>v+(b[k]-v)*(t-lo)));
+        }
+      }
+    }
     // Share a normal across adjacent panels. Keep the colour edges crisp,
     // while the light travels continuously across a sleeve, cheek or calf.
     const normals = rings.map((row, i) => row.map((point, j) => {
@@ -1311,6 +1328,8 @@ const Models = (() => {
       batch.colors.push(tint.r, tint.g, tint.b);
     };
     for (let i = 1; i < rings.length; i++) {
+      if (neckline && i===7) tint.setHex(neckline.trim);
+      if (neckline && i===8) tint.setHex(neckline.face);
       for (let j = 0; j < count; j++) {
         vertex(i - 1, j); vertex(i - 1, j + 1); vertex(i, j);
         vertex(i - 1, j + 1); vertex(i, j + 1); vertex(i, j);
@@ -1333,23 +1352,26 @@ const Models = (() => {
       lower = new Batch(mat);
     const proportions = Land.random(Math.imul(p.id + p.last, 7733919));
     const build = proportions();
-    const shoulders = (masculine ? 0.096 : 0.084) + proportions()*0.027 + build*0.009;
-    const waist = (masculine ? 0.068 : 0.056) + build*0.038 + proportions()*0.007;
-    const hipWidth = (masculine ? 0.09 : 0.096) + proportions()*0.018+build*0.012;
+    const shape = p.age<18 ? 0 : masculine ? 1 : -1;
+    const shoulders = 0.092 + shape*0.014 + proportions()*0.024 + build*0.009;
+    const waist = 0.062 + shape*0.011 + build*0.035 + proportions()*0.007;
+    const hipWidth = 0.096 - shape*0.012 + proportions()*0.018 + build*0.012;
     const belly = 0.047 + build*0.037;
-    const chestDepth = 0.063 + build*0.012 + (!masculine && p.age>=18 ? 0.018*proportions() : 0);
+    const fullness=shape<0 ? 0.009+0.016*proportions() : 0;
+    const chestDepth = 0.063 + build*0.012 + fullness*0.56;
     const chestline = [
       [-0.013, waist + 0.017, belly + 0.007, 0.036, 0.002],
       [0.045, waist, belly, 0.035, 0.003],
       [0.071, waist + 0.004, belly + 0.002, 0.093, 0.003],
       [0.107, waist + 0.007, belly, 0.056, 0.004],
-      [0.153, shoulders * 0.9, chestDepth, 0.023, 0.004],
+      [0.153, shoulders * 0.9, chestDepth, 0.023, 0.004+fullness*0.44],
       [0.193, shoulders, chestDepth*0.91, 0.021, -0.003, 0.009],
       [0.217, shoulders * 0.955, 0.053, 0.014, -0.004, 0.018],
       [0.241, 0.061, 0.042, 0.01, -0.006, 0.009],
       [0.244, 0.029, 0.032, 0, 0.002],
     ];
-    cloth(chest, robe, chestline, 24);
+    const open = collar>=3 && !apron && !clothes.coat && (hat!=='hood' || clothes.summer);
+    cloth(chest, robe, chestline, 24, PI, open ? {cut:collar,trim,face} : null);
     const linen = 0xebdcbb, brass = 0xd7ad60;
     if (clothes.coat) {
       // Wool mantle with a fur edge, pinned collar and brass toggles.
@@ -1366,23 +1388,7 @@ const Models = (() => {
         [0.181, shoulders + 0.024, 0.086, 0.035, 0, 0.019],
         [0.224, shoulders + 0.013, 0.069, 0.015, 0, 0.021], [0.249, 0.039, 0.044]]);
       chest.orb(brass, 0.042, 0.183, 0.082, 0.012);
-    } else if (collar>=4 && !apron) {
-      // Gathered scoop and square necks. Sew the braid along the opening.
-      const throat=[0,0.247,0.046];
-      const edge=Array.from({length:15},(_,i)=>{
-        const u=i/7-1;
-        return [0.069*u,0.238-(collar===4 ? 0.073*(1-u*u) : 0.055*(1-u**8)),0.09-0.035*u*u];
-      });
-      for (let i=1;i<edge.length;i++) {
-        chest.triangle(face,throat,edge[i-1],edge[i]);
-        chest.beam(trim,edge[i-1],edge[i],0.008);
-      }
-    } else if (collar === 3 && !apron) {
-      // Open neck with crossed braid. Adults only.
-      chest.triangle(face, [-0.066, 0.239, 0.063], [0, 0.151, 0.087], [0.066, 0.239, 0.063]);
-      for (const sign of [-1, 1])
-        chest.beam(trim, [sign * 0.075, 0.241, 0.062], [-sign * 0.008, 0.14, 0.087], 0.014);
-    } else {
+    } else if (!open) {
       cloth(chest, collar === 2 ? trim : linen, [
         [0.209, shoulders * 0.76, 0.067, 0.017, 0, -0.012], [0.237, 0.068, 0.054], [0.248, 0.037, 0.04],
       ]);

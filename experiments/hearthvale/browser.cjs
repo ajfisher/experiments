@@ -151,13 +151,22 @@ async function run() {
       const V=require('./src/village'), v=V.create();
       for(const [tick,name] of [[22,'linen'],[51,'wool']]){
         while (v.tick<tick) V.step(v);
-        const p=v.people.find(p=>p.age>=18 && p.arrive>tick && V.outfit(p,1).sleeve>=3);
+        const p=v.people.find(p=>p.age>=18 && p.arrive>tick && (tick===22 ? V.outfit(p,1).collar===3 : V.outfit(p,1).sleeve>=3));
         assert.ok(p);
         await visit(origin+'/'+await Share.encode(v));
         await click('#roster');
         await click('[data-person="'+p.id+'"]');
         await click('#follow');
         await page.waitForTimeout(950);
+        const yaw=await page.locator('#compass').evaluate(el=>parseFloat(el.style.transform.slice(7)));
+        const diff=yaw-V.position(v,p,tick).angle-0.95;
+        await page.mouse.move(720,520);
+        await page.mouse.down();
+        await page.mouse.move(720+Math.atan2(Math.sin(diff),Math.cos(diff))/0.006,420,{steps:5});
+        await page.mouse.up();
+        await page.mouse.move(740,430);
+        for(let i=0;i<3;i++) await page.mouse.wheel(0,-350);
+        await page.waitForTimeout(850);
         await shot(name);
       }
       return;
