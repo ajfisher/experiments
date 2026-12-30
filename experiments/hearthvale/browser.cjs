@@ -36,6 +36,14 @@ async function run() {
         return route.abort();
       }
       const file=path.join(process.env.EXPERIMENT_OUTPUT || 'dist', 'index.html');
+      // Frame each passing animal using the real landscape and clock.
+      if (process.argv.includes('--wildlife')) return route.fulfill({
+        body:fs.readFileSync(file,'utf8').replace('    paint(scene, camera, v.map, radius);',
+          '    if(window.wildView) { const {x,y,z,yaw}=window.wildView;'+
+          'camera.position.set(x+3.5*Math.sin(yaw+1),y+1.57,z+3.5*Math.cos(yaw+1));'+
+          'camera.lookAt(x,y+0.42,z); mat.sight.value=3.5; } paint(scene, camera, v.map, radius);'),
+        contentType:'text/html',
+      });
       // Scrub a paused visit at reproducible sub-tick intervals in Chrome.
       if (process.argv.includes('--inn')) return route.fulfill({
         body:fs.readFileSync(file,'utf8').replace('v.tick + fraction, dt, clock, selection',
@@ -69,6 +77,24 @@ async function run() {
         image.src = link.href;
         await image.decode();
       });
+    }
+    if (process.argv.includes('--wildlife')) {
+      const V=require('./src/village'), W=require('./src/wildlife'), v=V.create();
+      const clearings=W.clearings(v.map), seen=new Set();
+      for(let tick=0;tick<400 && seen.size<5;tick++) {
+        V.step(v);
+        const animal=W.visit(v.map,clearings,v.tick), flight=W.flight(v.map,v.tick);
+        const birds=flight && Math.abs(flight.age-8)<0.55 && !seen.has('flight');
+        if (!birds && (!animal || seen.has(animal.kind) || animal.speed>0.16)) continue;
+        const frame=birds ? 'flight' : animal.kind;
+        seen.add(frame);
+        await visit(origin+'/'+await Share.encode(v));
+        await page.evaluate(view=>window.wildView=view,birds ? flight : animal);
+        await page.waitForTimeout(300);
+        await shot(frame);
+      }
+      assert.equal(seen.size,5);
+      return;
     }
     if (process.argv.includes('--grab')) {
       await visit(origin+'/');

@@ -806,6 +806,7 @@ function valleyView(canvas, onPick, onPan) {
     scene.fog.near = radius + 5;
     scene.fog.far = radius + (v.map.kind===2 ? 63 : 48);
     landscape.water.userData.time.value = clock;
+    landscape.wildlife(t);
     sails.rotation.z = 0.43 + clock * 0.38;
     landscape.flock.forEach(({ x, z, cow, nod, animal, legs }, i) => {
       const phase = clock * (cow ? 0.41 : 0.56) + 7.5 * i;

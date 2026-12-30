@@ -46,7 +46,12 @@ picnic at a landmark. Look for the
 brewer’s copper vat and the shepherd’s trough as new workplaces open.
 Travellers call at the Stag Inn and sit outside with villagers. They leave
 again without using a cottage bed. Diners take individual stools. Residents
-change into lighter clothes in summer and wool mantles in winter.
+change into lighter clothes in summer and wool mantles in winter. Sleeves
+and bodices follow each villager’s build as they turn, reach and walk.
+
+Look for swallows gliding over the rooftops and rabbits, deer or a fox
+moving between the trees. A bear visits the woodland more rarely. Wildlife
+follows the village clock and has no effect on food or population.
 
 Cottages keep their shape as families come and go. Each home has an adult
 keeper who chooses the garden and shutter colours. A successor may add a

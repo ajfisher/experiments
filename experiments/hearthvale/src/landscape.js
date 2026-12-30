@@ -159,6 +159,7 @@ const Landscape = (() => {
       growth,
       crop,
       solid: rough(),
+      wild: new T.MeshLambertMaterial({vertexColors:true,alphaHash:true}),
       ground: rough(),
       leaves,
       canopy,
@@ -405,7 +406,7 @@ const Landscape = (() => {
     return group;
   }
   // Foliage cards with upward-biased normals surround real trunks and branches.
-  function forest(map, mat, road, b, rand, trunks) {
+  function forest(map, mat, road, b, rand, trunks, paths) {
     const wood = new Batch(mat.bark);
     const broad = new Batch(mat.leaves),
       pines = new Batch(mat.pine),
@@ -531,6 +532,7 @@ const Landscape = (() => {
         return Math.abs(x-yard.x)>2.62+pad || Math.abs(z-yard.z)>2.51+pad;
       }) &&
       !(x>17.6-pad && x<24.4+pad && z>11.8-pad && z<16.5+pad) &&
+      !paths.some(({ends})=>distance(x,z,...ends)<1.08+pad) &&
       !trails.some(path=>path.some((a,i)=>i && distance(x,z,path[i-1],a)<0.87+pad)) &&
       hypot(x - 10, z + 9.3) > 3.13 + pad &&
       map.sites.every(
@@ -627,7 +629,8 @@ const Landscape = (() => {
     const water = stream(map);
     group.add(terrain(map, mat, road, rand), water);
     bridge(map, b);
-    const trunks=[], woods = forest(map, mat, road, b, rand,trunks);
+    const paths=Wildlife.clearings(map);
+    const trunks=[], woods = forest(map, mat, road, b, rand,trunks,paths);
     const leaves = woods.find((mesh) => mesh.material === mat.leaves).geometry;
     group.add(...woods);
     // A grazing flock occupies the pasture between the two outer lanes.
@@ -674,7 +677,8 @@ const Landscape = (() => {
       flock.push({ x, z, cow, nod, animal, legs });
     }
     group.add(b.mesh());
-    return { group, water, flock, leaves, trunks };
+    const wildlife=Wildlife.create(map,paths,mat,group);
+    return { group, water, flock, leaves, trunks, wildlife };
   }
   return { materials, scenery, field };
 })();

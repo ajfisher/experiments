@@ -1300,3 +1300,34 @@ test('pupils run together on level ground inside the fenced schoolyard',()=>{
   }
   assert.fail('Missing schoolyard game');
 });
+
+test('woodland sightings keep clear of buildings and water and repeat after sharing',()=>{
+  const W=require('./src/wildlife');
+  for (let kind=0;kind<3;kind++) for (const seed of [0,11,33,1729]) {
+    const v=V.create(seed,kind), map=v.map, glades=W.clearings(map);
+    assert.ok(glades.length>0);
+    const seen=new Map();
+    let birds=0;
+    for (let t=0;t<372;t++) {
+      const q=W.visit(map,glades,t);
+      const f=W.flight(map,t);
+      if (f) {
+        assert.ok(f.count>=3 && f.count<=6 && f.y>10);
+        birds++;
+      }
+      if (!q) continue;
+      assert.ok(q.opacity>=0 && q.opacity<=1 && map.river(q.x,q.z)>1);
+      assert.equal(q.y,map.level(q.x,q.z));
+      assert.ok([...map.rails,...map.footprints].every(b=>!Land.overlaps(b,Land.box(q,0.6,0.6))));
+      seen.set(q.kind,(seen.get(q.kind)||0)+1);
+    }
+    assert.equal(seen.size,4);
+    assert.ok(seen.get('bear')<seen.get('deer') && birds>0 && birds<240);
+    while(v.tick<50) V.step(v);
+    const copy=Share.unpack(Share.pack(v));
+    assert.deepEqual(W.clearings(copy.map),glades);
+    assert.deepEqual(W.visit(copy.map,glades,copy.tick),W.visit(map,glades,v.tick));
+    assert.deepEqual(W.flight(copy.map,copy.tick),W.flight(map,v.tick));
+    assert.equal(Share.pack(copy),Share.pack(v));
+  }
+});
