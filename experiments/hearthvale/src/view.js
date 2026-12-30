@@ -24,6 +24,11 @@ function valleyView(canvas, onPick, onPan) {
   const sky = new T.HemisphereLight(0xfff9f1, 0xb4b5a4, 1.28);
   scene.add(sun, sky);
   const mat = Landscape.materials();
+  // A watercolour wash still shows the outline of the intervening house.
+  const wash = mat.solid.clone();
+  wash.transparent = true;
+  wash.opacity = 0.16;
+  wash.depthWrite = false;
   // Reuse one light particle field for drifting leaves and winter flurries.
   const weather = new T.BufferGeometry(),
     rng = Land.random(2971);
@@ -437,6 +442,22 @@ function valleyView(canvas, onPick, onPan) {
       if (rug) rug.visible = v.people.some(p=>p.to===id && p.arrive<=v.tick);
     }
     const offsets = new Map(), crowd = [];
+    const barriers = v.map.footprints.filter(b=>buildings.has(b.id));
+    for (const b of [...barriers]) {
+      const s=v.map.sites[b.id];
+      if (s.type==='The Stag Inn') barriers.push(Land.box(s,0.41,0.41,1.02,2));
+      if (s.type==='Bakehouse') barriers.push(Land.box(s,0.51,0.51,-1.21,0.41));
+      if (s.type==='Brewhouse') barriers.push(Land.box(s,0.42,0.45,0.77,b.rz+0.45));
+      if (v.houses[s.id]?.improved & 2) {
+        const door=buildings.get(b.id).userData.entrance.door;
+        barriers.push(Land.box(s,0.56,0.37,(door>0?-1:1)*(b.rx-0.46),-1.24));
+      }
+    }
+    barriers.push(Land.box(v.map.sites[v.map.church],1.09,V.parish(v)?1.63:0.96));
+    if (!V.weddingPhase(v)) {
+      barriers.push(Land.box({x:-1.52,z:-1.47},0.49,0.49));
+      for (const [i,s] of v.map.stalls.entries()) barriers.push(Land.box(s,0.83,i===2?0.62:0.35));
+    }
     // Separate neighbours who share a doorstep or pass on a narrow lane.
     for (const p of v.people) {
       if (p.age < 3) continue;
@@ -462,7 +483,9 @@ function valleyView(canvas, onPick, onPan) {
       offsets.set(p.id, pos);
       if (!V.threshold(v,p,t)?.inside && !V.afloat(v,p,t)) crowd.push(pos);
     }
-    V.separate(crowd);
+    const avoid = pos => Land.keepClear(pos,barriers);
+    crowd.forEach(avoid);
+    V.separate(crowd,avoid);
     for (const p of v.people) {
       const g = people.get(p.id);
       if (!g) continue;
@@ -522,8 +545,10 @@ function valleyView(canvas, onPick, onPan) {
         const { door, front, hinge } = home.userData.entrance;
         hinge.rotation.y = Math.min(hinge.rotation.y, -1.56 * crossing.open);
         const a = home.rotation.y;
-        const along = front + 0.4 - 0.46 * crossing.progress;
-        const blend = Math.min(1, crossing.progress * 2);
+        // Face the opening before stepping across the sill. The door
+        // is already open by the time the shoulders reach the hinge.
+        const along = front + 0.66 - 0.74 * clamp((crossing.progress-0.46)/0.54,0,1);
+        const blend = Math.min(1, crossing.progress / 0.46);
         x += (home.position.x + Math.cos(a) * door + Math.sin(a) * along - x) * blend;
         z += (home.position.z - Math.sin(a) * door + Math.cos(a) * along - z) * blend;
         y += (home.position.y + 0.13 - y) * blend;
@@ -625,7 +650,7 @@ function valleyView(canvas, onPick, onPan) {
     ring.visible = !!selected?.visible;
     if (selected) ring.position.copy(selected.position).add(new T.Vector3(0, 0.045, 0));
     for (const [id, g] of buildings) {
-      g.visible = true;
+      for (const child of g.children) if (child.material===wash) child.material=mat.solid;
       if (!g.userData.smoke) continue;
       for (const [j, sprite] of g.userData.smoke.entries()) {
         const u = (clock * 0.28 + j / 6 + id * 0.93) % 1;
@@ -657,7 +682,7 @@ function valleyView(canvas, onPick, onPan) {
               false,
             ).length
           )
-            g.visible = false;
+            for (const child of g.children) if (child.material===mat.solid) child.material=wash;
         }
       }
       ray.far = Infinity;

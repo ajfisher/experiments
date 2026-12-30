@@ -124,7 +124,7 @@
       gathering.onclick = () => goTo(where);
     }
     $('dot').hidden = !v.news.length || v.news[0][0] <= seen;
-    if (panel === 'person' || panel === 'site' || panel === 'roster' || panel === 'news') refresh();
+    if (panel === 'person' || panel === 'site' || panel === 'roster' || panel === 'places' || panel === 'news') refresh();
   }
   function close() {
     selection = null;
@@ -133,7 +133,7 @@
     following = false;
     view.follow(null);
     $('panel').hidden = true;
-    for (const id of ['roster', 'news']) $(id).setAttribute('aria-expanded', 'false');
+    for (const id of ['roster', 'places', 'news']) $(id).setAttribute('aria-expanded', 'false');
   }
   function open(type, subject = null, back = false) {
     if (!back) {
@@ -144,7 +144,7 @@
     view.follow(null);
     selection = subject;
     panel = type;
-    for (const id of ['roster', 'news']) $(id).setAttribute('aria-expanded', String(panel === id));
+    for (const id of ['roster', 'places', 'news']) $(id).setAttribute('aria-expanded', String(panel === id));
     $('panel').hidden = false;
     $('back').hidden = !historyStack.length;
     $('body').scrollTop = 0;
@@ -184,8 +184,8 @@
   }
   const row = (p, sub) =>
     `<button class="row" data-person="${p.id}">${face(p)}<span>${V.name(p)}<small>${sub || V.role(v, p) + ' · Age ' + p.age}</small></span>${icon('next')}</button>`;
-  const placeButton = (id, sub) =>
-    `<button class="row" data-site="${id}">${icon('house')}<span>${v.map.sites[id].label}<small>${sub}</small></span>${icon('next')}</button>`;
+  const placeButton = (id, sub, jump = false) =>
+    `<button class="row" data-${jump ? "place" : "site"}="${id}">${icon('house')}<span>${v.map.sites[id].label}<small>${sub}</small></span>${icon('next')}</button>`;
   function conversation(p) {
     const words = V.words(v, p);
     const other = V.person(v, p.withId);
@@ -226,7 +226,7 @@
   const deathDate = (p) => (p.died ? 'Year ' + V.yearAt(p.died) : 'Before the founding');
   function memorial(g) {
     return `<div class="bio">${face(g)}<div><strong>${V.trade(v, g)} · Aged ${g.age}</strong><small>${deathDate(g)}</small></div></div>
-    <p>Remembered as a ${V.traits[g.trait].toLowerCase()} neighbour of ${v.map.sites[g.home].label}.</p>
+    <p>${V.epitaph(v, g)}</p>
     <button class="primary" id="locate">${icon('follow')}View resting place</button>
     ${web(g)}${placeButton(g.home, 'Former home')}`;
   }
@@ -436,6 +436,22 @@
             )
             .join('') || '<p>All quiet here for now.</p>');
       }
+    } else if (panel === 'places') {
+      const places = v.map.sites.filter(s => s.type !== 'Grave' &&
+        (v.built.includes(s.id) || s.id === v.project?.id));
+      title = 'Buildings · ' + places.length;
+      const groups = new Map();
+      for (const s of places.sort((a,b) => a.label.localeCompare(b.label))) {
+        const home = s.type === 'Cottage';
+        const group = home ? 'Homes' : ['Graveyard','Church','Landmark'].includes(s.type) || !s.id
+          ? 'Around the parish' : 'Workplaces & fields';
+        const n = v.people.filter(p => home ? p.home === s.id : s.id && p.job === s.id).length;
+        const sub = s.id === v.project?.id ? 'Under construction' : home ? n + (n === 1 ? ' resident' : ' residents')
+          : n ? n + (n === 1 ? ' worker' : ' workers') : s.type;
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push(placeButton(s.id, sub, true));
+      }
+      html = [...groups].map(([label, rows]) => '<h3>' + label + '</h3>' + rows.join('')).join('');
     } else if (panel === 'roster') {
       title = 'Villagers · ' + v.people.length;
       html = v.people
@@ -595,7 +611,7 @@
       save();
     }
   };
-  for (const id of ['news', 'roster', 'help', 'share', 'village'])
+  for (const id of ['news', 'roster', 'places', 'help', 'share', 'village'])
     $(id).onclick = () => (panel === id ? close() : open(id));
   $('back').onclick = () => open(...historyStack.pop(), true);
   $('close').onclick = close;
@@ -626,6 +642,7 @@
     const controls = {
       ' ': 'pause',
       c: 'reset',
+      b: 'places',
       v: 'roster',
       j: 'news',
       '+': 'plus',

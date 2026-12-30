@@ -356,7 +356,7 @@ const Models = (() => {
       baker = s.type === 'Bakehouse',
       shop = s.type !== 'Cottage';
     // Architecture is tied to the plot. Occupants bring new colours and furnishings.
-    const style = s.style ?? Math.floor(roll() * 5);
+    const {style,cross,w,d} = Land.dimensions(s,roll);
     const tall = inn || (!shop && [1, 4, 6, 9, 11, 12, 14, 17].includes(style));
     const hipped = [5, 6, 12, 15].includes(style);
     const jetty = style === 9 || style === 11 ? 0.19 : 0;
@@ -364,25 +364,6 @@ const Models = (() => {
     const thatch = !high && !shop && [0, 2, 5, 7, 13, 16].includes(style);
     const accent = house?.keeper ? tunics[house.keeper % tunics.length] : 0x76432c;
     const plain = !shop && [0, 3, 5, 14, 15, 16].includes(style);
-    const cross = !shop && [1, 3, 5, 6, 8, 12, 13, 16, 17].includes(style);
-    const w = style === 10 ? 2.96 : style === 11 ? 1.69 : style === 15 ? 1.78 : inn
-      ? 3.07
-      : baker
-        ? 1.91
-        : shop
-          ? 1.95 + roll() * 0.6
-          : cross
-            ? 2.64 + roll() * 0.31
-            : 1.89 + roll() * 0.67;
-    const d = inn
-      ? 2.6
-      : baker
-        ? 1.48
-        : shop
-          ? 1.58 + roll() * 0.59
-          : cross
-            ? 1.58 + roll() * 0.42
-            : 1.75 + roll() * 0.64;
     const span = cross ? d : w,
       length = cross ? w : d;
     const h = style === 11 ? 3.14 : style === 16 ? 1.29 : tall ? 2.34 + roll() * 0.26 : 1.34 + roll() * 0.37,

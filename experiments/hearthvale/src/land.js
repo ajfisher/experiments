@@ -45,6 +45,61 @@ const Land = (() => {
       return seed / 4294967296;
     };
   }
+  // The same seed stream sizes both the walls and the street plan.
+  function dimensions(s,roll) {
+    const inn = s.type === 'The Stag Inn', baker = s.type === 'Bakehouse', shop = s.type !== 'Cottage';
+    const style = s.style ?? Math.floor(roll() * 5);
+    const cross = !shop && [1, 3, 5, 6, 8, 12, 13, 16, 17].includes(style);
+    const w = style === 10 ? 2.96 : style === 11 ? 1.69 : style === 15 ? 1.78 : inn
+      ? 3.07
+      : baker
+        ? 1.91
+        : shop
+          ? 1.95 + roll() * 0.6
+          : cross
+            ? 2.64 + roll() * 0.31
+            : 1.89 + roll() * 0.67;
+    const d = inn
+      ? 2.6
+      : baker
+        ? 1.48
+        : shop
+          ? 1.58 + roll() * 0.59
+          : cross
+            ? 1.58 + roll() * 0.42
+            : 1.75 + roll() * 0.64;
+    return {style,cross,w,d};
+  }
+  function box(s, rx, rz, u=0, w=0) {
+    const a=sin(s.angle || 0), c=cos(s.angle || 0);
+    return {x:s.x+c*u+a*w, z:s.z-a*u+c*w, a,c,rx,rz,id:s.id};
+  }
+  // Separating axes for oriented yards and strips of roadway.
+  function overlaps(p,q,gap=0) {
+    const dx=p.x-q.x, dz=p.z-q.z;
+    const c=Math.abs(p.c*q.c+p.a*q.a), a=Math.abs(p.c*q.a-p.a*q.c);
+    return Math.abs(dx*p.c-dz*p.a)<p.rx+q.rx*c+q.rz*a+gap &&
+      Math.abs(dx*p.a+dz*p.c)<p.rz+q.rz*c+q.rx*a+gap &&
+      Math.abs(dx*q.c-dz*q.a)<q.rx+p.rx*c+p.rz*a+gap &&
+      Math.abs(dx*q.a+dz*q.c)<q.rz+p.rz*c+p.rx*a+gap;
+  }
+  function strip(p,q,r) {
+    return box({x:(p.x+q.x)/2,z:(p.z+q.z)/2,angle:atan2(q.x-p.x,q.z-p.z)},
+      r,hypot(q.x-p.x,q.z-p.z)/2);
+  }
+  function keepClear(p, boxes) {
+    for (const b of boxes) {
+      const dx=p.x-b.x, dz=p.z-b.z;
+      if (Math.abs(dx)>4 || Math.abs(dz)>4) continue;
+      const u=dx*b.c-dz*b.a, w=dx*b.a+dz*b.c, pad=p.radius || 0.24;
+      const h=b.rx+pad-Math.abs(u), k=b.rz+pad-Math.abs(w);
+      if (h<=0 || k<=0) continue;
+      const du=h<k ? Math.sign(u || 1)*h : 0;
+      const dw=h<k ? 0 : Math.sign(w || 1)*k;
+      p.x+=du*b.c+dw*b.a;
+      p.z+=dw*b.c-du*b.a;
+    }
+  }
   function make(seed, kind, revision = 2) {
     const roll = random(seed),
       jitter = (v) => (2 * roll() - 1) * v;
@@ -122,7 +177,7 @@ const Land = (() => {
     const lift = varied ? (high ? 1.95 : 1.03) * (0.6 + design() * 0.7) : 0;
     const hillX = fresh ? terrain() * 13 - 6.5 : -3.8;
     const hillZ = fresh ? shelf * (4 + terrain() * 4) : -6.3;
-    const level = (x, z) => {
+    const reliefAt = (x, z) => {
       const d = hypot(x, z),
         r = river(x, z);
       const hills = Math.max(0, d - 17);
@@ -258,6 +313,7 @@ const Land = (() => {
     edges.push([ring[11], ring[0]]);
     // Streets grow out from the green. A plot faces its street, including on
     // the far side of a bend. All walks end outside the front door.
+    let southernLane;
     for (const [spoke, rows] of [
       [
         3,
@@ -292,6 +348,7 @@ const Land = (() => {
         const px = x * r + z * kink,
           pz = z * r - x * kink;
         near = node(px, pz, near);
+        if (spoke===6) southernLane=near;
         for (const side of [-1, 1]) {
           const [t, req] = row.slice(side < 0 ? 0 : 2);
           const w = (t === 'Field' ? 3.45 : 2.5) + jitter(0.2);
@@ -347,12 +404,13 @@ const Land = (() => {
     const fishing = coast ? wild : sites.length - 1;
     // Keep new trades at the end, including on coasts with no extra pier.
     const tradeRoad = edges.length;
-    const approachLane = node(7.56, -3.35, ring[3]);
-    const lane = node(8.38, -4.42, approachLane);
-    plot('Brewhouse', 9.36, -6.37, lane, 24, -0.25);
+    const junction = node(8.58, 0, ring[3]);
+    const approachLane = node(8.58, -3.35, junction);
+    const lane = node(9.79, -5.05, approachLane);
+    plot('Brewhouse', 9.62, -7.19, lane, 24, 0.1);
     const meadow = node(11.45, -4.83, lane);
     plot('Pasture', 12.15, -7.45, meadow, 26, -0.14);
-    const easternLane = node(12.12, 4.97, ring[3]);
+    const easternLane = node(11.84, 5.46, node(8.58,5.46,junction));
     const stableGate = node(14.28, 6.35, easternLane);
     const stables = sites.length;
     plot('Stables', 14.42, 8.88, stableGate, 28, Math.PI);
@@ -369,6 +427,94 @@ const Land = (() => {
     const church = sites.length;
     plot('Church',9.31,14,chapelPath,0,Math.PI);
     sites[church].label = 'St Anne’s';
+    // Reserve public lanes and bridge aprons first. Fit plots to the
+    // nearest dry patch with a clear path back to its original junction.
+    const footprints = [], reserved = [box(sites[yard],2.38,2.21),box(sites[stables],2.13,1.86),
+      box(sites[church],1.55,1.98),box(sites[0],2.93,3.11)];
+    const bridgeLandings = [box({x:bx-0.8,z:bz},1.37,1.09)];
+    if (creek) bridgeLandings.push(box({x:0,z:creek(0)},1.07,2.45));
+    reserved.push(...bridgeLandings);
+    for (const s of sites) {
+      if (s.type === 'Field') reserved.push(box(s,1.76,2.17));
+      if (s.type === 'Pasture') reserved.push(box(s,1.59,0.91));
+    }
+    const lots = sites.filter(s=>['Cottage','The Stag Inn','Bakehouse','Windmill','Smithy','Brewhouse','Weaver'].includes(s.type));
+    const doors = new Set(lots.map(s=>s.door));
+    const roads = edges.filter(([,b])=>!doors.has(b)).map(([a,b])=>strip(points[a],points[b],0.48));
+    const order = s => s.type === 'Brewhouse' ? 0 : s.type === 'The Stag Inn' ? 1 : 2;
+    for (const s of lots.sort((a,b)=>order(a)-order(b))) {
+      const {w,d}=dimensions(s,random(seed+s.id*7887));
+      const [rx,rz]=s.type==='Windmill' ? [0.98,0.96] : s.type==='Smithy' ? [1.48,1.13] : [w/2,d/2];
+      const branchEdge=edges.find(([,end])=>end===s.door);
+      let near=points[branchEdge[0]];
+      const ox=s.x, oz=s.z, door=points[s.door];
+      for (let i=0;i<2100;i++) {
+        // If the original block is full, front the cottage onto the
+        // southern extension beyond the fields instead of clipping a wall.
+        if (i===1800) {
+          branchEdge[0]=node(0,20.48,southernLane);
+          near=points[branchEdge[0]];
+        }
+        const tight = i >= 95;
+        const radius= (tight ? 0.19 : 0.21)*Math.sqrt(tight ? i-95 : i);
+        const here={...s,x:ox+radius*cos(i*2.4),z:oz+radius*sin(i*2.4)};
+        if (i>=1800) {
+          const r=3.1+(i-1800)*0.022;
+          here.x=near.x+r*sin(i*2.4); here.z=near.z+Math.abs(r*cos(i*2.4));
+        }
+        if (i>210) here.angle = atan2(near.x-here.x,near.z-here.z);
+        const pad=box(here,tight ? rx : s.type==='Bakehouse'?1.8:rx+0.22,rz+(tight?0:0.15));
+        if (bridgeLandings.some(b=>overlaps(pad,b)) || reserved.some(b=>overlaps(pad,b,tight ? -0.12 : 0)) || roads.some(b=>overlaps(pad,b,tight ? -0.21 : 0))) continue;
+        if (s.type==='The Stag Inn' && reserved.some(b=>overlaps(box(here,0.87,0.85,1.02,2),b)) && !tight) continue;
+        const end=box(here,0,0,0,1.8);
+        if (creek && (near.z-creek(near.x))*(here.z-creek(here.x))<0) continue;
+        if ([0.25,0.5,0.75,1].some(f=>river(near.x+(end.x-near.x)*f,near.z+(end.z-near.z)*f)<0.1)) continue;
+        const spur=strip(near,end,0.29);
+        if (overlaps(spur,box(here,rx,rz),tight ? -0.05 : 0.18) || footprints.some(b=>overlaps(spur,b,tight ? -0.07 : 0))) continue;
+        if ([1,-1].some(k=>[1,-1].some(j=>{
+          const p=box(here,0,0,k*rx,j*rz);
+          return river(p.x,p.z)<(tight ? -0.03 : 0.16);
+        }))) continue;
+        s.angle=here.angle; s.x=here.x; s.z=here.z; door.x=end.x; door.z=end.z;
+        break;
+      }
+      const walls=box(s,rx,rz);
+      footprints.push(walls);
+      reserved.push(box(s,rx+0.22,rz+0.15));
+      if (s.type==='The Stag Inn') reserved.push(box(s,0.84,0.83,1.02,2));
+      roads.push(strip(near,door,0.32));
+    }
+    // Grade a small terrace for furniture and its users. Match the actual
+    // terrain mesh and foot heights, feathering the edge into the hillside.
+    const terraces = [];
+    function terrace(s, u, w, rx, rz) {
+      const c = cos(s.angle), a = sin(s.angle);
+      terraces.push({ x:s.x+c*u+a*w, z:s.z-a*u+c*w, c, a, rx, rz, y:reliefAt(s.x,s.z) });
+    }
+    const tavern = sites.find(s => s.type === 'The Stag Inn');
+    terrace(tavern, 1.02, 2, 0.91, 0.91);
+    terrace(tavern, 0, 0, 1.65, 1.6);
+    terrace(sites[0], 0, 0, 2.97, 3.26);
+    terrace(sites[stables], 0, 0, 2.23, 1.96);
+    terrace(sites[church], 0, 0, 1.87, 2.05);
+    for (const id of walks) terrace(sites[id],0,0.93,1.37,1.95);
+    function level(x,z) {
+      const y = reliefAt(x,z);
+      if (y <= 0 || x < -10 || x > 20 || Math.abs(z) > 18) return y;
+      let best = 0, height = y;
+      for (const t of terraces) {
+        const dx = x-t.x, dz = z-t.z;
+        if (Math.abs(dx)>5 || Math.abs(dz)>5) continue;
+        const d = Math.max(Math.abs(dx*t.c-dz*t.a)-t.rx, Math.abs(dx*t.a+dz*t.c)-t.rz);
+        if (d <= 0) return t.y;
+        const f = 1 - Math.min(1,d/1.02);
+        if (f > best) {
+          best = f;
+          height = y+(t.y-y)*f*f*(3-2*f);
+        }
+      }
+      return height;
+    }
     const bridge = { bx, bz, end };
     function ground(x, z) {
       if (creek && Math.abs(x) < 0.96 && Math.abs(z - creek(0)) < 2.1)
@@ -413,7 +559,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      stables, stalls, walks, church,
+      stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,
@@ -437,6 +583,6 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, random, kinds, firstSeed };
+  return { make, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear };
 })();
 if (typeof module !== 'undefined') module.exports = Land;

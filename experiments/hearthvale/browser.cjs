@@ -218,6 +218,14 @@ async function run() {
     await page.waitForTimeout(800);
     await shot('phone');
     assert.ok(await page.locator('#time').evaluate((el) => el.getBoundingClientRect().left >= 0));
+    await click('#places');
+    assert.ok(await page.locator('#body [data-place]').count() > 12);
+    await click('#body [data-place="0"]');
+    assert.ok(await page.locator('#locate').isVisible());
+    await click('#back');
+    assert.match(await page.innerText('#heading'), /Buildings/);
+    await click('#close');
+    await click('#reset');
     if (preview) return;
     await click('[data-speed="30"]');
     await page.waitForFunction(() => document.getElementById('year').textContent !== 'Year 1');

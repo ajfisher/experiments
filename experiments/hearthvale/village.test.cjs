@@ -602,3 +602,37 @@ test('walkers keep to opposite sides and clustered arrivals give each other room
   const a = V.position(v,p,5), b = V.position(v,{...p, from:p.to,to:p.from},5);
   assert.ok(Math.hypot(a.x-b.x,a.z-b.z) > 0.48);
 });
+
+test('memorials have distinct inscriptions that survive sharing', () => {
+  const v = V.create();
+  for (let i=0; i<4200; i++) V.step(v);
+  const lines = v.graves.map(g=>V.epitaph(v,g));
+  assert.ok(new Set(lines).size >= 6);
+  const copy = Share.unpack(Share.pack(v));
+  assert.deepEqual(copy.graves.map(g=>V.epitaph(copy,g)),lines);
+});
+
+test('the inn table and every stool rest on their terrace in all landscapes', () => {
+  for (let seed=0;seed<36;seed++) for (let kind=0;kind<3;kind++) {
+    const m=Land.make(seed,kind), s=m.sites.find(s=>s.type==='The Stag Inn');
+    for (const [x,z] of [[1.02,2],[1.58,2],[0.46,2],[1.02,2.56],[1.02,1.44]]) {
+      const a = s.x+x*Math.cos(s.angle)+z*Math.sin(s.angle);
+      const b = s.z-x*Math.sin(s.angle)+z*Math.cos(s.angle);
+      assert.equal(m.level(a,b),m.ground(s.x,s.z));
+    }
+  }
+});
+
+test('fitted plots leave lanes and bridge landings clear and keep walkers outside walls', () => {
+  for (let seed=0;seed<100;seed++) for (let kind=0;kind<3;kind++) {
+    const m=Land.make(seed,kind);
+    const lanes=m.edges.map(([a,b])=>Land.strip(m.points[a],m.points[b],0.14));
+    for (const wall of m.footprints) {
+      for (const b of [...m.footprints,...m.bridgeLandings,...lanes])
+        if (wall!==b) assert.ok(!Land.overlaps(wall,b), [seed,kind,wall.id,b.id].join('/'));
+      const p={x:wall.x,z:wall.z};
+      Land.keepClear(p,[wall]);
+      assert.ok(!Land.overlaps(wall, Land.box(p,0.1,0.1)));
+    }
+  }
+});

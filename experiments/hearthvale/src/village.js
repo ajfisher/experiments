@@ -47,6 +47,37 @@ const Village = ((land) => {
   const graveAt = (v, id) => v.graves[id - v.map.yard - 1];
   const stone = (v, p) => v.map.yard + 1 + v.graves.indexOf(p);
   const trade = (v, p) => trades[v.map.sites[p.trade]?.type]?.[0] || 'Villager';
+  const workVerses = {
+    Fisher: 'The nets hang dry. The oars lie still.',
+    Farmer: 'Another spring will green the furrows.',
+    Forester: 'Sleep in the shade of the trees you tended.',
+    Baker: 'Before the dawn, the smell of bread.',
+    Miller: 'The sails turn on in the evening wind.',
+    Smith: 'The anvil rests between the bells.',
+    Weaver: 'A thread of gold runs through our days.',
+    Shepherd: 'May the flock find its way home.',
+    Farrier: 'On every road, the ring of iron.',
+    Innkeeper: 'A place is kept beside the fire.',
+    Brewer: 'We raise a cup when autumn comes.',
+    'Quarry worker': 'This stone was once a hillside.',
+  };
+  // Compose from the memorial alone. Descendants may move away and
+  // neighbouring headstones may change, but the inscription stays put.
+  function epitaph(v, g) {
+    const home = v.map.sites[g.home].label;
+    const verse = workVerses[trade(v,g)];
+    const lines = [
+      ['First to sing at supper.', 'There was always room for one more.', 'Dear company on the longest road.'],
+      ['No task too small, no day too long.', 'Steady hands, a willing heart.', 'At work before the morning bell.'],
+      ['A quiet voice we still listen for.', 'Content beneath the evening sky.', 'A good listener, sorely missed.'],
+    ][g.trait];
+    const memories = [...lines, 'The hearth at ' + home + ' remembers you.',
+      'In the lanes of ' + v.map.name + ' your footsteps linger.',
+      'Here ends a journey of ' + g.age + ' years.'];
+    if (g.partner) memories.push('Beloved of a faithful companion.');
+    if (verse) memories.push(verse, verse);
+    return memories[ Math.floor(land.random(Math.imul(g.id, 7919) ^ g.first ^ v.map.seed)() * memories.length) ];
+  }
   function kin(v, p) {
     const family = [];
     for (const q of [...v.people, ...v.graves]) {
@@ -646,7 +677,7 @@ const Village = ((land) => {
   }
   function meet(v, a) {
     if (invited(v, a) || netTrip(v,a) || graveAt(v, a.to)) return;
-    if (a.wish === 5 && a.to === 0 && !v.gathering && roll(v) < 0.45) {
+    if (a.wish === 5 && a.to === 0 && !v.gathering && roll(v) < 0.8) {
       gather(v, 'Dancing with', a, 0);
       note(v, name(a) + ' started a dance at the Market green.', a.id, 0);
       return;
@@ -1081,7 +1112,7 @@ const Village = ((land) => {
     relative,
     trade,
     stone,
-    graveAt,
+    graveAt, epitaph,
     attending,
     threshold, separate,
     step,

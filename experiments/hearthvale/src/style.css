@@ -460,7 +460,7 @@ select {
   color: var(--gold);
   margin-bottom: 4px;
 }
-@media (max-width: 1020px) {
+@media (max-width: 1240px) {
   :root {
     --gap: 15px;
   }
@@ -593,6 +593,10 @@ select {
     top: 10px;
     max-height: calc(100% - 92px);
   }
+}
+@media (max-width: 470px) {
+  #nav svg { display: none; }
+  #nav button { padding: 0 7px; }
 }
 @media (max-width: 360px) {
   #time {
