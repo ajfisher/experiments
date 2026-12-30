@@ -94,7 +94,16 @@ async function run() {
       const filename = await page.evaluate(() => ['name','season','year']
         .map(id => document.getElementById(id).textContent.replace(' ','-')).join('-') + '.png');
       const size = await page.locator('#scene').evaluate(c => [c.width,c.height]);
-      const [download] = await Promise.all([page.waitForEvent('download'), action()]);
+      await action();
+      await page.waitForSelector('#print[open]');
+      const dimensions = await page.locator('#printView').evaluate(async image => {
+        await image.decode();
+        return [image.naturalWidth,image.naturalHeight];
+      });
+      assert.deepEqual(dimensions,size);
+      if (process.argv.includes('--photo')) await shot('print-'+size[0]);
+      const [download] = await Promise.all([page.waitForEvent('download'), click('#downloadPicture')]);
+      await page.waitForSelector('#print',{state:'hidden'});
       assert.equal(download.suggestedFilename(),filename);
       const png = fs.readFileSync(await download.path());
       assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a');
@@ -106,6 +115,16 @@ async function run() {
     if (process.argv.includes('--photo')) {
       const V = require('./src/village');
       await visit(origin+'/'+await Share.encode(V.create()));
+      let files = 0;
+      page.on('download', () => files++);
+      await click('#cameraShot');
+      await click('#discardPicture');
+      await page.waitForSelector('#printView:not([src])',{state:'attached'});
+      await page.keyboard.press('p');
+      await page.waitForSelector('#print[open]');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#printView:not([src])',{state:'attached'});
+      assert.equal(files,0);
       await picture(() => click('#cameraShot'));
       await click('#roster');
       await click('[data-person]');
@@ -116,13 +135,14 @@ async function run() {
       assert.equal(await page.getAttribute('#pause','aria-label'),'Play');
       await page.setViewportSize({width:320,height:640});
       await click('#share');
-      assert.ok(await page.locator('#savePicture').evaluate(b => {
+      assert.ok(await page.locator('#takePicture').evaluate(b => {
         const box=b.getBoundingClientRect(), panel=b.closest('#body').getBoundingClientRect();
         return box.top>=panel.top && box.bottom<=panel.bottom;
       }));
       await shot('phone-picture');
       if (process.env.HEARTHVALE_PREVIEWS) fs.writeFileSync('build/souvenir.png',png);
-      await picture(() => click('#savePicture'));
+      await picture(() => click('#takePicture'));
+      assert.equal(files,3);
       assert.deepEqual(errors,[]);
       return;
     }
@@ -1068,7 +1088,7 @@ async function run() {
     await click('#share');
     assert.equal(Share.pack(await Share.decode(await code())), Share.pack(snapshot));
     await shot('offline');
-    await picture(() => click('#savePicture'));
+    await picture(() => click('#takePicture'));
   } finally {
     await browser.close();
   }

@@ -929,7 +929,44 @@ input {
   background: #1d3028;
 }
 #tree[open] { display: flex; flex-direction: column; }
-#tree::backdrop { background: #0a1712a6; backdrop-filter: blur(5px); }
+#print {
+  color: #303f30;
+  background: var(--paper);
+  border: 1px solid #ddba73;
+  box-shadow: 0 12px 56px #17140e88, inset 0 0 0 5px #fffbdf75, inset 0 0 0 6px #b589524d;
+  padding: 18px 18px 12px;
+  border-radius: 5px 9px 5px 7px;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100dvh - 20px);
+  text-align: center;
+}
+#printView {
+  display: block;
+  margin: auto;
+  max-width: min(920px, calc(100vw - 60px));
+  max-height: calc(100dvh - 145px);
+  outline: 1px solid #74553270;
+  outline-offset: 2px;
+}
+#print > div {
+  margin: 12px 5px 0;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+#printName { font-size: 19px; }
+#printDate { color: #804521; font: italic 16px Georgia, serif; }
+#print > div > div { text-align: left; margin-right: auto; }
+#print :focus-visible { outline: 2px solid #974e1f; outline-offset: 4px; }
+#discardPicture { min-height: 42px; padding: 0 8px; }
+#discardPicture:hover { background: #8e693122; }
+#downloadPicture { width: auto; min-height: 42px; padding: 11px 16px; text-decoration: none; }
+@media (max-width: 600px), (max-aspect-ratio: 1/1) {
+  #printView { max-height: calc(100dvh - 184px); }
+  #print > div { flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
+  #print > div > div { width: 100%; text-align: center; }
+}
+#print::backdrop, #tree::backdrop { background: #0a1712a6; backdrop-filter: blur(5px); }
 #familyTitle { margin: 0; font-size: clamp(16px, 3vw, 24px); }
 #treeTools, #tree footer { padding: 10px 18px; color: var(--dim); font-size: 12px; }
 #treeTools { display: flex; align-items: center; gap: 6px; }

@@ -737,14 +737,14 @@
       <h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
       <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, older stones are reused. The local parish register keeps family connections. Use the Chronicle year picker to revisit earlier decades.</p>
       <h3>Look around</h3><p>Drag to orbit. Hold Space and drag to pan, or use right-drag or Shift-drag. Tap Space to pause or resume. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
-      <p>Use the camera, press P or choose Save village picture in Share to keep a picture without the controls.</p>
+      <p>Use the camera, press P or choose Take a picture in Share. Preview the view without controls, then download or discard it.</p>
       <h3>Let time pass</h3><p>One minute is a year at 1×. The village runs while this tab is visible. Food, homes and harvests shape how many people stay. New workshops appear as the village grows.</p>
       <p>${shared ? 'You’re visiting a shared village. Use Share to keep your changes.' : 'This village saves on this device. Choose its name to start another landscape.'}</p>
       <h3>Shortcuts</h3><p>Space pauses time. Use arrows to orbit, WASD to pan, + and − to zoom, C to reset, V for villagers, J for the chronicle and Esc to close.</p>`;
     } else if (panel === 'share') {
       title = 'Share village';
       const offline = location.protocol === 'file:';
-      html = `<button class="outline" id="savePicture">${icon('camera')}Save village picture</button>
+      html = `<button class="outline" id="takePicture" aria-haspopup="dialog">${icon('camera')}Take a picture</button>
       <h3>Share a snapshot</h3><p>${offline ? 'Send this code with the Hearthvale HTML file.' : 'Send a snapshot of the village at this moment.'} It opens paused with recent family records and up to 24 events. The full archive stays on this device.</p>
       <input readonly id="code" aria-label="Village link or code" placeholder="Saving…"><button class="primary" id="copy" disabled>Copy ${offline ? 'code' : 'link'}</button>
       <h3>Visit another village</h3><input id="paste" aria-label="Paste a village link or code" placeholder="Paste a link or code"><button id="visit" class="outline">Open village</button>
@@ -890,7 +890,7 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.id === 'savePicture') return savePicture();
+    if (b.id === 'takePicture') return takePicture();
     if (b.id === 'walkStart') return walk();
     if (b.id === 'walkNext') return selection.step===3 ? close() : walk(selection.step+1);
     if (b.id === 'walkExit') {
@@ -944,27 +944,39 @@
     $(id).onclick = () => (panel === id ? dismiss() : open(id));
   $('back').onclick = () => panel === 'tour' ? walk(selection.step-1) : open(...historyStack.pop(), true);
   $('close').onclick = $('resumeGuide').onclick = dismiss;
-  let savingPicture = false;
-  async function savePicture() {
-    if (savingPicture || !arrival.hidden) return;
-    savingPicture = true;
-    const filename = v.map.name + '-' + V.seasons[V.seasonAt(v.tick)] + '-Year-' + V.yearAt(v.tick) + '.png';
+  const print = $('print'), download = $('downloadPicture');
+  let developing = false;
+  async function takePicture() {
+    if (developing || print.open || tree.open || !arrival.hidden) return;
+    developing = true;
+    const name = v.map.name, season = V.seasons[V.seasonAt(v.tick)], year = V.yearAt(v.tick);
     try {
       const image = await view.picture(v.map);
       if (!image) throw Error('Empty canvas');
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(image);
-      link.download = filename;
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-      link.click();
-      toast('Saving ' + filename);
+      if (tree.open || !arrival.hidden || v.map.name !== name) return;
+      $('printName').textContent = name;
+      $('printDate').textContent = season + ' · Year ' + year;
+      download.download = name + '-' + season + '-Year-' + year + '.png';
+      download.href = $('printView').src = URL.createObjectURL(image);
+      print.showModal();
     } catch {
-      toast('Could not save this picture. Try again.');
+      toast('Could not take a picture. Try again.');
     } finally {
-      savingPicture = false;
+      developing = false;
     }
   }
-  $('cameraShot').onclick = savePicture;
+  $('cameraShot').onclick = takePicture;
+  $('discardPicture').onclick = () => print.close();
+  download.onclick = () => print.close('download');
+  print.onclose = () => {
+    const url = download.href;
+    $('printView').removeAttribute('src');
+    download.removeAttribute('href');
+    // Allow the browser to start reading a requested download before cleanup.
+    if (print.returnValue === 'download') setTimeout(() => URL.revokeObjectURL(url), 30000);
+    else URL.revokeObjectURL(url);
+    print.returnValue = '';
+  };
   $('pause').onclick = () => setPaused(!paused);
   $('reset').onclick = () => {
     if (panel !== 'tour') dismiss();
@@ -990,10 +1002,10 @@
     if (e.key!==' ' || spaceDown==null) return;
     const held=performance.now()-spaceDown;
     spaceDown=null;
-    if (!view.grab(false) && held<350 && !tree.open) setPaused(!paused);
+    if (!view.grab(false) && held<350 && !tree.open && !print.open) setPaused(!paused);
   });
   window.onkeydown = (e) => {
-    if (tree.open) return;
+    if (tree.open || print.open) return;
     if (!arrival.hidden) {
       if (e.key==='Escape') $('returnVillage').click();
       return;
@@ -1064,7 +1076,7 @@
     const dt = Math.max(0, Math.min(0.5, (now - last) / 1000));
     last = now;
     if (!arrival.hidden) clock += dt * 0.5;
-    else if (!paused && !document.hidden && !tree.open) {
+    else if (!paused && !document.hidden && !tree.open && !print.open) {
       fraction += dt * speed;
       clock += dt * Math.min(2, Math.sqrt(speed));
       const previous = v.tick;

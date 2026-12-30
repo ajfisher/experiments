@@ -50,7 +50,7 @@
 <span id="stats"><i data-icon="people"></i><span id="count"></span><b></b><i data-icon="house"></i><span id="homes"></span></span></span>
 </button>
 <div id="tools">
-<button class="glass round" id="cameraShot" data-icon="camera" title="Save village picture (P)" aria-label="Save village picture"></button>
+<button class="glass round" id="cameraShot" data-icon="camera" title="Take a picture (P)" aria-label="Take a picture" aria-haspopup="dialog"></button>
 <button class="glass round" id="share" data-icon="share" title="Share village" aria-label="Share village"></button>
 <button class="glass round" id="help" data-icon="help" title="Field guide" aria-label="Field guide"></button>
 <button class="glass round" id="full" data-icon="expand" title="Fullscreen" aria-label="Fullscreen"></button>
@@ -106,6 +106,14 @@
     <button type="button" id="returnVillage" hidden></button>
   </form>
 </section>
+<dialog id="print" aria-labelledby="printName" aria-describedby="printDate">
+  <img id="printView" alt="Preview of the village without controls">
+  <div>
+    <div><h2 id="printName"></h2><span id="printDate"></span></div>
+    <button id="discardPicture" autofocus>Discard</button>
+    <a id="downloadPicture" class="primary" download>Download PNG</a>
+  </div>
+</dialog>
 <dialog id="tree" class="glass" aria-labelledby="familyTitle">
 <header><h2 id="familyTitle">Family tree</h2><button id="treeClose" data-icon="close" aria-label="Close family tree"></button></header>
 <div id="treeTools">
