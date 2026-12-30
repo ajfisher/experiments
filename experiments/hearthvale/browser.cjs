@@ -430,6 +430,16 @@ async function run() {
         console.log(V.seasons[i],width,clashes);
         assert.deepEqual(clashes,[]);
         await shot('season-'+i);
+        if (width <= 360) {
+          const clearance = await page.evaluate(() => {
+            document.querySelector('#name').textContent = 'Bramblehaven';
+            document.querySelector('#count').textContent = '100 villagers';
+            document.querySelector('#homes').textContent = '25 homes';
+            return document.querySelector('#tools').getBoundingClientRect().left -
+              document.querySelector('#village').getBoundingClientRect().right;
+          });
+          assert.ok(clearance >= 5, 'The village and tools need space on a narrow screen, got ' + clearance);
+        }
       }
       assert.equal(art.size,4);
       return;
@@ -476,7 +486,8 @@ async function run() {
       await click('#news');
       assert.equal(await page.locator('#years option').count(),22);
       assert.equal(await page.inputValue('#years'),'211');
-      await click('.year-picker [data-year="201"]');
+      await page.locator('.year-picker [data-year="201"]').press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement.id),'years');
       await click('[data-edition=story]');
       assert.equal(await page.inputValue('#years'),'201');
       await page.selectOption('#years','1');

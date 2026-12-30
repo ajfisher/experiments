@@ -8,6 +8,8 @@ const font = (name) =>
 const fields = {
   favicon: encodeURIComponent(read('src/favicon.svg').trim()),
   style: read('src/style.css')
+    .replace(/@art\(([a-z-]+)\)/g, (_, name) =>
+      'url("data:image/svg+xml,' + encodeURIComponent(read('src/' + name + '.svg').trim()) + '")')
     .replace('@bitter', font('bitter'))
     .replace('@schibsted', font('schibsted-grotesk')),
   three: read('../evergreen/vendor/three.min.js'),

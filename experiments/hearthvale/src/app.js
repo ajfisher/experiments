@@ -6,6 +6,8 @@
       'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M16 4a3.5 3.5 0 0 1 0 7m1 3q5 1 5 6v1',
     house: 'M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7',
     book: 'M12 6Q8 3 2 5v15q5-2 10 1 5-3 10-1V5q-6-2-10 1v15',
+    grave: 'M2 21h20M4 21v-9a5 5 0 0 1 10 0v9M9 11v5m-2-3h4M16 15q2 2 4 0M18 20v-8m-2-1q-1-5 2-9 5 6 2 13',
+    quill: 'M3 21Q8 14 16 8M6 17Q6 9 12 6L13 9L15 5L22 2L20 10L16 12L19 12Q15 17 6 17M1 22q6-2 13-1',
     down: 'm5 9 7 7 7-7',
     back: 'm14 5-7 7 7 7',
     next: 'm9 5 7 7-7 7',
@@ -359,8 +361,10 @@
       let d = joined ? `M${x} ${y}V${branch}` : '';
       if (!joined) for (const p of pair)
         d += `M${p.x} ${p.y+34}Q${p.x} ${y+50} ${x} ${branch}`;
-      if (r > l) d += `M${l} ${branch}H${r}`;
-      for (const k of kids) d += `M${k.x} ${branch}V${k.y-34}`;
+      for (const k of kids) {
+        const bend = Math.sign(k.x - x) * Math.min(11, Math.abs(k.x - x), Math.max(0, k.y - 34 - branch));
+        d += `M${x} ${branch}H${k.x-bend}q${bend} 0 ${bend} ${Math.abs(bend)}V${k.y-34}`;
+      }
       links.push(`<path class="descent" d="${d}"/>`);
     }
     let cards = '';
@@ -412,10 +416,11 @@
   const collapsed = new Set();
   let reading = false, chapter = null;
   function turnTo(year) {
+    const keyboard = document.activeElement?.matches(':focus-visible');
     chapter = year;
     refresh(true);
     $('body').scrollTop = 0;
-    $('years')?.focus({ preventScroll: true });
+    if (keyboard) $('years')?.focus({ preventScroll: true });
   }
   function refresh(force = false) {
     if (!panel) return;
@@ -444,7 +449,7 @@
       }
       body.dataset.id = p.id + '-' + p.job + '-' + (p.age < 3) + '-' + (v.mayor===p.id);
       html = `<div class="bio">${face(p)}<div><strong id="job">${occupation(p)} · Age ${p.age}</strong><small>${V.traits[p.trait]} · ${v.map.sites[p.home].label}</small></div></div>
-        <div class="status"><i>${icon('people')}</i><span id="activity">${V.action(v, p)}${conversation(p)}</span></div>
+        <div class="status"><i>${icon('quill')}</i><span id="activity">${V.action(v, p)}${conversation(p)}</span></div>
         ${
           p.age < 3
             ? `<button class="primary" data-place="${p.home}">${icon('house')}Visit home</button>`
@@ -606,9 +611,9 @@
         <select id="years" aria-label="Chronicle years">${ranges.join('')}</select>${turn(1)}</div>` : '';
       html = '<div class="book-links">' +
         (v.gathering
-          ? `<button class="primary" data-place="${v.gathering[2]}">${$('gathering').textContent}${icon('next')}</button>`
+          ? `<button data-place="${v.gathering[2]}">${icon('people')}${$('gathering').textContent}</button>`
           : '') +
-        `<button class="outline" data-place="${v.map.yard}" aria-label="Visit the graveyard">${icon('book')}Graveyard</button></div>` +
+        `<button class="outline" data-place="${v.map.yard}" aria-label="Visit the graveyard">${icon('grave')}Graveyard</button></div>` +
         `<div class="editions" role="group" aria-label="Chronicle view">
           <button data-edition="facts" aria-pressed="${!reading}">Facts</button>
           <button data-edition="story" aria-pressed="${reading}">Story</button></div>` +

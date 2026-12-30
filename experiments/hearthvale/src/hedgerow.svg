@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 85">
+  <defs>
+    <g id="elm">
+      <path fill="#47654b" d="M-2 41Q-9 43-8 37Q-17 35-12 27Q-16 18-10 16Q-11 5-5 6Q2-6 6 6Q11 5 10 16Q16 18 12 26Q17 37 7 36Q7 42-2 41"/>
+      <path fill="#a89c51" d="M-13 26Q-14 15-8 16Q-11 7-4 7Q-2-2 4 3L2 11L5 9L1 19L-4 17L-5 25L-9 23L-10 30Z"/>
+      <path stroke="#433925" stroke-width="1.3" fill="none" d="M0 52L-1 17M-1 37L-9 27M0 32L7 22M0 27L-5 18"/>
+    </g>
+    <g id="cot" stroke="#50341f" stroke-linejoin="round">
+      <path fill="#fff3c5" d="M0 15L11 1L21 14H49V30L20 32L0 29Z"/>
+      <path fill="#97653a" d="M21 14H49V30L20 32Z"/>
+      <path fill="#b44f31" d="M-3 16L11 0L39 1L52 15L21 16L11 4L0 16Z"/>
+      <path fill="#91553a" d="M29 7V-5H35V8M28-6H36V-4H28Z"/>
+      <path d="M8 30V21Q10 17 14 21V30ZM27 21H31V25H27ZM40 20H44V25H40ZM10 11H13V14H10Z"/>
+    </g>
+  </defs>
+  <g opacity=".14">
+    <path fill="#719387" d="M0 31Q45 28 88 45Q115 47 177 30Q229 18 304 48Q346 28 394 28L440 35V85H0Z"/>
+    <path fill="#7b8b3e" d="M0 46Q52 31 127 51Q184 35 263 51Q332 52 440 33V85H0Z"/>
+    <path fill="#c99743" d="M0 43Q117 70 222 53T440 48V85H0Z"/>
+    <path fill="#516741" d="M0 42Q43 73 138 62T262 65Q361 74 440 51V85H0Z"/>
+    <path fill="#fef4d0" d="M241 85Q277 74 238 72C172 70 222 61 281 57Q187 66 250 68Q330 70 282 85"/>
+    <path fill="none" stroke="#424938" d="M-6 39Q89 74 135 62L190 60M0 51Q54 76 130 69M257 50Q326 57 443 33M205 22Q209 21 211 25Q214 20 219 21M193 14L197 16L201 13"/>
+    <path fill="#455f3c" d="M0 60Q16 49 32 57L41 55Q53 57 57 62Q79 53 99 67Q138 66 175 84H0ZM440 55Q408 40 394 60Q375 50 359 61Q321 59 311 72Q290 73 285 85H440Z"/>
+    <use href="#elm" transform="translate(10 6) scale(1.32)"/>
+    <use href="#elm" transform="translate(35 25) scale(.87)"/>
+    <use href="#elm" transform="translate(89 43) scale(.46)"/>
+    <use href="#elm" transform="translate(299 35) scale(.45)"/>
+    <use href="#elm" transform="translate(321 25) scale(.66)"/>
+    <use href="#cot" transform="translate(275 41) scale(.58)"/>
+    <use href="#cot" transform="translate(333 32)"/>
+    <use href="#elm" transform="translate(389 18)"/>
+    <use href="#elm" transform="translate(428 0) scale(1.45)"/>
+    <path fill="none" stroke="#614832" stroke-width="2" d="M35 65Q115 77 157 72M44 61L39 81M64 65L60 81M90 66L88 81M114 68L113 81M137 66L136 79M156 66V78M391 72L416 65M403 77L404 60"/>
+    <path fill="#2b482f" d="M0 59Q39 76 86 77T207 85H0ZM317 84Q341 65 375 66Q384 67 388 74Q414 72 440 54V85Z"/>
+  </g>
+</svg>
