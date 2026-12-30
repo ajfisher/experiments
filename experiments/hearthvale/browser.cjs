@@ -449,6 +449,14 @@ async function run() {
           g.scale.set(size * width, size * height, size * width);
           g.position.x = (i - 2.5) * 0.5;
           g.rotation.y = [0.22, -0.62, 1.12, -0.21, 0.63, -0.85][i];
+          const {pelvis,neck,spine,limbs}=g.userData;
+          const joints=[pelvis,neck,...limbs.flatMap(l=>[l.wrist,l.clavicle])];
+          const before=joints.map(joint=>joint.quaternion.clone());
+          Models.animate(g,p,0.33,{moving:true});
+          if (pelvis.rotation.y*spine.rotation.y>=0 ||
+              joints.some((joint,j)=>joint.quaternion.equals(before[j])))
+            throw Error('Rigid walking pose on villager '+p.id);
+          g.position.y=0;
           Models.animate(g, p, 1.85, { moving: i === 2 || i === 5, chatting: i === 3 });
           g.updateMatrixWorld(true);
           g.traverse(m => {

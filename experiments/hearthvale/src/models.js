@@ -1440,28 +1440,32 @@ const Models = (() => {
     const features=Land.random(Math.imul(35419,p.id+47));
     const beard = masculine && p.age >= 20 ? Math.floor(features()*5) : 0;
     const hairStyle=Math.floor(features()*6);
-    const skirt = dress.cut >= 3;
+    // Long kirtles, working-length gowns and split tunics use different
+    // cuts. Keep the existing swatches, wardrobe seed and occupation.
+    const grown=p.age>=18;
+    const cut=mayor ? 4 : !grown ? dress.cut : masculine
+      ? [0,1,2,2,3,5][dress.cut] : [3,4,5,4,5,3][dress.cut];
     return {
-      ...dress,
+      ...dress, cut,
       height: height * (masculine ? 1.05 : 0.97),
       width,
       robe:mayor ? 0x982e40 : robe,
       trim:mayor ? 0xf1c166 : trim,
       hat:mayor ? 'bonnet' : hat,
       apron:mayor ? 0 : apron,
-      ...(mayor ? {cut:4,collar:1,sleeve:0,coat:false} : {}),
+      ...(mayor ? {collar:1,sleeve:0,coat:false} : {}),
       beard, hairStyle,
-      skirt:mayor || skirt,
+      skirt:cut>=3,
       masculine,
     };
   }
   // Join elliptical cross-sections, gathering the cloth into folds at the hem.
   function cloth(batch, colour, sections, count = 16, arc = PI, neckline = null) {
-    const rings = sections.map(([y, w, d, fold = 0, z = 0, dip = 0]) =>
+    const rings = sections.map(([y, w, d, fold = 0, z = 0, dip = 0, x = 0]) =>
       Array.from({ length: count + 1 }, (_, j) => {
         const a = arc * (j * 2 / count - 1);
         const pleat = 1 + fold * (0.62 * cos(9 * a + y * 7) + 0.38 * cos(13 * a - y * 4));
-        return [sin(a) * w * pleat, y - dip * sin(a) ** 2, cos(a) * d * pleat + z];
+        return [x + sin(a) * w * pleat, y - dip * sin(a) ** 2, cos(a) * d * pleat + z];
       }));
     // Re-sample each column of the bodice along its own profile. The braid
     // and facing share vertices with the garment even in a side view.
@@ -1470,11 +1474,12 @@ const Models = (() => {
       for (let j=0;j<=count;j++) {
         const u=Math.min(1,Math.abs(j*2/count-1)*3);
         const curve=neckline.cut===3 ? u : neckline.cut===4 ? u*u : u**6;
-        const seam=1.15+2.67*curve;
-        const inset=seam+0.29;
-        const rows=[0,seam/3,2*seam/3,seam,inset,(2*inset+5)/3,(inset+10)/3,5];
+        const top=profile.length-1;
+        const seam=2.05+(top-3.2)*curve;
+        const inset=seam+0.31;
+        const rows=[0,seam/3,2*seam/3,seam,inset,(2*inset+top)/3,(inset+2*top)/3,top];
         for (const [i,t] of rows.entries()) {
-          const lo=Math.min(4,Math.floor(t));
+          const lo=Math.min(top-1,Math.floor(t));
           const a=profile[lo][j], b=profile[lo+1][j];
           (rings[i+3]??=[]).push(a.map((v,k)=>v+(b[k]-v)*(t-lo)));
         }
@@ -1505,6 +1510,7 @@ const Models = (() => {
         vertex(i - 1, j + 1); vertex(i, j + 1); vertex(i, j);
       }
     }
+    return rings;
   }
   const lifeStage = (p) => p.age >= 65 ? 4 : p.age >= 20 ? 3 : p.age >= 18 ? 2 : p.age >= 16 ? 1 : 0;
   function citizen(p, mat, role, wedding = false, season=0, mayor=false) {
@@ -1522,48 +1528,65 @@ const Models = (() => {
       lower = new Batch(mat);
     const proportions = Land.random(Math.imul(p.id + p.last, 7733919));
     const build = proportions();
-    const shape = p.age<18 ? 0 : masculine ? 1 : -1;
-    const shoulders = 0.092 + shape*0.014 + proportions()*0.024 + build*0.009;
-    const waist = 0.062 + shape*0.011 + build*0.035 + proportions()*0.007;
-    const hipWidth = 0.096 - shape*0.012 + proportions()*0.018 + build*0.012;
-    const belly = 0.047 + build*0.037;
-    const fullness=shape<0 ? 0.009+0.016*proportions() : 0;
-    const chestDepth = 0.063 + build*0.012 + fullness*0.56;
+    const grown=p.age>=18, fitted=grown && !masculine;
+    // Tailor from the same measurements in every season. Frame, rib cage
+    // and pelvis vary independently, so the shape persists through a coat.
+    const shoulders=(fitted ? 0.072 : grown ? 0.099 : 0.086)+proportions()*0.019+build*0.011;
+    const waist=(fitted ? 0.051 : grown ? 0.068 : 0.061)+build*0.029+proportions()*0.009;
+    const hipWidth=(fitted ? 0.094 : 0.079)+proportions()*0.014+build*0.02;
+    const belly=0.042+build*0.032;
+    const fullness=fitted ? 0.014+0.025*proportions() : 0;
+    const rib=0.056+build*0.016;
+    const bust=shoulders*(fitted ? 1.04 : 0.91)+fullness*0.16;
     const chestline = [
-      [-0.013, waist + 0.017, belly + 0.007, 0.036, 0.002],
-      [0.045, waist, belly, 0.035, 0.003],
-      [0.071, waist + 0.004, belly + 0.002, 0.093, 0.003],
-      [0.107, waist + 0.007, belly, 0.056, 0.004],
-      [0.153, shoulders * 0.9, chestDepth, 0.023, 0.004+fullness*0.44],
-      [0.193, shoulders, chestDepth*0.91, 0.021, -0.003, 0.009],
-      [0.217, shoulders * 0.955, 0.053, 0.014, -0.004, 0.018],
-      [0.241, 0.061, 0.042, 0.01, -0.006, 0.009],
-      [0.244, 0.029, 0.032, 0, 0.002],
+      [0.018,waist-0.002,belly-0.003],
+      [0.045,waist,belly,0.02,0.002],
+      [0.077,waist+0.004,belly+0.002,0.039,0.003],
+      [0.105,(waist+bust)*0.49,(belly+rib)/2,0.023,0.002],
+      [0.13,bust*0.94,rib+fullness*0.33,0.015,0.004+fullness*0.44],
+      [0.156,bust,rib+fullness*0.52,0.008,0.005+fullness*0.48],
+      [0.181,shoulders*0.98,rib+fullness*0.32,0.012,fullness*0.35,0.006],
+      [0.206,shoulders*0.98,rib*0.93,0.013,-0.004,0.015],
+      [0.229,shoulders*0.81,0.047,0.013,-0.004,0.019],
+      [0.244,0.029,0.032,0,0.002],
     ];
     const open = collar>=3 && !apron && !clothes.coat && (hat!=='hood' || clothes.summer);
-    cloth(chest, robe, chestline, 24, PI, open ? {cut:collar,trim,face} : null);
+    const bodice=cloth(chest, robe, chestline, 24, PI, open ? {cut:collar,trim,face} : null);
     const linen = 0xebdcbb, brass = 0xd7ad60;
+    // Follow the woven surface for fastenings, including on a turned
+    // torso. A fitted kirtle has crossed cords between the centre seams.
+    const seamPoint=(i,j=12)=>{
+      const [x,y,z]=bodice[i][j];
+      return [x,y,z+0.003];
+    };
+    if (fitted && !apron && !clothes.coat && !mayor) {
+      for (let i=1;i<4;i++) for(const side of [-1,1])
+        chest.beam(linen,seamPoint(i,12-side),seamPoint(i+1,12+side),0.0035);
+    }
     if (clothes.coat) {
       // Wool mantle with a fur edge, pinned collar and brass toggles.
       const wool=p.id%2 ? 0xd4bb97 : 0x826349;
-      cloth(chest, robe, [[0.096,shoulders+0.038,0.108,0.086,0,0.034],
-        [0.185,shoulders+0.036,0.096,0.04],[0.226,shoulders+0.022,0.079,0,0,0.023],
+      cloth(chest, robe, [[0.096,shoulders+0.038,0.108+fullness*0.53,0.086,0,0.034],
+        [0.185,shoulders+0.036,0.096+fullness*0.63,0.04],[0.226,shoulders+0.022,0.079,0,0,0.023],
         [0.249,0.052,0.055]],24);
       cloth(chest, wool, [[0.212,shoulders+0.02,0.083,0.06,0,0.012],
         [0.241,0.09,0.066],[0.26,0.048,0.048]]);
-      for (let i=0;i<3;i++) chest.beam(brass,[-0.02,0.12+i*0.035,0.111-i*0.005],[0.02,0.12+i*0.035,0.111-i*0.005],0.008);
+      for (let i=0;i<3;i++) {
+        const z=0.111-i*0.005+fullness*0.54;
+        chest.beam(brass,[-0.02,0.12+i*0.035,z],[0.02,0.12+i*0.035,z],0.008);
+      }
     } else if (collar === 1 || (hat === 'hood' && !clothes.summer)) {
       // A short, pleated shoulder cape, pinned on one side.
-      cloth(chest, trim, [[0.157, shoulders + 0.028, 0.088, 0.068, 0, 0.025],
-        [0.181, shoulders + 0.024, 0.086, 0.035, 0, 0.019],
+      cloth(chest, trim, [[0.157, shoulders + 0.028, 0.088+fullness, 0.068, 0, 0.025],
+        [0.181, shoulders + 0.024, 0.086+fullness*0.71, 0.035, 0, 0.019],
         [0.224, shoulders + 0.013, 0.069, 0.015, 0, 0.021], [0.249, 0.039, 0.044]]);
-      chest.orb(brass, 0.042, 0.183, 0.082, 0.012);
+      chest.orb(brass, 0.042, 0.183, 0.082+fullness*0.6, 0.012);
     } else if (!open) {
       cloth(chest, collar === 2 ? trim : linen, [
         [0.209, shoulders * 0.76, 0.067, 0.017, 0, -0.012], [0.237, 0.068, 0.054], [0.248, 0.037, 0.04],
       ]);
-      if (collar === 2)
-        for (let i = 0; i < 4; i++) chest.orb(brass, 0, 0.095 + 0.032 * i, 0.081, 0.008);
+      if (collar===2 && !fitted && !apron)
+        for (let i=3;i<=6;i++) chest.orb(brass,...seamPoint(i),0.006);
     }
     if (mayor && !wedding) {
       cloth(chest,0x66253a,[[0.135,shoulders+0.041,0.105,0.05],
@@ -1578,42 +1601,49 @@ const Models = (() => {
     cloth(chest, face, [[0.218, 0.051, 0.038], [0.257, 0.033, 0.034, 0, 0.006],
       [0.305, 0.034, 0.034, 0, 0.014]]);
     const hem = (clothes.coat ? [0.226,0.198,0.176,0.145,0.097,0.064] : [0.321,0.286,0.216,0.186,0.114,0.067])[cut];
-    const radius = [0.115, 0.121, 0.128, 0.139, 0.156, 0.169][cut];
-    const depth = radius * 0.72;
+    const radius = Math.max(hipWidth+0.004,[0.11,0.114,0.122,0.134,0.151,0.166][cut]);
+    const depth = Math.max(0.09,radius*0.74);
     const drape = [
       [hem, radius, depth, 0.109],
       [hem + 0.012, radius, depth, 0.103],
-      [hem + (0.38 - hem) * 0.48, (radius + hipWidth) * 0.51, (depth + 0.082) * 0.51, 0.082],
-      [0.371, hipWidth + 0.006, 0.089, 0.045, -0.003],
-      [0.405, hipWidth, 0.082, 0.037],
-      [0.445, waist + 0.003, belly + 0.004, 0.059],
+      [hem+(0.36-hem)*0.49,(radius+hipWidth)*0.515,(depth+0.091)*0.51,0.076],
+      [0.352,hipWidth+0.007,0.089+build*0.011,0.047,-0.004],
+      [0.382,hipWidth,0.08+build*0.012,0.025,-0.006],
+      [0.413,waist*0.42+hipWidth*0.58,belly*0.55+0.043,0.022,-0.004],
+      [0.448,waist+0.002,belly+0.003,0.031],
     ];
     cloth(lower, cut === 3 || cut === 1 ? trim : robe, drape, 32);
     cloth(lower, cut === 3 ? robe : cut === 1 ? linen : trim, [
       [hem - 0.002, radius + 0.002, depth + 0.002, 0.109],
       [hem + 0.011, radius + 0.002, depth + 0.002, 0.103],
     ], 32);
-    cloth(lower, timber, [[0.439, waist + 0.013, belly + 0.012], [0.469, waist + 0.009, belly + 0.011]]);
+    cloth(lower,timber,[[0.436,waist+0.016,belly+0.013],[0.449,waist+0.011,belly+0.012],
+      [0.466,waist+0.01,belly+0.011]]);
     lower.box(0xcaa05e, 0, 0.453, belly + 0.013, 0.034, 0.022, 0.008);
     lower.box(timber, 0, 0.453, belly + 0.018, 0.024, 0.013, 0.005);
     if (apron) {
       const outer = ([y,w,d,f,z = 0]) => [y, w + 0.013, d + 0.015, f * 0.8, z + 0.003];
-      cloth(chest, apron, chestline.slice(1, 6).map(outer), 14, 0.64);
+      cloth(chest, apron, chestline.slice(1, 7).map(outer), 14, 0.64);
       cloth(lower, apron, drape.map(outer), 16, 0.88);
       for (const side of [-1, 1])
         chest.beam(apron, [side * 0.061, 0.192, 0.062], [side * 0.062, 0.233, -0.01], 0.014);
     } else if (p.trait === 1) {
-      lower.orb(0x734023, 0.095, 0.401, 0.05, 0.035, 0.046, 0.033, true);
-      lower.orb(brass, 0.114, 0.409, 0.073, 0.007);
+      const side=hipWidth*0.79;
+      lower.beam(timber,[waist*0.76,0.459,belly*0.85],[side,0.413,0.058],0.018);
+      lower.orb(0x734023,side,0.397,0.053,0.034,0.04,0.029,true);
+      lower.orb(brass,side+0.01,0.409,0.079,0.006);
     }
     const style=clothes.hairStyle;
     if (style===1 || style===4) {
       // Long waves or a bob with a turned-in edge.
       for (const side of [-1,1]) {
-        const length=style===1 ? 6 : 3;
-        for (let j=0;j<length;j++)
-          b.orb(color,side*(0.087+0.009*sin(j*1.7)),0.687-j*0.039,-0.051-j*0.009,
-            0.038,0.058,0.05,true);
+        const length=style===1 ? 0.265 : 0.156;
+        cloth(b,color,Array.from({length:11},(_,i)=>{
+          const t=i/10,wave=sin(PI*t);
+          const y=0.736-length*(1-t);
+          return [y,0.013+0.027*wave+0.009*t,0.018+0.051*wave,0.072,
+            -0.092+0.068*t+0.014*sin(9*t),0,side*(0.081+0.009*sin(y*38))];
+        }),12);
       }
     } else if (style===2) {
       // Two strands wrap around each other and taper to a ribbon.
@@ -1622,11 +1652,11 @@ const Models = (() => {
       b.pole(trim,0,0.396,-0.124,0.036,0.021);
     } else if (style===3) {
       for (let i=0;i<12;i++)
-        b.orb(color,0.103*sin(i*0.52),0.712+0.012*sin(i*5),0.103*cos(i*0.52)-0.018,0.039,0.05,0.04,true);
+        b.orb(color,0.099*sin(i*0.52),0.728+0.009*sin(i*5),0.092*cos(i*0.52)-0.018,0.033,0.039,0.034,true);
     }
     const jaw=(masculine ? 0.063 : 0.049)+proportions()*0.026;
     const nose=0.017+proportions()*0.014;
-    const brow=0.055+proportions()*0.21;
+    const brow=-0.02+proportions()*0.16;
     // Chin, jaw, cheekbones, temples and brow share a continuous surface.
     cloth(b, face, [
       [0.557, 0.021, 0.041, 0, 0.044], [0.58, jaw, 0.077, 0, 0.028],
@@ -1643,13 +1673,15 @@ const Models = (() => {
     const part = p.id % 2 ? 1 : -1;
     for (let i = 0; i < 7; i++) {
       const a = part * (i * 0.22 - 0.36);
-      b.orb(color, 0.097 * sin(a), 0.75 - 0.016 * sin(i * 0.75),
+      b.orb(color, 0.097 * sin(a), 0.752 - 0.012 * sin(i * 0.75),
         0.099 * cos(a), 0.033, 0.026 + 0.001 * i, 0.022, true);
     }
     b.orb(color, 0, 0.659, -0.065, 0.104, 0.117, 0.076);
-    b.orb(face, 0, 0.653, 0.116, nose*0.63, 0.031, nose, true);
+    cloth(b,face,[[0.631,nose*0.6,0.013,0,0.114],[0.639,nose*0.75,nose,0,0.114],
+      [0.65,nose*0.59,nose*0.9,0,0.116],[0.672,0.011,0.013,0,0.114],
+      [0.695,0.012,0.009,0,0.109]],12);
     for (const side of [-1, 1]) {
-      b.orb(0x904432, side * 0.01, 0.61, 0.111, 0.014, 0.004, 0.004, true);
+      b.beam(0x8f4536,[0,0.611,0.114],[side*0.022,0.614,0.109],0.005);
       b.orb(0xf6e8c4, side * 0.041, 0.681, 0.117, 0.0033);
     }
     if (beard) {
@@ -1689,14 +1721,24 @@ const Models = (() => {
       head = b.mesh();
     const garment = lower.mesh();
     const rest = garment.geometry.attributes.position.array.slice();
-    g.add(spine, garment);
-    spine.position.y = 0.418;
+    // The belt and legs turn together. Bend the spine from the belt
+    // itself so the shirt stays tucked in when a worker reaches forward.
+    const pelvis=new T.Group(), neck=new T.Group();
+    const belt=0.034;
+    pelvis.position.y=0.412;
+    garment.position.y=-0.412;
+    g.add(pelvis);
+    pelvis.add(spine,garment);
+    spine.geometry.translate(0,-belt,0);
+    spine.position.y=0.006+belt;
     head.geometry.translate(0, -0.56, 0);
     const headSize = p.age < 16 ? 0.773 : 0.554;
     head.scale.set(headSize*(0.92+proportions()*0.16)/Math.sqrt(width),
       headSize*(0.94+proportions()*0.12)/Math.sqrt(height),headSize);
-    head.position.set(0, 0.269, 0.016);
-    spine.add(head);
+    neck.position.set(0,0.234-belt,0.004);
+    head.position.set(0,0.035,0.012);
+    spine.add(neck);
+    neck.add(head);
     const limbs = [];
     for (const side of [-1, 1]) {
       const sleeve = new Batch(mat),
@@ -1707,10 +1749,13 @@ const Models = (() => {
       const hose = cut === 0 ? trim : cut === 2 ? 0x444c55 : 0x574537;
       // Individual contours at the thigh, knee, calf and ankle. The joins
       // overlap inside the sleeve or boot so a bent limb has no open seam.
+      // Taper the concealed section of the hose into the garment.
+      // Full thigh volume above a long hem would pierce the moving folds.
+      const covered=hem<0.216;
       cloth(leg, hose, [
         [-0.219, 0.015, 0.019], [-0.194, 0.036, 0.039, 0, 0.006],
-        [-0.142, 0.039, 0.043], [-0.085, 0.047, 0.055], [-0.036, 0.05, 0.062],
-        [0.012, 0.042, 0.047],
+        [-0.142,0.038,0.041],[-0.085,covered ? 0.022 : 0.041,covered ? 0.024 : 0.046],
+        [-0.036,0.024,0.029],[0.002,0.02,0.026],
       ], 12);
       cloth(boot, hose, [
         [-0.175, 0.027, 0.03], [-0.119, 0.03, 0.035, 0, -0.002],
@@ -1727,7 +1772,7 @@ const Models = (() => {
         [-0.016, 0.034, 0.056, 0, 0.017], [0.014, 0.032, 0.036], [0.03, 0.029, 0.034],
       ], 16);
       shoe.orb(dark, 0, -0.044, 0.029, 0.041, 0.008, 0.073, true);
-      const puff = sleeves === 1 || clothes.coat ? 0.046 : 0.037;
+      const puff = sleeves===1 || clothes.coat ? 0.043 : fitted ? 0.032 : 0.037;
       if (sleeves>=3) {
         cloth(sleeve,face,[[-0.175,0.023,0.024],[-0.141,0.026,0.027],[-0.071,0.034,0.032],
           [-0.022,0.035,0.036],[0.013,0.032,0.036],[0.031,0.013,0.016]]);
@@ -1745,28 +1790,38 @@ const Models = (() => {
         [-0.042, 0.029, 0.03], [0.011, 0.028, 0.029], [0.025, 0.024, 0.027],
       ], 12);
       if (sleeves<3) cuff.pole(trim, 0, sleeves === 2 ? -0.006 : -0.102, 0, sleeves === 2 ? 0.032 : 0.024, 0.016);
-      cuff.orb(face, 0, -0.14, 0.005, 0.024, 0.034, 0.029, true);
-      cuff.orb(face, -side * 0.022, -0.139, 0.018, 0.011, 0.023, 0.012);
-      for (let k = 0; k < 3; k++)
-        cuff.orb(face, -side * 0.005, -0.169 + 0.004 * k, 0.024 - 0.017 * k, 0.015, 0.02, 0.01);
+      const hand=new Batch(mat);
+      cloth(hand,face,[[-0.042,0.012,0.021,0,0.005],[-0.022,0.016,0.025,0,0.004],
+        [0,0.018,0.019],[0.009,0.015,0.016]],10);
+      hand.orb(face,-side*0.012,-0.022,0.023,0.009,0.021,0.011,true);
+      for(let k=0;k<4;k++) {
+        const length=[0.016,0.02,0.018,0.014][k];
+        hand.orb(face,-side*0.005,-0.033-length*0.55,0.021-k*0.011,0.009,length,0.007);
+      }
+      const wrist=hand.mesh(), clavicle=new T.Group();
+      wrist.position.y=-0.119;
+      clavicle.position.set(side*0.025,0.194-belt,-0.006);
       const hip = leg.mesh(),
         knee = boot.mesh(),
         shoulder = sleeve.mesh(),
         elbow = cuff.mesh();
-      hip.scale.x=0.862+build*0.261;
-      shoulder.scale.x=0.887+build*0.226;
-      hip.position.set(side * hipWidth * 0.49, 0.412, 0);
-      knee.position.set(0, -0.193, 0);
-      shoulder.position.set(side * (shoulders - 0.006), 0.175, -0.006);
-      elbow.position.set(0, -0.158, 0);
-      g.add(hip);
+      hip.scale.x=0.799+build*0.21;
+      shoulder.scale.x=(fitted ? 0.81 : 0.89)+build*0.21;
+      shoulder.scale.z=shoulder.scale.x;
+      hip.position.set(side*hipWidth*0.46,0,0);
+      knee.position.set(0,-0.193,0);
+      shoulder.position.set(side*(shoulders-0.031),-0.019,0);
+      elbow.position.set(0,-0.158,0);
+      pelvis.add(hip);
       const ankle = shoe.mesh();
       ankle.position.set(0, -0.171, 0);
       knee.add(ankle);
       hip.add(knee);
-      spine.add(shoulder);
+      spine.add(clavicle);
+      clavicle.add(shoulder);
       shoulder.add(elbow);
-      limbs.push({ side, hip, knee, ankle, shoulder, elbow });
+      elbow.add(wrist);
+      limbs.push({side,hip,knee,ankle,clavicle,shoulder,elbow,wrist});
     }
     const tool = new Batch(mat);
     tool.beam(lightWood, [0, 0, -0.07], [0, -0.403, 0.14], 0.023);
@@ -1780,14 +1835,13 @@ const Models = (() => {
     for (let i = 0; i < 9; i++) seeds.orb(0xe6b952, 0.05*sin(i*7), 0.077*cos(i*4), 0.12*sin(i*2), 0.011);
     const scatter = seeds.mesh(false);
     g.add(scatter);
-    hoe.position.set(0, -0.147, 0);
     const wicker = new Batch(mat);
     wicker.pole(0xbd823b, 0, -0.054, 0, 0.101, 0.115, 0.076);
     wicker.pole(0x805128, 0, 0, 0, 0.107, 0.016);
     for (const i of [-1, 0, 1]) wicker.orb(i ? 0xa92f26 : 0x84984a, i * 0.051, 0.024, 0, 0.043);
     const basket = wicker.mesh();
-    basket.position.y = -0.162;
-    limbs[0].elbow.add(basket);
+    basket.position.y=-0.043;
+    limbs[0].wrist.add(basket);
     const cupBatch = new Batch(mat), loafBatch = new Batch(mat), blade = new Batch(mat);
     cupBatch.pole(0x975629, 0, 0, 0, 0.055, 0.117, 0.047);
     cupBatch.pole(0xf4ddb4, 0, 0.059, 0, 0.054, 0.011);
@@ -1801,8 +1855,8 @@ const Models = (() => {
     }
     const cup = cupBatch.mesh(), loaf = loafBatch.mesh(), sickle = blade.mesh();
     for (const item of [hoe, cup, loaf, sickle, hammer]) {
-      item.position.y = -0.16;
-      limbs[1].elbow.add(item);
+      item.position.y=-0.041;
+      limbs[1].wrist.add(item);
     }
     const slip=new Batch(mat);
     slip.box(0xffedc6,0,0,0,0.117,0.015,0.084);
@@ -1811,7 +1865,7 @@ const Models = (() => {
     paper.visible=false;
     g.add(paper);
     g.userData = {
-      paper,mayor,
+      paper,mayor,pelvis,neck,
       height,
       width,
       limbs, garment, drapeRest: rest,
@@ -1826,7 +1880,7 @@ const Models = (() => {
     return g;
   }
   function animate(g, p, time, mode) {
-    const { height, width, limbs, head, spine, hoe, rod, skirt } = g.userData;
+    const { height, width, limbs, head, spine, pelvis, neck, hoe, rod, skirt } = g.userData;
     const { moving, casting, gathering, mourning, working, chatting } = mode;
     const { cup, loaf, sickle, thread, depth, fish } = g.userData;
     const { lift, meal, work, vote, oath } = mode;
@@ -1865,15 +1919,23 @@ const Models = (() => {
     if (moving) g.position.y -= stride * stride * (skirt ? 0.01 : 0.027) * g.scale.y;
     const relaxed = !(moving || seated || dance || working || mourning || casting || mode.vows || meal);
     const lean = relaxed ? (p.id % 2 ? 1 : -1) * (0.045 + 0.03 * sin(beat * 0.19)) : 0;
-    spine.position.x = figure ? 0.032*sway : moving ? 0.016*cos(phase) : lean * 0.14;
-    g.userData.garment.rotation.y=figure ? -0.18*figure.turn : moving ? -0.079*stride : 0;
+    // Weight passes over the planted leg as the free hip comes forward.
+    // The ribs counter-rotate while the neck steadies the gaze.
+    const walk=moving && !mode.mounted && !seated && !mode.boat && !working;
+    const weight=walk ? cos(phase) : 0;
+    pelvis.rotation.y=walk ? 0.091*stride : figure ? -0.18*figure.turn : 0;
+    pelvis.rotation.z=walk ? 0.041*weight : relaxed && !mode.mounted ? -lean*0.33 : 0;
+    pelvis.position.x=figure ? 0.023*sway : 0.011*weight;
+    neck.rotation.x=walk ? 0.032*sin(2*phase-0.4) : chatting ? 0.05*sin(beat-0.38) : 0;
+    neck.rotation.z=-pelvis.rotation.z;
+    neck.rotation.y=chatting ? 0.11*cos(beat*0.45) : 0;
     spine.rotation.x = bend + 0.017 * sin(beat * 0.47);
     if (p.age >= 65) spine.rotation.x += 0.061;
     if (vote) spine.rotation.x+=vote.reach*0.63;
     if (oath) spine.rotation.x+=0.23*sin(PI*oath);
     spine.scale.y = 1 + 0.011 * sin(time * 2.7 + p.id);
-    spine.rotation.y = moving ? stride * 0.146 : dance ? sway * 0.32 : working ? -0.28 * pull : 0;
-    spine.rotation.z = dance ? 0.157 * sway : moving ? cos(phase) * 0.045 : lean;
+    spine.rotation.y = walk ? -stride * 0.204 : dance ? sway * 0.32 : working ? -0.28 * pull : 0;
+    spine.rotation.z = dance ? 0.157 * sway : walk ? -0.087*weight : lean;
     head.rotation.x = mourning
       ? 0.38
       : working
@@ -1884,7 +1946,7 @@ const Models = (() => {
             ? 0.12
             : 0.032 * sway;
     head.rotation.z = -spine.rotation.z * 0.67;
-    head.rotation.y = moving ? -spine.rotation.y * 0.75+0.108*sin(0.25*beat) : casting ? 0 : 0.24 * sin(0.37 * beat);
+    head.rotation.y = moving ? -(spine.rotation.y+pelvis.rotation.y) * 0.75+0.108*sin(0.25*beat) : casting ? 0 : 0.24 * sin(0.37 * beat);
     g.userData.basket.visible = !!mode.basket;
     hoe.visible = work === 1;
     hammer.visible = work === 3 || !!mode.smithing;
@@ -1908,7 +1970,7 @@ const Models = (() => {
       fish.rotation.z = sin(time * 31) * 0.46;
       rod.position.set(0.14, 0.455, 0.223);
     }
-    for (const { side, hip, knee, ankle, shoulder, elbow } of limbs) {
+    for (const { side, hip, knee, ankle, clavicle, shoulder, elbow, wrist } of limbs) {
       const swing = stride * side;
       const swingFoot = Math.max(0, -cos(phase) * side);
       const kneeLift = (skirt ? 0.48 : 0.84) * swingFoot ** 2;
@@ -2051,7 +2113,7 @@ const Models = (() => {
           const dx=-0.226-offset, dz=0.044-aft;
           const x=(dx*cos(turn)-dz*sin(turn))/g.scale.x-hip.position.x;
           const z=(dx*sin(turn)+dz*cos(turn))/g.scale.z;
-          const y=(0.584-lift)/g.scale.y-hip.position.y;
+          const y=(0.584-lift)/g.scale.y-pelvis.position.y;
           const l=0.193,r=0.171;
           const kneeAngle=Math.acos(Math.max(-1,Math.min(1,(x*x+y*y+z*z-l*l-r*r)/(2*l*r))));
           hip.rotation.order='ZXY';
@@ -2100,6 +2162,15 @@ const Models = (() => {
         cup.rotation.x = -shoulder.rotation.x - elbow.rotation.x - 0.7 * raise;
         head.rotation.x = -0.19 * raise;
       }
+      const free=!(working || mode.mounted || casting || mode.boat || mode.smithing ||
+        vote || mode.vows || mode.basket && side<0 || meal && side>0);
+      const liftArm=Math.max(0,-shoulder.rotation.x-0.6);
+      clavicle.rotation.z=free ? side*(0.11*liftArm+0.024*sin(beat*0.42+side)) : 0;
+      clavicle.rotation.y=free ? (walk ? -0.065*sin(phase-0.22) : -side*0.048*liftArm) : 0;
+      wrist.rotation.x=!free ? 0 : walk ? 0.13*sin(phase-0.73)*side :
+        dance ? 0.3*cos(beat-0.5)*side : chatting ? 0.26*sin(beat+side) : 0.055;
+      wrist.rotation.z=free ? -side*(0.097+0.062*sin(beat*0.7)) : 0;
+      wrist.rotation.y=free && chatting ? side*(0.61+0.29*sway) : 0;
     }
     if (working) {
       // Keep the supporting boot on the soil throughout the crouch.
@@ -2146,7 +2217,7 @@ const Models = (() => {
         pz+=(0.22*lap/width + z*(1-0.68*lap)-pz)*seated;
         py+=(Math.max(0.371,0.406+0.41*z*lap)-Math.max(0,drop-0.18)-py)*seated;
       }
-      clothPosition.setXYZ(i/3,x+lean*0.12*flex+hemSway*0.06,py,pz);
+      clothPosition.setXYZ(i/3,x+hemSway*0.06,py,pz);
     }
     clothPosition.needsUpdate = true;
   }
