@@ -119,6 +119,7 @@
     panel = null,
     following = false,
     historyStack = [],
+    detour = null,
     seen = v.news[0]?.[0] || 0;
   let view;
   try {
@@ -128,7 +129,7 @@
         if (!arrival.hidden) return;
         if (selection?.person) inspect(selection.person);
         else if (selection) site(selection.site);
-        else close();
+        else if (panel !== 'tour') dismiss();
       },
       () => {
         following = false;
@@ -179,7 +180,16 @@
     if (panel === 'tour' && selection.person && !V.person(v,selection.person)) walk(3);
     if (panel === 'person' || panel === 'site' || panel === 'roster' || panel === 'places' || panel === 'news') refresh();
   }
+  function dismiss() {
+    if (!detour) return close();
+    const { step, person, scroll } = detour;
+    detour = null;
+    if (step!=null) return walk(step,person);
+    open('help');
+    $('body').scrollTop = scroll;
+  }
   function close() {
+    detour = null;
     if (panel === 'tour') view.reset();
     selection = null;
     panel = null;
@@ -190,8 +200,11 @@
     for (const id of ['roster', 'places', 'news']) $(id).setAttribute('aria-expanded', 'false');
   }
   function open(type, subject = null, back = false) {
+    if (type==='tour') detour = null;
+    else if (panel==='tour') detour = selection;
+    else if (panel==='help' && !back && !detour) detour = { scroll:$('body').scrollTop };
     if (!back) {
-      if (panel && panel !== 'tour' && subject) historyStack.push([panel, selection]);
+      if (panel && panel !== 'tour' && panel !== 'help' && subject) historyStack.push([panel, selection]);
       else historyStack = [];
     }
     following = false;
@@ -201,17 +214,21 @@
     if (panel === 'news' && !back) chapter = null;
     for (const id of ['roster', 'places', 'news']) $(id).setAttribute('aria-expanded', String(panel === id));
     $('panel').hidden = false;
+    const resume = $('resumeGuide');
+    resume.hidden = !detour;
+    if (detour) resume.innerHTML = icon('back') + (detour.step!=null ?
+      'Return to walk · ' + (detour.step+1) + ' of 4' : 'Return to Field guide');
     $('back').hidden = type === 'tour' ? subject.step === 0 : !historyStack.length;
     $('body').scrollTop = 0;
     refresh(true);
   }
   // Use real people and places from the active village, without issuing
   // orders or changing playback. A walk can be left at any point.
-  function walk(step=0) {
+  function walk(step=0,person=null) {
     const subject = { step };
     if (step === 1) subject.site = v.built.includes(v.map.newMill) ? v.map.newMill : v.map.oldMill;
     if (step === 2) {
-      const guide = v.people.find(p => p.age>=16 && p.age<60 && p.job) || v.people.find(p => p.age>=3);
+      const guide = (person && V.person(v,person)) || v.people.find(p => p.age>=16 && p.age<60 && p.job) || v.people.find(p => p.age>=3);
       if (guide) subject.person = guide.id;
     }
     open('tour',subject);
@@ -488,7 +505,7 @@
     } else if (panel === 'person') {
       const p = V.person(v, selection.person);
       if (!p) {
-        close();
+        dismiss();
         toast('This villager has left. See the chronicle for news.');
         return;
       }
@@ -855,7 +872,12 @@
     if (!b) return;
     if (b.id === 'walkStart') return walk();
     if (b.id === 'walkNext') return selection.step===3 ? close() : walk(selection.step+1);
-    if (b.id === 'walkExit') return selection.step===3 ? open('news') : close();
+    if (b.id === 'walkExit') {
+      const read = selection.step===3;
+      close();
+      if (read) open('news');
+      return;
+    }
     if (b.id==='years') return showDecades($('decades').hidden);
     if (b.dataset.year) return turnTo(Number(b.dataset.year));
     if (b.dataset.edition) {
@@ -898,12 +920,12 @@
     }
   };
   for (const id of ['news', 'roster', 'places', 'help', 'share', 'village'])
-    $(id).onclick = () => (panel === id ? close() : open(id));
+    $(id).onclick = () => (panel === id ? dismiss() : open(id));
   $('back').onclick = () => panel === 'tour' ? walk(selection.step-1) : open(...historyStack.pop(), true);
-  $('close').onclick = close;
+  $('close').onclick = $('resumeGuide').onclick = dismiss;
   $('pause').onclick = () => setPaused(!paused);
   $('reset').onclick = () => {
-    close();
+    if (panel !== 'tour') dismiss();
     view.reset();
   };
   $('plus').onclick = () => view.magnify(0.74);
@@ -948,7 +970,7 @@
       }
     }
     if (e.key === 'Escape') {
-      close();
+      dismiss();
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input,select,textarea,[contenteditable]')) return;

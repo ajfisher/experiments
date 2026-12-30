@@ -490,6 +490,15 @@ h3:first-child {
 }
 .walk-title svg { width: 40px; height: 40px; }
 .walk-title svg:not(.face) { filter: drop-shadow(0 1px 1px #854d2759); }
+#resumeGuide {
+  flex-shrink: 0;
+  border-top: 1px solid #a88956;
+  border-radius: 0;
+  font: 600 14px Bitter, Georgia, serif;
+  color: #375438;
+  min-height: 40px;
+}
+#resumeGuide:hover { background: #ae8f4730; }
 #walkExit { width: 100%; min-height: 40px; color: #4a492f; }
 #body:has(.walk) { padding-bottom: 9px; }
 @media (max-height: 700px) {
