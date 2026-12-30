@@ -49,6 +49,12 @@ async function run() {
       await click('#save');
       await overlay.getByText('Saved ✓').waitFor();
       await click('#queue');
+      await overlay.getByText('No matching notes.').waitFor();
+      assert.equal(await filter.inputValue(), 'done');
+      await page.reload();
+      await click('#queue');
+      assert.equal(await filter.inputValue(), 'done');
+      await filter.selectOption('open');
       await overlay.locator('article[data-state=queued]').filter({ hasText: 'A follow-up' }).waitFor();
       assert.deepEqual(errors, []);
       return;
@@ -167,6 +173,9 @@ async function run() {
       await overlay.locator('#filter').selectOption('done');
       await overlay.locator('#items article[data-state=working]').waitFor({ state: 'hidden' });
       assert.equal(await overlay.locator('#items article').count(), 1);
+      await click('#hide');
+      await click('#queue');
+      assert.equal(await overlay.locator('#filter').inputValue(), 'done');
       await overlay.locator('#filter').selectOption('all');
       await overlay.getByText('Reopen', { exact: true }).click();
       assert.equal(await overlay.locator('#save').innerText(), 'Reopen note');

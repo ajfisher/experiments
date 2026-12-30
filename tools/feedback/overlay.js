@@ -240,13 +240,7 @@
     queueButton.setAttribute('aria-expanded', String(show));
     if (show) updateQueue();
   }
-  queueButton.onclick = () => {
-    if (tray.hidden && queueButton.classList.contains('alert')) {
-      filter.value = 'required';
-      previous = '';
-    }
-    showQueue(tray.hidden);
-  };
+  queueButton.onclick = () => showQueue(tray.hidden);
   $('#hide').onclick = () => showQueue(false);
   const revision = $('#revision'),
     filter = $('#filter');
@@ -282,9 +276,13 @@
   }
   let dragged,
     updating = false;
-  filter.value = sessionStorage.getItem('feedback-filter-' + project) || 'all';
+  const filterKey = 'feedback-filter-' + project;
+  try {
+    const saved = localStorage.getItem(filterKey) || sessionStorage.getItem(filterKey);
+    if ([...filter.options].some(option => option.value === saved)) filter.value = saved;
+  } catch {} // The current tab still remembers the selection without storage.
   filter.onchange = () => {
-    sessionStorage.setItem('feedback-filter-' + project, filter.value);
+    try { localStorage.setItem(filterKey, filter.value); } catch {}
     previous = '';
     updateQueue();
   };
@@ -551,10 +549,6 @@
       });
       if (response.status !== 204) throw Error();
       saving = false;
-      if (draft.reopen) {
-        filter.value = 'open';
-        filter.onchange();
-      }
       input.value = '';
       delete draft.image;
       picture();

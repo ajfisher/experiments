@@ -27,7 +27,8 @@ Keyboard dictation is separate and follows your OS settings.
 
 **Queue** shows notes and their latest status. The count excludes completed
 items. A **Feedback required** alert puts questions first. Respond in chat.
-Filter by status. Drag an open note before or after another, or use its
+The status filter stays selected per project, including after reopening a note.
+Drag an open note before or after another, or use its
 arrow buttons. The local log preserves this order for the command line too.
 The overlay checks for updates every three seconds while the page is visible.
 
