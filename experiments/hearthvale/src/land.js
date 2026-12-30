@@ -352,6 +352,23 @@ const Land = (() => {
     plot('Brewhouse', 9.36, -6.37, lane, 24, -0.25);
     const meadow = node(11.45, -4.83, lane);
     plot('Pasture', 12.15, -7.45, meadow, 26, -0.14);
+    const easternLane = node(12.12, 4.97, ring[3]);
+    const stableGate = node(14.28, 6.35, easternLane);
+    const stables = sites.length;
+    plot('Stables', 14.42, 8.88, stableGate, 28, Math.PI);
+    const trail = node(16.94, 6.44, stableGate);
+    const stile = node(16.91, 11.65, trail);
+    const walks = [];
+    for (const [x,z,near,angle] of [[14.25,14.15,stile,Math.PI],[16.6,-8.47,meadow,-0.29]]) {
+      const i = walks.length;
+      walks.push(sites.length);
+      plot('Landmark',x,z,near,0,angle);
+      sites.at(-1).label = ['The old oak','Standing stones','The abbey ruins','The wishing well'][(kind+seed+2*i)%4];
+    }
+    const chapelPath = node(6.47,11.96,gate);
+    const church = sites.length;
+    plot('Church',9.31,14,chapelPath,0,Math.PI);
+    sites[church].label = 'St Anne’s';
     const bridge = { bx, bz, end };
     function ground(x, z) {
       if (creek && Math.abs(x) < 0.96 && Math.abs(z - creek(0)) < 2.1)
@@ -396,7 +413,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      stalls,
+      stables, stalls, walks, church,
       name,
       kind,
       seed,

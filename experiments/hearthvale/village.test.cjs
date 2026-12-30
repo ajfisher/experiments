@@ -539,3 +539,66 @@ test('specialist market stalls have local produce and associated errands', () =>
   }
   assert.equal(types.size, 5);
 });
+
+test('a farrier works the paddock and riders return the saddle horse after a shared trip', () => {
+  const v = V.create();
+  let shod = false, returned = false, rider;
+  for (let i=0; i<6400; i++) {
+    V.step(v);
+    shod ||= v.people.some(p => V.smithing(v,p));
+    if (v.ride && !rider) {
+      rider = V.person(v,v.ride[0]);
+      assert.ok(V.mounted(v,rider));
+      assert.equal(Share.pack(Share.unpack(Share.pack(v))),Share.pack(v));
+    }
+    if (rider && !v.ride && rider.to === v.map.stables) returned = true;
+    if (returned && shod) break;
+  }
+  assert.ok(returned && shod);
+});
+
+test('two landmarks host picnics and country walks in each landscape', () => {
+  for (let kind=0;kind<3;kind++) {
+    const v=V.create(17,kind), p=v.people[0];
+    assert.equal(new Set(v.map.walks.map(i=>v.map.sites[i].label)).size,2);
+    p.wish=6;
+    for(let i=0;i<600 && !V.action(v,p).includes('Picnicking');i++) V.step(v);
+    assert.ok(v.map.walks.includes(p.to));
+    assert.ok(V.meal(v,p));
+    assert.equal(Share.pack(Share.unpack(Share.pack(v))),Share.pack(v));
+  }
+});
+
+test('the chapel grows with the village and keeps its tower on restoration', () => {
+  const v=V.create(), stages=new Set([V.parish(v)]);
+  for(let i=0;i<5400 && stages.size<3;i++) { V.step(v); stages.add(V.parish(v)); }
+  assert.deepEqual([...stages],[0,1,2]);
+  assert.equal(V.parish(Share.unpack(Share.pack(v))),2);
+});
+
+test('fishers set nets on open water, haul them and come back to the pier', () => {
+  for (let kind=0; kind<3; kind++) {
+    const v=V.create(1729,kind), p=v.people.find(p=>p.job===v.map.fishing);
+    const actions=new Set();
+    for (let i=0;i<600;i++) {
+      V.step(v);
+      const trip=V.afloat(v,p,v.tick);
+      if (!trip) continue;
+      assert.ok(v.map.river(trip.x,trip.z)<0);
+      actions.add(trip.action);
+      if (actions.size===4) break;
+    }
+    assert.equal(actions.size,4);
+  }
+});
+
+test('walkers keep to opposite sides and clustered arrivals give each other room', () => {
+  const v = V.create();
+  const crowd = Array.from({length: 6}, (_,i) => ({x: 1, z: 1, moving: i%2 === 1}));
+  V.separate(crowd);
+  for (const a of crowd) for (const b of crowd)
+    if (a !== b) assert.ok(Math.hypot(a.x-b.x,a.z-b.z) > 0.42);
+  const p = {...v.people[0], depart:0, arrive:10, from:0, to:v.map.yard};
+  const a = V.position(v,p,5), b = V.position(v,{...p, from:p.to,to:p.from},5);
+  assert.ok(Math.hypot(a.x-b.x,a.z-b.z) > 0.48);
+});

@@ -400,6 +400,8 @@
       } else {
         let history = '';
         const house = v.houses[s.id];
+        if (s.id === v.map.church) history = '<h3>' + ['Wayside chapel','Parish church','Church and bell tower'][V.parish(v)] +
+          '</h3><p>St Anne’s grew with the parish beside the old burial ground.</p>';
         if (s.id === 0) history = '<h3>On the stalls</h3><p>' + v.stock[0] + ' grain · ' +
           v.stock[1] + ' vegetables · ' + v.map.stalls[2].product + '<br>' + v.baskets.length + ' baskets sold and on their way home</p>';
         const guest = s.type === 'The Stag Inn' && V.visitor(v);

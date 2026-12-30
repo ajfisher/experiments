@@ -25,7 +25,7 @@ const Share = ((land, sim) => {
         const h = v.houses[id];
         return [h.built, h.keeper, h.improved, h.changed];
       }),
-      [v.stock, v.baskets],
+      [v.stock, v.baskets, v.ride],
     ]);
   }
   function check(ok) {
@@ -73,6 +73,8 @@ const Share = ((land, sim) => {
     );
     if (legacy) built.push(...map.sites.slice(map.yard).filter(s => !s.required).map((s) => s.id));
     if (!built.includes(map.fishing) && map.fishing !== map.wild) built.push(map.fishing);
+    // Natural places also exist in older villages. Append, never renumber.
+    for (const id of [...map.walks, map.church]) if (!built.includes(id)) built.push(id);
     check(map.sites.every((s) => s.required || built.includes(s.id)));
     check(
       site === null ||
@@ -206,8 +208,16 @@ const Share = ((land, sim) => {
       });
     }
     const commerce = state.length >= 15 ? state[14] : [[3, 3], []];
-    check(Array.isArray(commerce) && commerce.length === 2);
-    [v.stock, v.baskets] = commerce;
+    check(Array.isArray(commerce) && [2, 3].includes(commerce.length));
+    [v.stock, v.baskets, v.ride = null] = commerce;
+    if (v.ride !== null) {
+      check(Array.isArray(v.ride) && v.ride.length === 2 && built.includes(map.stables));
+      const [id, destination] = v.ride, rider = sim.person(v,id);
+      check(rider && rider.age >= 16 && built.includes(destination) &&
+        ['Field','Pasture','Brewhouse','Landmark'].includes(map.sites[destination].type) &&
+        ((rider.from === map.stables && rider.to === destination) ||
+         (rider.from === destination && rider.to === map.stables)));
+    }
     check(Array.isArray(v.stock) && v.stock.length === 2 && v.stock.every(n => int(n, 12)));
     check(Array.isArray(v.baskets) && v.baskets.length <= v.people.length &&
       v.baskets.every(row => Array.isArray(row) && row.length === 2 &&

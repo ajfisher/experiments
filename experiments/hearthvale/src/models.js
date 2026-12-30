@@ -976,6 +976,172 @@ const Models = (() => {
       b.orb(i % 2 ? flower : 0xffefe3, side + 0.105 * sin(i * 5), 0.214, 0.14 + 0.06 * cos(i * 5), 0.032);
     }
   }
+  function fishingBoat(mat) {
+    const group = new T.Group(), hull = new Batch(mat), mesh = new Batch(mat);
+    const oars = [];
+    for (let j=-5; j<=5; j++) {
+      const width = 0.39-0.012*j*j, z = j*0.156;
+      hull.box(0x9b6435,0,0.086,z,width*2,0.128,0.17);
+      for (const side of [-1,1]) {
+        hull.box(0x76472e,side*width,0.169,z,0.049,0.277,0.192,0,side*0.13*j,-side*0.12);
+        hull.box(0xd5ae6d,side*width,0.315,z,0.072,0.048,0.196,0,side*0.13*j);
+      }
+    }
+    for (const side of [-1,1]) {
+      hull.box(lightWood,0,0.28,side*0.39,0.584,0.06,0.157);
+      const oar = new Batch(mat);
+      oar.beam(lightWood,[-side*0.27,0.19,0],[side*0.638,-0.298,0],0.035);
+      oar.box(timber,side*0.61,-0.28,0,0.32,0.035,0.14,0,0,-side*0.47);
+      const blade = oar.mesh();
+      blade.position.set(0.337*side,0.31,0);
+      group.add(blade);
+      oars.push(blade);
+    }
+    for (let i=0; i<=8; i++) {
+      const t=i/8;
+      mesh.beam(0xd3c694,[0,0.42,t-0.5],[1.14,0.018,t-0.5],0.011);
+      mesh.beam(0x958558,[t*1.14,0.42-t*0.402,-0.5],[t*1.14,0.42-t*0.402,0.5],0.011);
+      mesh.orb(0xc78542,1.14,0.041,t-0.5,0.039);
+    }
+    const net = mesh.mesh();
+    net.position.x = 0.23;
+    group.add(hull.mesh(),net);
+    group.userData = {oars,net};
+    return group;
+  }
+  function church(b, stage, roll) {
+    const wall = stage ? 0xc8b99d : 0xe4cfaa, slate = [0x535764,0x696b73,0x606267];
+    const w = stage ? 2.03 : 1.52, d = stage ? 3.217 : 1.87, h = stage ? 1.896 : 1.495;
+    b.box(stone,0,0.021,0,w+0.16,0.56,d+0.12);
+    b.box(wall,0,h/2,0,w,h,d);
+    roof(b,w,d,h,1.04,slate,roll,!stage);
+    for (const sign of [-1,1]) {
+      b.triangle(wall,[-sign*w/2,h,sign*d/2],[sign*w/2,h,sign*d/2],[0,h+1.04,sign*d/2]);
+      const x=sign*w/2;
+      for (const z of stage ? [-1.11,0,1.11] : [-0.54,0.54]) {
+        b.box(stone,x,0.73,z-0.31,0.25,1.55,0.148);
+        b.box(0x445562,x,0.91,z,0.084,0.731,0.294);
+        b.pole(0x445562,x,1.27,z,0.149,0.084,0.149,12,0,0,PI/2);
+        b.box(0xd8bb71,x,1,z,0.096,0.763,0.026);
+      }
+    }
+    const front=d/2;
+    b.box(timber,0,0.51,front,0.719,1.055,0.094);
+    b.pole(timber,0,1,front,0.362,0.104,0.362,16,PI/2);
+    for (const j of [-1,1]) b.box(dark,0,0.632+j*0.259,front+0.057,0.647,0.071,0.03);
+    if (stage===2) {
+      b.box(stone,-0.96,1.696,-0.847,1.25,3.55,1.33);
+      b.box(wall,-0.96,3.486,-0.847,1.371,0.226,1.419);
+      for (const i of [-1,1]) for (const j of [-1,1])
+        b.box(stone,-0.96+i*0.536,3.947,-0.847+j*0.54,0.182,0.9,0.189);
+      b.pole(0xb49044,-0.96,3.86,-0.847,0.326,0.551,0.162,14);
+      b.orb(dark,-0.96,3.59,-0.847,0.102);
+      b.pole(slate[0],-0.96,5.066,-0.847,1.162,1.635,0.031,4,0,PI/4);
+    }
+    const x = stage===2 ? -0.96 : 0, y = stage===2 ? 6.081 : h+1.427, z = stage===2 ? -0.847 : front;
+    b.box(timber,x,y,z,0.069,0.675,0.072);
+    b.box(timber,x,y+0.079,z,0.395,0.068,0.072);
+  }
+  function landmark(b, s, roll) {
+    if (s.label === 'The old oak') {
+      b.pole(0x63432b,0,1.22,0,0.41,2.51,0.19,11);
+      for (let i=0; i<14; i++) {
+        const a=i*2.4, r=0.68+roll()*0.85, x=r*cos(a), z=r*sin(a), h=2.25+roll()*1.13;
+        b.beam(timber,[0,1.24,0],[x,h,z],0.136);
+        b.orb(i%2 ? 0x667b38 : 0x889453,x,h,z,0.98,0.87,1.05,true);
+        b.beam(0x694a32,[0,0.38,0],[x*0.62,0,z*0.62],0.173);
+      }
+    } else if (s.label === 'Standing stones') {
+      for (let i=0; i<7; i++) {
+        const h=0.87+roll()*1.34;
+        b.pole(0x858577,1.12*cos(i*0.897),h/2,0.84*sin(i*0.897),0.37,h,0.24,6,roll()*0.21,0,roll()*0.13);
+      }
+    } else if (s.label === 'The abbey ruins') {
+      for (const sign of [-1,1]) {
+        for (let i=0; i<6; i++) b.box(stone,sign*0.72,0.127+0.251*i,0,0.405,0.247,0.5);
+        for (let i=0; i<11; i++) b.box(i%3 ? stone:0x778156,sign*(0.98+i%4*0.231),
+          0.12+0.23*Math.floor(i/4),-0.234,0.249,0.229,0.41);
+      }
+      for (let i=0;i<=14;i++) b.box(stone,0.729*cos(i*PI/14),1.5+0.729*sin(i*PI/14),0,
+        0.371,0.174,0.473,0,0,i*PI/14);
+    } else {
+      for (let i=0;i<16;i++) b.box(stone,0.67*sin(i*PI/8),0.28,0.67*cos(i*PI/8),0.28,0.61,0.19,0,i*PI/8);
+      b.pole(0x508487,0,0.412,0,0.583,0.018);
+      for (const sign of [-1,1]) {
+        b.box(timber,0.63*sign,0.91,0,0.107,1.81,0.108);
+        b.box(0x884932,0.45*sign,1.838,0,1.092,0.127,1.65,0,0,-0.481*sign);
+      }
+    }
+    for (let i=0;i<25;i++) {
+      const a=i*2.4, x=1.61*cos(a), z=1.07*sin(a);
+      b.orb(0x6c8547,x,0.042,z,0.143,0.123,0.136);
+      b.orb(i%2 ? 0xf3db7b : 0xe0c5da,x,0.16,z,0.043);
+    }
+  }
+  function picnic(mat) {
+    const b=new Batch(mat);
+    for (let i=-4;i<=4;i++) for (let j=-2;j<=2;j++)
+      b.box((i+j)%2 ? 0xa1473d : 0xf1deb7,i*0.193,0.026,j*0.193,0.194,0.025,0.194);
+    b.pole(0xad7239,0,0.151,0,0.133,0.231,0.184);
+    for (let j=-1;j<=1;j++) b.orb(0xb94626,j*0.086,0.271,0.014,0.065);
+    return b.mesh();
+  }
+  function horse(mat, coat = 0x975032) {
+    const g = new T.Group(), body = new Batch(mat), head = new Batch(mat);
+    body.orb(coat,0,0.593,0,0.219,0.234,0.516,true);
+    body.orb(coat,0,0.571,-0.304,0.213,0.223,0.267,true);
+    body.orb(0x692925,0,0.755,-0.062,0.235,0.085,0.221,true);
+    body.orb(0x563226,0,0.789,-0.043,0.199,0.089,0.175,true);
+    body.beam(dark,[0,0.703,-0.46],[0,0.181,-0.673],0.091);
+    head.pole(coat,0,0.178,0.057,0.198,0.514,0.11,10,0.438);
+    head.beam(dark,[0,0.014,-0.145],[0,0.461,0.085],0.081);
+    head.orb(coat,0,0.396,0.215,0.134,0.148,0.163,true);
+    head.orb(coat,0,0.317,0.354,0.098,0.105,0.171,true);
+    head.orb(0x49332a,0,0.271,0.474,0.1,0.067,0.09,true);
+    const legs = [];
+    for (const side of [-1,1]) {
+      head.pole(coat,side*0.071,0.552,0.16,0.043,0.148,0.009);
+      head.orb(dark,side*0.118,0.411,0.263,0.022);
+      head.beam(dark,[side*0.116,0.456,0.19],[side*0.087,0.288,0.446],0.022);
+      for (const end of [-1,1]) {
+        const leg = new Batch(mat);
+        leg.pole(coat,0,-0.111,0,0.042,0.34,0.102);
+        leg.pole(coat,0,-0.351,0,0.031,0.223,0.044);
+        leg.pole(dark,0,-0.481,0.012,0.059,0.074,0.039);
+        const foot = leg.mesh();
+        foot.position.set(side*0.116,0.516,end*0.311);
+        legs.push({foot, side, end});
+        g.add(foot);
+      }
+    }
+    const neck = head.mesh();
+    neck.position.set(0,0.622,0.293);
+    g.add(neck, body.mesh());
+    g.userData = {legs,neck};
+    return g;
+  }
+  function stable(b, group, mat, roll) {
+    for (const side of [-1,1]) {
+      fence(b,[side*2,0,1.39],[side*2,0,-1.73],0.631);
+      fence(b,[side*2,0,1.39],[side*0.62,0,1.39],0.631);
+      b.box(timber,side*1.85,0.83,-0.324,0.135,1.78,0.135);
+      b.box(lightWood,side*1.85,0.64,-1.06,0.11,1.28,1.51);
+      b.box(timber,side*1.85,1.65,-1.05,0.14,0.158,1.62);
+    }
+    fence(b,[-2,0,-1.733],[2,0,-1.733]);
+    for (let i=-9;i<=9;i++) b.box(i%3?0x8e5536:0x9a6746,i*0.196,0.849,-1.73,0.19,1.77,0.059);
+    for (const x of [-0.59,0.59]) b.box(timber,x,0.823,-0.33,0.136,1.8,0.136);
+    for (const side of [-1,1])
+      b.box(0x625948,0,2.015,-1.04+side*0.511,4.17,0.116,1.34,side*0.61);
+    for (let i=0;i<4;i++) b.pole(0xd0a65b,-1.14+0.23*(i%2),0.27+0.419*Math.floor(i/2),-1.31,0.235,0.46);
+    b.pole(timber,-0.55,0.211,0.826,0.169,0.421);
+    b.box(0x393a3c,-0.55,0.477,0.826,0.41,0.145,0.183);
+    const bay = horse(mat, 0x663322);
+    bay.position.set(0.51,0,0.603);
+    bay.rotation.y = -0.13;
+    group.add(bay);
+    group.userData.bay = bay;
+  }
   function site(s, mat, map, progress, house, wear, grave, keeper, stock) {
     const group = new T.Group(),
       b = new Batch(mat);
@@ -993,6 +1159,9 @@ const Models = (() => {
       group.userData.sails = mill(b, mat);
       group.add(group.userData.sails);
     } else if (s.id === 0) market(b, map, roll, stock);
+    else if (s.type === 'Church') church(b,wear,roll);
+    else if (s.type === 'Landmark') landmark(b,s,roll);
+    else if (s.type === 'Stables') stable(b,group,mat,roll);
     else if (s.type === 'Pasture') {
       for (const sign of [-1, 1])
         fence(b, [sign * 0.64, 0, 0.68], [sign * 1.56, 0, 0.68]);
@@ -1399,7 +1568,7 @@ const Models = (() => {
     head.rotation.y = moving ? -spine.rotation.y * 0.68 : casting ? 0 : 0.24 * sin(0.37 * beat);
     g.userData.basket.visible = !!mode.basket;
     hoe.visible = work === 1;
-    hammer.visible = work === 3;
+    hammer.visible = work === 3 || !!mode.smithing;
     scatter.visible = work === 0 && cos(time * 3.2 + p.id) < 0;
     if (scatter.visible) scatter.position.set(-0.09 + 0.36 * stroke, 0.07 + 0.37 * stroke, 0.72 - 0.54 * stroke);
     sickle.visible = work === 2;
@@ -1477,6 +1646,24 @@ const Models = (() => {
       ankle.rotation.x = -hip.rotation.x - knee.rotation.x + 0.31 * (moving ? swingFoot : 0);
       ankle.rotation.y = side * (moving ? 0.055 : 0.151);
       ankle.rotation.z = -hip.rotation.z;
+      if (mode.boat) {
+        shoulder.rotation.x = -1.08 + 0.34 * sway;
+        elbow.rotation.x = -0.68 + 0.49 * sway;
+        spine.rotation.x = 0.21 - 0.21 * sway;
+      }
+      if (mode.picnic) {
+        hip.rotation.x = -1.89;
+        hip.rotation.z = 0.34*side;
+        knee.rotation.x = 0.86;
+        ankle.rotation.x = 0.45;
+      }
+      if (mode.mounted) {
+        hip.rotation.x = -0.62;
+        hip.rotation.z = side*0.79;
+        knee.rotation.x = 1.04;
+        shoulder.rotation.x = -0.59;
+        elbow.rotation.x = -0.95;
+      }
       if (side === -1 && mode.basket) {
         shoulder.rotation.x = -0.48;
         elbow.rotation.x = -1.24;
@@ -1492,7 +1679,7 @@ const Models = (() => {
         hoe.rotation.x = -bend - shoulder.rotation.x - elbow.rotation.x;
         sickle.rotation.x = hoe.rotation.x - 0.64;
       }
-      if (working && work === 3 && side === 1) {
+      if ((work === 3 || mode.smithing) && side === 1) {
         shoulder.rotation.x = -1.47 + 0.97 * stroke;
         elbow.rotation.x = -1.03 + 0.39 * stroke;
         hammer.rotation.x = -1.59 + 0.95 * stroke;
@@ -1552,5 +1739,5 @@ const Models = (() => {
     }
     clothPosition.needsUpdate = true;
   }
-  return { Batch, fence, feast, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
+  return { Batch, fishingBoat, picnic, horse, fence, feast, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();
