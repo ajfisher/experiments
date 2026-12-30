@@ -1,5 +1,9 @@
 # Local playtest notes
 
+For the reusable Genie starter, see the [extraction handoff](GENIE_HANDOFF.md).
+Run `make genie-starter` to package the CLI, skill, runtime and example under
+`exports/`. Existing previews and logs stay in this checkout.
+
 From the collection root, run `make feedback NAME=hearthvale`. Open
 [the local preview](http://127.0.0.1:8765/hearthvale/). Change the port with
 `PORT=8766`. Ctrl-C stops a foreground preview.

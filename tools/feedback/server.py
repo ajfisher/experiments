@@ -197,12 +197,21 @@ class Preview(SimpleHTTPRequestHandler):
         self.end_headers()
 
 
-def preview(name, port, root=ROOT):
+def preview(name, port, root=ROOT, *, build=None):
     log = log_path(name, root)
-    folder = root / 'dist' / name
+    folder = root / build if build is not None else root / 'dist' / name
+    # A standalone preview may use another project's public build directory.
+    # Never expose the checkout, its private log, or a directory outside it.
+    base = root.resolve()
+    public = folder.resolve()
+    if (not public.is_relative_to(base) or public == base
+            or any(part.startswith('.') for part in public.relative_to(base).parts)):
+        raise ValueError('Choose a public build directory inside the project')
     if folder.is_symlink() or not (folder / 'index.html').is_file():
+        if build is not None:
+            raise ValueError('Choose a public build with an index.html')
         raise ValueError(f'Run make build NAME={name} first')
-    server = ThreadingHTTPServer(('127.0.0.1', port), partial(Preview, directory=str(folder.resolve())))
+    server = ThreadingHTTPServer(('127.0.0.1', port), partial(Preview, directory=str(public)))
     server.authority = '127.0.0.1:' + str(server.server_port)
     server.project = name
     server.log = log

@@ -2,12 +2,13 @@
 .DEFAULT_GOAL := help
 export NAME
 .PHONY: help list new gallery gallery-card check-gallery build build-all check browser portable dev test deploy-plan
-.PHONY: feedback-build feedback notes watch-notes check-feedback test-feedback
+.PHONY: feedback-build feedback notes watch-notes check-feedback test-feedback genie-starter
 
 help:
 	@echo 'make list | new NAME=slug | deploy-plan | gallery | check-gallery | gallery-card | build | build-all | check | browser | portable | dev'
 	@echo 'Select one experiment with NAME=slug. build-all requires all local inputs.'
 	@echo 'Local playtesting with NAME=slug: feedback | notes [DONE=id] | watch-notes | check-feedback'
+	@echo 'Export the standalone feedback starter: genie-starter'
 
 gallery:
 	python3 tools/guard.py build python3 tools/collection.py gallery
@@ -36,7 +37,11 @@ dev: build
 
 test-feedback:
 	python3 tools/guard.py focused python3 tools/feedback/test_server.py
+	python3 tools/guard.py focused python3 tools/feedback/test_genie.py
 	python3 tools/guard.py focused node --check tools/feedback/overlay.js
+
+genie-starter:
+	python3 tools/guard.py build python3 tools/feedback/pack_genie.py
 
 feedback-build:
 	@test -n "$$NAME" || { echo 'Supply NAME=slug'; exit 1; }
