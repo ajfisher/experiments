@@ -8,6 +8,7 @@
     book: 'M12 6Q8 3 2 5v15q5-2 10 1 5-3 10-1V5q-6-2-10 1v15',
     grave: 'M2 21h20M4 21v-9a5 5 0 0 1 10 0v9M9 11v5m-2-3h4M16 15q2 2 4 0M18 20v-8m-2-1q-1-5 2-9 5 6 2 13',
     quill: 'M3 21Q8 14 16 8M6 17Q6 9 12 6L13 9L15 5L22 2L20 10L16 12L19 12Q15 17 6 17M1 22q6-2 13-1',
+    dice: 'M3 5Q3 3 5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19ZM7 7h.2M17 7h.2M12 12h.2M7 17h.2M17 17h.2',
     down: 'm5 9 7 7 7-7',
     back: 'm14 5-7 7 7 7',
     next: 'm9 5 7 7-7 7',
@@ -99,8 +100,9 @@
     archiveUnavailable();
     archive = new Chronicle(v);
   }
+  const arrival = $('arrival');
   function save() {
-    if (shared) return;
+    if (shared || !arrival.hidden) return;
     try {
       localStorage.setItem(key, Share.pack(v));
       if (db) archive.save(db).catch(archiveUnavailable);
@@ -123,6 +125,7 @@
     view = valleyView(
       $('scene'),
       (selection) => {
+        if (!arrival.hidden) return;
         if (selection?.person) inspect(selection.person);
         else if (selection) site(selection.site);
         else close();
@@ -145,7 +148,7 @@
   setPaused(paused);
   function paint() {
     // The preview can replace v with a fresh snapshot between frames.
-    v.archive = archive;
+    if (arrival.hidden) v.archive = archive;
     $('name').textContent = v.map.name;
     $('count').textContent = v.people.length + ' villagers';
     $('homes').textContent = V.homes(v).length + ' homes';
@@ -675,10 +678,8 @@
         <p>${V.weather(v).summer} · ${V.weather(v).winter}</p><h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
         ${v.mayor ? '<h3>Mayor</h3>'+row(V.person(v,v.mayor),'Elected by the village') : ''}
         <h3>New village</h3>
-        <label for="kind">Landscape</label><select id="kind">${Land.kinds.map((t, i) => `<option value="${i}" ${i === v.map.kind ? 'selected' : ''}>${t}</option>`).join('')}</select>
-        <label for="seed">Seed</label><input id="seed" type="number" min="0" max="4294967295" placeholder="Random">
-        <p>Starting over replaces your village and its archive. Share keeps a snapshot with recent events only.</p>
-        <button id="new" class="primary">Start a new village</button>`;
+        <p>Preview other landscapes before you decide. Use Share to keep a snapshot of this village.</p>
+        <button id="choose" class="primary">${icon('house')}Choose a new landscape</button>`;
     } else if (panel === 'help') {
       title = 'Field guide';
       html = `<button id="walkStart" class="primary">${icon('compass')}Take a village walk</button>
@@ -746,6 +747,74 @@
             .join('') || '<small>Still getting to know the village.</small>'))
     );
   }
+  // Preview the actual generated map without advancing time or saving it.
+  // A returning player can back out without replacing their parish register.
+  let previousVillage;
+  function rollSeed() {
+    return crypto.getRandomValues(new Uint32Array(1))[0];
+  }
+  function previewMap(kind,seed) {
+    if (v.map.kind !== kind || v.map.seed !== seed) v = V.create(seed,kind);
+    $('seed').value = seed;
+    for (const b of $('landscapes').children)
+      b.setAttribute('aria-pressed',String(Number(b.dataset.kind)===kind));
+    $('prospect').textContent = v.map.name + ' · ' + v.map.pattern + ' · ' + v.map.waterside;
+    paint();
+  }
+  function showArrival(returning) {
+    if (returning) save();
+    previousVillage = returning ? {world:v,paused,clock} : null;
+    close();
+    arrival.hidden = false;
+    selection = { preview:true };
+    $('hud').hidden = true;
+    $('gameTitle').prepend($('seal'));
+    $('guided').checked = !returning;
+    $('returnVillage').hidden = $('replaceWarning').hidden = !returning;
+    $('returnVillage').textContent = 'Return to ' + v.map.name;
+    setPaused(true);
+    previewMap(v.map.kind,returning ? rollSeed() : v.map.seed);
+    if (returning) $('landscapes').querySelector('[aria-pressed=true]').focus({preventScroll:true});
+  }
+  function leaveArrival() {
+    arrival.hidden = true;
+    selection = null;
+    $('hud').hidden = false;
+    $('village').prepend($('seal'));
+    previousVillage = null;
+    view.reset();
+  }
+  $('returnVillage').onclick = () => {
+    if (!previousVillage) return;
+    v = previousVillage.world;
+    clock = previousVillage.clock;
+    setPaused(previousVillage.paused);
+    leaveArrival();
+    paint();
+    $('village').focus({preventScroll:true});
+  };
+  $('landscapes').onclick = e => {
+    const button = e.target.closest('[data-kind]');
+    if (button) previewMap(Number(button.dataset.kind),v.map.seed);
+  };
+  $('shuffle').onclick = () => previewMap(v.map.kind,rollSeed());
+  $('seed').onkeydown = e => {
+    // Enter previews a typed seed. Only the start button replaces a save.
+    if (e.key==='Enter') {
+      e.preventDefault();
+      if ($('seed').reportValidity()) $('seed').blur();
+    }
+  };
+  $('seed').onchange = () => {
+    if ($('seed').validity.valid) previewMap(v.map.kind,$('seed').valueAsNumber);
+  };
+  $('founding').onsubmit = e => {
+    e.preventDefault();
+    previewMap(v.map.kind,$('seed').valueAsNumber);
+    leaveArrival();
+    start(v,false);
+    if ($('guided').checked) walk();
+  };
   function start(world, isShared) {
     close();
     v = world;
@@ -784,12 +853,8 @@
     else if (b.dataset.site) site(Number(b.dataset.site));
     else if (b.id === 'follow') toggleFollow();
     else if (b.id === 'locate') view.locate(v.map.sites[selection.site]);
-    else if (b.id === 'new') {
-      if (!$('seed').reportValidity()) return;
-      const seed =
-        $('seed').value === '' ? crypto.getRandomValues(new Uint32Array(1))[0] : Number($('seed').value);
-      start(V.create(seed, Number($('kind').value)), false);
-    } else if (b.id === 'copy') {
+    else if (b.id === 'choose') showArrival(true);
+    else if (b.id === 'copy') {
       const code = $('code');
       code.select();
       try {
@@ -849,6 +914,10 @@
   });
   window.onkeydown = (e) => {
     if (tree.open) return;
+    if (!arrival.hidden) {
+      if (e.key==='Escape') $('returnVillage').click();
+      return;
+    }
     if (e.key === 'Escape') {
       close();
       return;
@@ -897,7 +966,8 @@
     }
     const dt = Math.max(0, Math.min(0.5, (now - last) / 1000));
     last = now;
-    if (!paused && !document.hidden && !tree.open) {
+    if (!arrival.hidden) clock += dt * 0.5;
+    else if (!paused && !document.hidden && !tree.open) {
       fraction += dt * speed;
       clock += dt * Math.min(2, Math.sqrt(speed));
       const previous = v.tick;
@@ -927,6 +997,7 @@
     last = performance.now();
     save();
   };
-  paint();
+  if (!restored && !shared) showArrival(false);
+  else paint();
   requestAnimationFrame(frame);
 })();

@@ -81,6 +81,29 @@
 <div id="body"></div>
 </section>
 </div>
+<section id="arrival" hidden aria-labelledby="gameTitle">
+  <form id="founding">
+    <h1 id="gameTitle">Hearthvale</h1>
+    <fieldset>
+      <legend>Where shall we settle?</legend>
+      <div id="landscapes">
+        <button type="button" data-kind="0"><span></span>River valley</button>
+        <button type="button" data-kind="1"><span></span>Pine highlands</button>
+        <button type="button" data-kind="2"><span></span>Sheltered coast</button>
+      </div>
+    </fieldset>
+    <div id="seedLine">
+      <label for="seed">Village seed</label>
+      <input id="seed" type="number" inputmode="numeric" min="0" max="4294967295" required>
+      <button type="button" id="shuffle" title="Roll a new seed" aria-label="Roll a new seed" data-icon="dice"></button>
+    </div>
+    <div id="prospect" aria-live="polite"></div>
+    <label id="walkOption"><input id="guided" type="checkbox"> Show me around with a short walk</label>
+    <p id="replaceWarning" hidden>Starting over replaces your saved village and its Chronicle.</p>
+    <button id="new" class="primary" type="submit">Settle here <i data-icon="next"></i></button>
+    <button type="button" id="returnVillage" hidden></button>
+  </form>
+</section>
 <dialog id="tree" class="glass" aria-labelledby="familyTitle">
 <header><h2 id="familyTitle">Family tree</h2><button id="treeClose" data-icon="close" aria-label="Close family tree"></button></header>
 <div id="treeTools">

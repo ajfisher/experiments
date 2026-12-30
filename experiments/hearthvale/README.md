@@ -2,6 +2,14 @@
 
 An idle village simulation. The controls take their colours from an illustrated
 parish almanac. Look for blossom, wheat, oak leaves and holly beside the year.
+
+On your first visit, choose **River valley**, **Pine highlands** or
+**Sheltered coast**. Roll the die or enter a seed to preview another map.
+**Settle here** starts the village, with an optional guided walk. Saved
+villages and shared visits open directly. Choose the village name and
+**Choose a new landscape** to browse again. Return or press Escape to
+keep your current village.
+
 Watch the windmill, choose a person from the green
 or **Villagers**, then **Follow** them to work. The **Encourage** menu gives a
 small bias to their next choices. Try **Go fishing** for an occasional trip

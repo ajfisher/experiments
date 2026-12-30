@@ -146,7 +146,7 @@ i {
   filter: drop-shadow(0 3px 4px #1e1b1461);
 }
 #village::before, #time::before, #nav::before, #gathering::before, #tag::before,
-#body .primary::before {
+.primary::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -550,7 +550,7 @@ input {
   font-weight: 400;
 }
 #body button:hover { background-color: #8e693122; }
-#body .primary {
+.primary {
   position: relative;
   isolation: isolate;
   border: 0;
@@ -558,8 +558,8 @@ input {
   color: #fff3d7;
   font: 600 15px Bitter, Georgia, serif;
 }
-#body .primary::before { inset: -3px -5px; }
-#body .primary:hover::before { filter: brightness(1.2); }
+.primary::before { inset: -3px -5px; }
+.primary:hover::before { filter: brightness(1.2); }
 #body .outline { color: #3a5239; }
 #body :is(h3,label), .directory summary { font-family: Bitter, Georgia, serif; }
 #body h3 { display: flex; align-items: center; gap: 12px; font-size: 16px; }
@@ -953,4 +953,151 @@ input {
 }
 #relations h3:first-child {
   margin-top: 15px;
+}
+
+/* The title page sits beside a live view of the proposed settlement. */
+#arrival {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: min(6vw,90px);
+  pointer-events: none;
+  background: linear-gradient(100deg,#182a2169,transparent 66%);
+}
+#founding {
+  --gold: #884823;
+  pointer-events: auto;
+  position: relative;
+  padding: 26px 30px 27px;
+  width: min(425px,100%);
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: #223e2e;
+  background: var(--hedgerow) center bottom / 100% auto no-repeat, var(--paper);
+  border-radius: 11px 6px 10px 6px / 7px 11px 6px 12px;
+  box-shadow: 0 8px 32px #261c1175, inset 0 0 30px #98652c40;
+}
+#gameTitle {
+  color: #fff3d7;
+  font: 680 45px/1.08 Bitter, Georgia, serif;
+  letter-spacing: -1.4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  isolation: isolate;
+  position: relative;
+  margin: 0 -26px 22px;
+  min-height: 96px;
+  text-shadow: 0 2px 3px #172a1b80;
+}
+#gameTitle::before {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  inset: 0 -6px;
+  background: var(--pine);
+  mask: var(--brush) center / 100% 100% no-repeat;
+}
+#gameTitle #seal { width: 80px; height: 80px; margin: 0; }
+#founding fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+#founding legend { text-align: center; font: 650 21px Bitter, Georgia, serif; margin-bottom: 12px; }
+#landscapes { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; }
+#landscapes button {
+  display: block;
+  position: relative;
+  font: 600 13px/1.25 Bitter, Georgia, serif;
+  padding: 3px 0 9px;
+}
+#landscapes span {
+  display: block;
+  background: var(--grain), @art(landscapes) 0 center / 300% 100% no-repeat;
+  aspect-ratio: 110 / 76;
+  mask: var(--brush) center / 100% 100% no-repeat;
+  margin-bottom: 5px;
+}
+#landscapes [data-kind="1"] span { background-position: 0 0,50% center; }
+#landscapes [data-kind="2"] span { background-position: 0 0,100% center; }
+#landscapes [aria-pressed=true] { color: #843c22; }
+#landscapes [aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  inset: auto 8% 0;
+  height: 5px;
+  background: var(--ochre);
+  mask: var(--brush) center / 100% 100%;
+}
+#landscapes [aria-pressed=true]::before {
+  content: '✓';
+  position: absolute;
+  z-index: 1;
+  top: -3px;
+  right: 0;
+  background: var(--pine);
+  border: 1px solid #f3ce80;
+  color: #ffeca9;
+  border-radius: 50%;
+  font: bold 16px/24px system-ui;
+  width: 24px;
+}
+#founding button:not(.primary):hover { background-color: #80562819; }
+#seedLine { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; }
+#seedLine label { font: 600 15px Bitter, Georgia, serif; margin: 0; }
+#seed { width: 136px; text-align: center; font-variant-numeric: tabular-nums; min-height: 38px; }
+#shuffle {
+  color: var(--gold);
+  width: 40px;
+  min-height: 40px;
+  transform: rotate(12deg);
+}
+#shuffle svg { width: 28px; height: 28px; }
+#prospect { text-align: center; font: italic 16px/1.4 Georgia, serif; margin: 6px 0 12px; }
+#walkOption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 40px;
+  color: inherit;
+  font-weight: 500;
+  font-size: 13px;
+  margin: 0;
+  cursor: pointer;
+}
+#guided { accent-color: #29563f; width: 17px; height: 17px; min-height: 0; cursor: pointer; margin: 0; }
+#replaceWarning { font-size: 13px; color: #79391f; text-align: center; margin: 5px 0 9px; }
+#founding .primary { font-size: 18px; min-height: 48px; }
+#new i { color: #f6d394; }
+#returnVillage { width: 100%; margin-top: 6px; min-height: 40px; }
+@media (max-width: 750px) {
+  #arrival { align-items: flex-end; justify-content: center; padding: 11px; background: linear-gradient(transparent,#20281660); }
+  #founding { padding: 13px 15px; }
+  #gameTitle { font-size: clamp(30px,8vw,38px); margin: 0 -12px 12px; min-height: 66px; }
+  #gameTitle #seal { width: 56px; height: 56px; }
+  #founding legend { font-size: 18px; margin-bottom: 9px; }
+  #landscapes button { font-size: 12px; }
+  #seedLine { margin-top: 8px; gap: 5px; }
+  #seedLine label { font-size: 13px; }
+  #prospect { margin: 2px 0; font-size: 14px; }
+  #founding .primary { min-height: 43px; font-size: 16px; }
+}
+@media (max-width: 399px) {
+  #landscapes button { text-wrap: balance; padding-inline: 6px; display: flex; flex-direction: column; justify-content: flex-start; gap: 0; }
+  #landscapes span { width: calc(100% + 12px); flex-shrink: 0; }
+  #landscapes span { margin-inline: -6px; }
+}
+@media (max-height: 540px) {
+  #arrival { align-items: center; justify-content: flex-start; padding: 9px; }
+  #founding { width: min(350px,100%); padding: 9px 16px; }
+  #gameTitle { font-size: 28px; margin: 0 -12px 5px; min-height: 48px; }
+  #gameTitle #seal { width: 42px; height: 42px; }
+  #founding legend { font-size: 16px; margin-bottom: 5px; }
+  #landscapes button { font-size: 12px; }
+  #landscapes span { height: 50px; width: 100%; }
+  #seedLine { margin-top: 4px; }
+  #prospect { margin: 0; font-size: 14px; }
+  #founding .primary { min-height: 40px; font-size: 16px; }
 }

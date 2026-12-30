@@ -80,10 +80,14 @@ async function run() {
       }
       assert.deepEqual(errors, []);
     }
-    const visit = async (url) => {
+    const visit = async (url, previewMap=false) => {
       await page.goto(url);
       await page.waitForSelector('#loading', { state: 'hidden' });
       await page.evaluate(() => document.fonts.ready);
+      if (!previewMap && await page.locator('#arrival').isVisible()) {
+        await page.uncheck('#guided');
+        await page.click('#new');
+      }
     };
     const click = (id) => page.locator(id).first().click();
     async function checkIcon() {
@@ -372,6 +376,61 @@ async function run() {
       await show('saddle',null,riding());
       return;
     }
+    if (process.argv.includes('--arrival')) {
+      const V = require('./src/village');
+      const save = () => page.evaluate(() => localStorage.getItem('hearthvale-v1'));
+      await visit(origin+'/',true);
+      assert.ok(await page.locator('#arrival').isVisible());
+      await shot('arrival');
+      await click('[data-kind="1"]');
+      await click('#shuffle');
+      await page.fill('#seed','0');
+      await page.press('#seed','Enter');
+      assert.ok(await page.locator('#arrival').isVisible());
+      await page.waitForTimeout(450);
+      await shot('arrival-hills');
+      assert.equal(await page.innerText('#name'),V.create(0,1).map.name);
+      assert.equal(await save(), null);
+      await page.setViewportSize({width:390,height:844});
+      await click('[data-kind="2"]');
+      await page.waitForTimeout(500);
+      await shot('arrival-phone');
+      await page.setViewportSize({width:320,height:640});
+      await page.waitForTimeout(350);
+      const box = await page.locator('#new').boundingBox();
+      assert.ok(box.y+box.height<=640 && box.x>=0 && box.x+box.width<=320);
+      await shot('arrival-narrow');
+      await click('#new');
+      assert.match(await page.innerText('#heading'),/1 of 4/);
+      await click('#walkExit');
+      await click('#pause');
+      const saved=Share.unpack(await save());
+      assert.equal(saved.map.seed,0);
+      assert.equal(saved.map.kind,2);
+      await page.setViewportSize({width:1440,height:900});
+      await click('#village');
+      await click('#choose');
+      const previous=await save();
+      await click('[data-kind="0"]');
+      await page.waitForTimeout(450);
+      await shot('arrival-return');
+      await page.keyboard.press('Escape');
+      assert.equal(await save(),previous);
+      assert.equal(await page.getAttribute('#pause','aria-label'),'Play');
+      assert.equal(await page.innerText('#name'),saved.map.name);
+      await click('#village');
+      await click('#choose');
+      await click('#shuffle');
+      await page.reload();
+      await page.waitForSelector('#loading',{state:'hidden'});
+      assert.ok(await page.locator('#arrival').isHidden());
+      assert.equal(await page.innerText('#name'),saved.map.name);
+      await visit(origin+await Share.encode(V.create()),true);
+      assert.ok(await page.locator('#arrival').isHidden());
+      assert.equal(await page.innerText('#name'),'Hearthvale');
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if (process.argv.includes('--walk')) {
       const V = require('./src/village');
       await visit(origin+'/'+await Share.encode(V.create()));
@@ -611,6 +670,7 @@ async function run() {
       await shot('archive-phone');
       await page.setViewportSize({width:1440,height:900});
       await click('#village');
+      await click('#choose');
       await page.fill('#seed','1729');
       await click('#new');
       await click('#news');
@@ -861,7 +921,8 @@ async function run() {
       [2, 9928726],
     ]) {
       await click('#village');
-      await page.selectOption('#kind', String(kind));
+      await click('#choose');
+      await click('[data-kind="'+kind+'"]');
       await page.fill('#seed', String(seed));
       await click('#new');
       await page.waitForFunction(() => document.getElementById('name').innerText !== 'Hearthvale');

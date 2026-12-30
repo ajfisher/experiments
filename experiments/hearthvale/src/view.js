@@ -799,7 +799,11 @@ function valleyView(canvas, onPick, onPan) {
     );
     // Leave the subject above the phone sheet and to the right of a desktop inspector.
     const sheet = canvas.clientWidth <= 520;
-    if ((who || selection?.site != null) && (sheet || camera.aspect > 1)) {
+    if (selection?.preview) {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const below = w<=750 && h>540;
+      camera.setViewOffset(w,h,below ? 0 : -Math.min(244,w*0.2),below ? Math.min(218,h*0.29) : 0,w,h);
+    } else if ((who || selection?.site != null) && (sheet || camera.aspect > 1)) {
       const w = canvas.clientWidth,
         h = canvas.clientHeight;
       camera.setViewOffset(w, h, sheet ? 0 : -Math.min(170, w * 0.19), sheet ? h * 0.244 : 0, w, h);

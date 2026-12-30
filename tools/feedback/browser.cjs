@@ -29,6 +29,13 @@ async function run() {
       }
     }
     const overlay = page.locator('aside:has(#launch)');
+    const enterVillage = async () => {
+      await page.waitForSelector('#loading', { state: 'hidden' });
+      if (await page.locator('#arrival').isVisible()) {
+        await page.uncheck('#guided');
+        await page.click('#new');
+      }
+    };
     const click = (selector) => overlay.locator(selector).click();
     const input = overlay.locator('textarea');
     if (process.argv.includes('--reopen')) {
@@ -82,7 +89,7 @@ async function run() {
         }),
       );
       if (hearthvale) {
-        await page.waitForSelector('#loading', { state: 'hidden' });
+        await enterVillage();
         await page.click('#pause');
         await page.click('#roster');
         await page.locator('[data-person]').first().click();
@@ -235,9 +242,10 @@ async function run() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(url.slice(0, -1));
     if (hearthvale) {
-      await page.waitForSelector('#loading',{state:'hidden'});
+      await enterVillage();
       await page.click('#village');
-      await page.selectOption('#kind','1');
+      await page.click('#choose');
+      await page.click('[data-kind="1"]');
       await page.fill('#seed','0');
       await page.click('#new');
     }
