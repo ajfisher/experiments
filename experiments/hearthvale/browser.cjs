@@ -171,6 +171,22 @@ async function run() {
       }
       return;
     }
+    if (process.argv.includes('--school')) {
+      const V=require('./src/village'), v=V.create();
+      const {school,oldMill,newMill}=v.map;
+      while(v.tick<9000 && !(v.built.includes(newMill) &&
+        v.people.filter(p=>V.lesson(v,p)?.startsWith('Learning') && v.tick-p.arrive>=2).length>=2)) V.step(v);
+      assert.ok(v.tick<9000);
+      await visit(origin+'/'+await Share.encode(v));
+      for (const [id,name,label] of [[school,'school','Learning letters'],[oldMill,'granary','Grain keeper'],[newMill,'mill','Miller']]) {
+        await click('#places');
+        await click('#body [data-place="'+id+'"]');
+        await page.waitForTimeout(950);
+        assert.ok((await page.innerText('#body')).includes(label));
+        await shot(name);
+      }
+      return;
+    }
     if (process.argv.includes('--garden')) {
       const V=require('./src/village'),v=V.create(1729,2);
       for (const activity of ['fish','sit','tend']) {

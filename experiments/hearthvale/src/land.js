@@ -781,6 +781,8 @@ const Land = (() => {
         footprints.push(box(s,w/2,d/2));
       }
     }
+    const eastTurn=node(20.68,0,eastEnd);
+    eastEnd=eastTurn;
     for (let i=0;i<2;i++) {
       // A crossing between the two groups of fields avoids riding
       // all the way round the harvest to reach the next gate.
@@ -791,6 +793,14 @@ const Land = (() => {
         sites.at(-1).earliest=64;
       }
     }
+    // Append civic sites after the last fields to retain historic plot IDs.
+    const school=sites.length;
+    plot('Schoolhouse',19.4,13,node(19.4,16.57,rowEnd),52);
+    footprints.push(box(sites[school],1.54,1));
+    const oldMill=sites.find(s=>s.type==='Windmill').id, newMill=sites.length;
+    plot('Windmill',23.4,-10.18,node(20.68,-8.25,eastTurn),62);
+    sites[newMill].label='East Windmill';
+    footprints.push(box(sites[newMill],1.07,1.07));
     const memorials=[];
     for (const id of [yard,annex]) {
       const s=sites[id];
@@ -878,6 +888,10 @@ const Land = (() => {
     terrace(sites[stables], 0, 0, 2.23, 1.96);
     terrace({x:14.27,z:18.67,angle:0},0,0,2.8,1.65);
     terrace(sites[church], 0, 0, 1.87, 2.05);
+    terrace(sites[school],0,1.05,1.85,2.38);
+    terraces.at(-1).y=1.55;
+    terrace(sites[newMill],0,0.7,1.26,1.78);
+    terraces.at(-1).y=1.55;
     for (const id of walks) terrace(sites[id],0,0.93,1.37,1.95);
     function hillside(x,z) {
       const natural = reliefAt(x,z);
@@ -898,7 +912,7 @@ const Land = (() => {
       if (base<=0 || x< -10 || x>40 || Math.abs(z)>35) return base;
       const bankWeight=Math.min(1,Math.max(0,river(x,z)-1));
       const y=base+(gradeRoad(x,z,base)-base)*bankWeight;
-      if (z < -16.4 || x>20) return y;
+      if (z < -16.4 || x>26) return y;
       let best = 0, height = y;
       for (const t of terraces) {
         const dx = x-t.x, dz = z-t.z;
@@ -962,7 +976,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      gardens, memorials, rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
+      school, oldMill, newMill, gardens, memorials, rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,

@@ -785,7 +785,34 @@ const Models = (() => {
     }
     return [cx, cy + (style === 7 || style === 9 ? 0.29 : 0), cz];
   }
-  function mill(b, mat) {
+  function schoolhouse(b,roll) {
+    const lime=0xe8d4a9, blue=0x435961, brass=0xe2ab51;
+    b.box(stone,0,0,0,3.1,0.56,2.06);
+    b.box(lime,0,0.91,0,3,1.65,1.96);
+    roof(b,3,1.96,1.73,0.93,[0x843e29,0xa15c40,0x9d4e36],roll);
+    for (const sign of [-1,1]) {
+      const z=0.98*sign;
+      b.triangle(lime,[-1.5*sign,1.73,z],[1.5*sign,1.73,z],[0,2.66,z]);
+      b.box(timber,0,1.73,z,3.1,0.115,0.13);
+      for(const x of [-1.45,-0.5,0.5,1.45]) b.box(timber,x,0.9,z,0.094,1.78,0.105);
+      for(const x of [-0.98,0.98]) windowPane(b,x,1.09,z,0.54,0,blue,sign);
+      for(const x of [-0.21,0.21]) b.box(timber,x,2.82,sign*0.21,0.064,0.8,0.064);
+      b.beam(timber,[sign*1.45,1.74,1.01],[0,2.64,1.01],0.09);
+      b.box(lime,sign*0.11,2.03,1.06,0.21,0.21,0.045,0,-sign*0.35);
+      b.box(blue,sign*0.11,2.03,1.02,0.23,0.25,0.046,0,-sign*0.35);
+    }
+    b.pole(blue,0,3.35,0,0.53,0.51,0.022,4,0,PI/4);
+    b.pole(brass,0,2.99,0,0.17,0.28,0.055,12);
+    b.orb(brass,0,2.83,0,0.047);
+    b.box(blue,0,0.57,1,0.71,1.14,0.11);
+    b.orb(brass,-0.22,0.53,1.08,0.05);
+    // A hornbook with tally marks beside the teacher.
+    b.box(lightWood,-0.73,0.54,1.21,0.68,0.52,0.07);
+    b.box(0xf7e4bb,-0.73,0.54,1.25,0.58,0.42,0.02);
+    for (let i=0;i<5;i++) b.box(timber,-0.93+i*0.1,0.54,1.27,0.024,0.23,0.02);
+    for (const x of [-0.98,-0.48]) b.box(timber,x,0.15,1.21,0.05,0.4,0.05);
+  }
+  function mill(b, mat, converted=false) {
     b.pole(stone, 0, 0.23, 0, 1.07, 1.25, 1.01, 12);
     b.pole(0xeee1c2, 0, 2.06, 0, 1.03, 3.22, 0.71, 12);
     for (const y of [1.2, 3.45]) b.pole(timber, 0, y, 0, 1.14 - 0.092 * y, 0.12, 1.14 - 0.092 * y, 12);
@@ -794,6 +821,17 @@ const Models = (() => {
     b.box(timber, 0, 0.54, 1, 0.56, 1.13, 0.115);
     windowPane(b, 0.0, 2.23, 0.863, 0.32);
     for (const i of [-1, 1]) windowPane(b, i * 0.81, 2.6, 0, 0.32, i);
+    if (converted) {
+      b.box(timber,0,3.33,1.23,0.15,0.16,1.2);
+      b.beam(lightWood,[0,2.75,0.78],[0,3.33,1.58],0.09);
+      b.pole(timber,0,2.52,1.71,0.023,1.53);
+      for (const [x,y,z] of [[0,1.54,1.71],[-0.83,0.22,0.97],[-1.13,0.21,0.56],[0.87,0.22,0.91]]) {
+        b.orb(0xd9b77a,x,y,z,0.24,0.28,0.23,true);
+        b.pole(0xeacf91,x,y+0.28,z,0.05,0.13,0.108);
+        b.pole(0x935032,x,y,z,0.24,0.068,0.24,12);
+      }
+      return;
+    }
     b.pole(timber, 0, 3.45, 1.03, 0.19, 0.83, 0.19, 10, PI / 2);
     const sails = new Batch(mat);
     for (let i = 0; i < 4; i++) {
@@ -1326,6 +1364,8 @@ const Models = (() => {
       group.add(group.userData.sails);
     } else if (s.id === 0) market(b, map, roll, stock, group);
     else if (s.type === 'Church') church(b,wear,roll);
+    else if (s.type === 'Schoolhouse') schoolhouse(b,roll);
+    else if (s.type === 'Granary') mill(b,mat,true);
     else if (s.type === 'Landmark') landmark(b,s,roll);
     else if (s.type === 'Stables') stable(b,group,mat,roll);
     else if (s.type === 'Pasture') {
@@ -1904,6 +1944,11 @@ const Models = (() => {
                   ? -0.53
                   : -0.34 - shift - 0.09 * sway;
       elbow.rotation.z = relaxed || moving ? -0.058 * side : 0;
+      if (mode.studying && side===1) {
+        const gesture=p.age>=16 ? 0.7+0.17*sway : Math.max(0,sin(time*1.5+p.id*2.4))**7;
+        shoulder.rotation.x=-0.21-2.34*gesture;
+        elbow.rotation.x=-0.41-0.28*gesture;
+      }
       if (vote && side===1) {
         shoulder.rotation.x=-0.4-1.52*vote.reach;
         shoulder.rotation.z=0.12;

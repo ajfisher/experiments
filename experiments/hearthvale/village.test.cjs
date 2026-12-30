@@ -1209,3 +1209,36 @@ test('small gardens fit each home, with varied boundaries, tending, rest and fis
   assert.equal(crops.size,6);
   assert.equal(visits.size,3);
 });
+
+test('school opens for shared lessons with a teacher and school-age children',()=>{
+  const v=V.create(), id=v.map.school;
+  assert.ok(!v.built.includes(id));
+  while(v.tick<9000) {
+    V.step(v);
+    if (!v.built.includes(id)) continue;
+    const students=v.people.filter(p=>V.lesson(v,p)?.startsWith('Learning'));
+    if (students.length<2) continue;
+    assert.ok(students.every(p=>p.age>=6 && p.age<16));
+    const teacher=v.people.find(p=>p.job===id);
+    assert.equal(V.role(v,teacher),'Teacher');
+    assert.match(V.action(v,teacher),/Teaching/);
+    const copy=Share.unpack(Share.pack(v));
+    for (const p of students) assert.equal(V.action(copy,V.person(copy,p.id)),V.action(v,p));
+    return;
+  }
+  assert.fail('No shared lessons');
+});
+
+test('the new mill takes over grinding and the old tower becomes a staffed granary',()=>{
+  const v=V.create(), {oldMill,newMill}=v.map;
+  assert.equal(v.map.sites[oldMill].type,'Windmill');
+  while (v.tick<9000 && !v.built.includes(newMill)) V.step(v);
+  assert.ok(v.built.includes(newMill));
+  const copy=Share.unpack(Share.pack(v));
+  for (const town of [v,copy]) {
+    assert.equal(V.buildings(town).filter(s=>s.type==='Windmill').length,1);
+    assert.equal(town.map.sites[oldMill].type,'Granary');
+    assert.equal(V.role(town,town.people.find(p=>p.job===newMill)),'Miller');
+    assert.equal(V.role(town,town.people.find(p=>p.job===oldMill)),'Grain keeper');
+  }
+});

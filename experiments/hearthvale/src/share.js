@@ -273,6 +273,7 @@ const Share = ((land, sim) => {
       v.baskets.every(row => Array.isArray(row) && row.length === 2 &&
         sim.person(v, row[0]) && int(row[1], 1)) &&
       new Set(v.baskets.map(([id]) => id)).size === v.baskets.length);
+    sim.restoreMill(v);
     return v;
   }
   async function encode(v) {

@@ -144,7 +144,7 @@ function valleyView(canvas, onPick, onPan) {
       const layout = s.id === 0 && V.green(v);
       const details = s.type === 'Church' ? wear : (house
         ? [house.keeper, keeper?.trait, house.improved, wear, V.vacancy(v,s), !!s.terrace && v.built.includes(v.map.terracePlots[1])].join(',')
-        : s.id === 0 ? [v.gathering?.[0], layout.tables.length, ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave?.id);
+        : s.id === 0 ? [v.gathering?.[0], layout.tables.length, ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave?.id ?? s.type);
       if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
@@ -717,7 +717,7 @@ function valleyView(canvas, onPick, onPan) {
       const casting = !boat && g.userData.rod && !moving && (V.hasRod(v,p) && p.to === v.map.fishing || garden?.fish) && !partner;
       if (casting) g.userData.depth=garden?.fish ? y+1.1 : v.map.kind===2 ? 0.72 : 1.36;
 
-      const facing = garden ? angle : vote?.approach>0.92 ? (vote.z>0 ? Math.PI : 0) :
+      const facing = garden || pos.study ? angle : vote?.approach>0.92 ? (vote.z>0 ? Math.PI : 0) :
         oath ? (winner ? 0 : Math.atan2(-x,0.83-z)) : figure ? Math.atan2(-x,-z)+figure.turn : boat || picnic || smithing || chair!==null ? angle : gathering && layout.dining ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
         : seated || working ? angle : casting
         ? v.map.kind === 2
@@ -728,7 +728,7 @@ function valleyView(canvas, onPick, onPan) {
           : look
             ? Math.atan2(look.x - x, look.z - z)
             : p.id * 2.4 + Math.PI;
-      const onFoot=!garden && !(vote?.approach>0.92 || oath) && dance==null && !boat && !picnic && !smithing && !crossing && chair===null && !working;
+      const onFoot=!garden && !pos.study && !(vote?.approach>0.92 || oath) && dance==null && !boat && !picnic && !smithing && !crossing && chair===null && !working;
       g.rotation.y=V.walkFacing(onFoot?pos:{},g.rotation.y,facing,changed?1:Math.min(1,k*1.13));
       if (mounted) {
         horse.rotation.y=angle;
@@ -738,7 +738,7 @@ function valleyView(canvas, onPick, onPan) {
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
-        dance, figure, vote, oath, winner, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
+        studying:pos.study && !moving, dance, figure, vote, oath, winner, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
         playing: !!V.playmate(v,p), boat, picnic, mounted, smithing:smithing && approach>0.8, basket, vows: gathering && V.vows(v), seated:garden?.sit || seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && wedding !== 'Procession', mourning, working:working || garden?.tend, work:garden?.tend ? 0 : work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
         meal: moving || (chair!==null && seated<0.95) ? null : V.meal(v, p),

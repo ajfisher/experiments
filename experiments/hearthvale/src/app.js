@@ -437,6 +437,9 @@
         const guest = s.id===V.visitor(v)?.inn.id && V.visitor(v);
         if (guest) history = '<h3>Passing through</h3><p>' + V.name(guest) + ' · ' + guest.occupation +
           (guest.tick < 6 ? ' · arriving' : guest.tick < 24 ? ' · at the table' : ' · heading out') + '</p>';
+        if (s.type==='Schoolhouse' && !building) history='<h3>Spring lessons</h3><p>Children aged six to fifteen gather to practise letters and numbers.</p>';
+        if (s.type==='Granary') history='<h3>From mill to grain store</h3><p>With the sails moved east, the old tower keeps grain dry for the village.</p>';
+        if (s.id===v.map.newMill && !building) history='<p>The new mill grinds flour beyond the eastern fields.</p>';
         if (house) {
           const changes = V.additions.filter((_, i) => house.improved & (1 << i));
           const years =
@@ -462,9 +465,9 @@
                   ? 'Resident'
                   : p.job && p.job === s.id
                     ? V.role(v, p)
-                    : p.arrive > v.tick
+                    : V.lesson(v,p) || (p.arrive > v.tick
                       ? 'On the way'
-                      : 'Visiting',
+                      : 'Visiting'),
               ),
             )
             .join('') || '<p>All quiet here for now.</p>');

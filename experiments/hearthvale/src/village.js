@@ -53,6 +53,8 @@ const Village = ((land) => {
     Brewhouse: ['Brewer', 'Stirring the malt'],
     Bakehouse: ['Baker', 'Baking loaves'],
     Windmill: ['Miller', 'Grinding grain'],
+    Granary: ['Grain keeper', 'Weighing the grain'],
+    Schoolhouse: ['Teacher', 'Preparing lessons'],
     Smithy: ['Smith', 'Mending tools'],
     Weaver: ['Weaver', 'Weaving linen'],
     Field: ['Farmer', 'Tending crops'],
@@ -664,6 +666,8 @@ const Village = ((land) => {
         return 'Leading a dance on the green';
       return v.gathering[0] + ' ' + name(relative(v, v.gathering[1]));
     }
+    const study=lesson(v,p);
+    if (study) return study;
     if (grave) return 'Paying respects to ' + name(grave);
     if (other && other.to === p.to && other.until > v.tick)
       return ['Chatting with ', 'Helping ', 'Disagreeing with '][p.meeting] + first[other.first];
@@ -882,6 +886,20 @@ const Village = ((land) => {
     v.people.push(p);
     return p;
   }
+  function restoreMill(v) {
+    if (!v.built.includes(v.map.newMill)) return;
+    Object.assign(v.map.sites[v.map.oldMill],{type:'Granary',label:'Old Mill Granary'});
+  }
+  function moveMill(v) {
+    const {oldMill,newMill}=v.map;
+    restoreMill(v);
+    // Preserve retired millers' and ancestors' trade before hiring a keeper.
+    for (const p of [...v.people,...v.graves]) {
+      if (p.job===oldMill) p.job=newMill;
+      if (p.trade===oldMill) p.trade=newMill;
+    }
+    note(v,'The miller moved east. The old tower became the Old Mill Granary.',0,oldMill);
+  }
   function employ(v) {
     const work = buildings(v).filter((s) => s.type in trades);
     const adults = v.people.filter((p) => p.age >= 16 && p.age < 65);
@@ -963,7 +981,15 @@ const Village = ((land) => {
       } else p.until = p.to === site ? Math.max(finish,p.arrive+1) : p.arrive + 1;
     }
   }
+  const pupil=p=>p.age>=6 && p.age<16;
+  function lesson(v,p,t=v.tick) {
+    if (p.to!==v.map.school || t<p.arrive || !v.built.includes(p.to)) return;
+    if (p.job===p.to) return 'Teaching letters and numbers';
+    if (pupil(p)) return v.people.some(q=>q.job===p.to && q.to===p.to && q.arrive<=t)
+      ? 'Learning letters and numbers' : 'Practising letters';
+  }
   function meet(v, a) {
+    if (lesson(v,a)) return;
     if (invited(v, a) || netTrip(v,a) || graveAt(v, a.to)) return;
     if (a.wish === 5 && a.to === 0 && !v.gathering && roll(v) < 0.8) {
       gather(v, 'Dancing with', a, 0);
@@ -975,7 +1001,7 @@ const Village = ((land) => {
       p.to===0 && p.arrive<=v.tick && p.until>v.tick)) || v.people.find(
       (p) =>
         p.age >= 3 &&
-        !invited(v, p) && !netTrip(v,p) &&
+        !invited(v, p) && !netTrip(v,p) && !lesson(v,p) &&
         !threshold(v, p, v.tick)?.inside &&
         p !== a &&
         p.to === a.to &&
@@ -1106,6 +1132,10 @@ const Village = ((land) => {
       .map((id) => relative(v, id))
       .find((q) => q?.died != null && stone(v, q) !== p.from);
     if (ancestor && roll(v) < 0.045) p.to = stone(v, ancestor);
+    // Spring lessons leave time for the longer walk from the high street.
+    const school=v.map.school;
+    const term=v.tick%60<18 && v.built.includes(school) && (p.job===school || pupil(p));
+    if (term && p.from!==school) p.to=school;
     if (v.baskets.some(([id]) => id === p.id)) p.to = p.home;
     if (invited(v, p) && !(p.exit!=null && p.from===0)) p.to = v.gathering[2];
     // A single saddle horse can be out on loan. Its rider brings it back
@@ -1126,6 +1156,7 @@ const Village = ((land) => {
     p.arrive = v.tick + (riding?4:0) + Math.max(1, Math.ceil(journey(v,p).length / (riding ? 2.15 : 1.65)));
     p.until = p.arrive + 3 + Math.floor(roll(v) * 5);
     if (p.to === v.map.fishing && p.job === p.to && (p.arrive+p.id)%3 !== 0) p.until += 10;
+    if (term && p.to===school) p.until=Math.max(p.arrive+6,v.tick-v.tick%60+43);
     if (place(v,p).type === 'Landmark') p.until += 4;
     if (p.job === p.to && place(v, p).type === 'Field') p.until += 5;
     if (invited(v, p) && p.to === v.gathering[2]) p.until = Math.max(p.arrive + 1, v.gathering[3]);
@@ -1189,7 +1220,7 @@ const Village = ((land) => {
     const season=seasonAt(v.tick);
     const harvest = supply * productivity * (0.65 + roll(v) * 0.5) *
       [0.9, 1.08+0.08*warmth, 1.7+0.19*warmth, 0.32-0.08*cold][season];
-    const preserved=homes(v).filter(s=>vacancy(v,s)==='Grain store').length;
+    const preserved=homes(v).filter(s=>vacancy(v,s)==='Grain store').length+Number(v.built.includes(v.map.newMill));
     const provisions=count*(season===3 ? 1+0.12*cold : 1)-Math.min(2,preserved);
     v.food = Math.min(150, Math.max(0, v.food + harvest - provisions));
     if (season===3 && Math.abs(cold)>0.52)
@@ -1385,6 +1416,7 @@ const Village = ((land) => {
         const id = v.project.id;
         const before = parish(v);
         v.built.push(id);
+        if (id===v.map.newMill) moveMill(v);
         if (parish(v) > before) note(v, parish(v) === 2 ?
           'A new bell rang out from the tower of St Anne’s.' :
           'The neighbours extended the nave of St Anne’s.', 0, v.map.church);
@@ -1718,12 +1750,23 @@ const Village = ((land) => {
       angle=Math.atan2(dest.x-x,dest.z-z);
       moving=blend>0 && blend<1;
     }
+    const study=lesson(v,p,t);
+    if (study) {
+      const site=v.map.sites[p.to], teacher=p.job===p.to;
+      const i=v.people.filter(q=>pupil(q) && q.to===p.to).indexOf(p);
+      const seat=teacher ? 0.16 : [0,-0.59,0.59,-1.18,1.18][i%5];
+      const f=ease(Math.min(t-p.arrive,p.until-t)/1.45);
+      x+=(site.x+seat-x)*f;
+      z+=(site.z+(teacher ? 1.42 : 2.06+0.58*Math.floor(i/5))-z)*f;
+      angle=teacher ? 0 : Math.atan2(site.x+0.16-x,site.z+1.42-z);
+      moving=f<1;
+    }
     // Keep feet on the pier even at the outermost mooring.
     const edge = v.map.bridge;
     const px = Math.abs(z - edge.bz) < 0.96 ? Math.max(edge.end + 0.09, x) : x;
     const pace=t<p.arrive && !(v.gathering?.[2]===0 && Math.hypot(x,z)<3.5)
       ? route.length/(p.arrive-p.depart) : 0;
-    return { work, x: px, z, y: v.map.ground(px, z), angle, moving, pace };
+    return { work, study, x: px, z, y: v.map.ground(px, z), angle, moving, pace };
   }
   return {
     first,
@@ -1753,7 +1796,7 @@ const Village = ((land) => {
     stone,
     graveAt, epitaph,
     attending,
-    gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
+    restoreMill, lesson, gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
     step,
     position,
     person,
