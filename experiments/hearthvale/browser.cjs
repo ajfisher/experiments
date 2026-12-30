@@ -41,6 +41,11 @@ async function run() {
           '    camera.position.set(22,13,3); camera.lookAt(13,1.3,15); paint(scene, camera, v.map, radius);'),
         contentType:'text/html',
       });
+      if (process.argv.includes('--sails')) return route.fulfill({
+        body:fs.readFileSync(file,'utf8').replace('    paint(scene, camera, v.map, radius);',
+          '    paint(scene, camera, v.map, radius); window.millScene = { sails, buildings, map:v.map };'),
+        contentType:'text/html',
+      });
       if (process.argv.includes('--smoke')) return route.fulfill({
         body:fs.readFileSync(file,'utf8')
           .replace('v.tick + fraction, dt, clock, selection','v.tick + fraction, dt, window.windClock ?? 0, selection')
@@ -365,6 +370,69 @@ async function run() {
       const riding=()=>v.people.find(p=>V.saddle(v,p,v.tick)===1 && p.arrive-v.tick>2);
       find(riding);
       await show('saddle',null,riding());
+      return;
+    }
+    if (process.argv.includes('--sails')) {
+      const V = require('./src/village');
+      for (const [seed,kind] of [[18657,1],[36782,1],[46,0],[1729,0]]) {
+        const v = V.create(seed,kind), { oldMill,newMill } = v.map;
+        if (seed===1729) while (!v.built.includes(newMill) && v.tick<9000) V.step(v);
+        const id = seed===1729 ? newMill : oldMill;
+        await visit(origin+'/'+await Share.encode(v));
+        await click('#places');
+        await click('#body [data-place="'+id+'"]');
+        await page.waitForTimeout(950);
+        const result = await page.evaluate(id => {
+          const { sails, buildings, map } = window.millScene;
+          const site = map.sites[id], { sweep, height } = site.rotor;
+          const centre = map.ground(site.x,site.z)+height;
+          const p = new THREE.Vector3(), vertices = sails.geometry.attributes.position;
+          const start = sails.rotation.z;
+          let outside = 0;
+          // Sample the real moving spars, canvas and hub through a full turn.
+          for (let step=0; step<36; step++) {
+            sails.rotation.z = start + step*Math.PI/18;
+            sails.updateWorldMatrix(true,false);
+            for (let i=0; i<vertices.count; i++) {
+              p.fromBufferAttribute(vertices,i).applyMatrix4(sails.matrixWorld);
+              const x = p.x-sweep.x, z = p.z-sweep.z;
+              if (Math.abs(x*sweep.a+z*sweep.c)>sweep.rz ||
+                  Math.hypot(x*sweep.c-z*sweep.a,p.y-centre)>sweep.rx) outside++;
+            }
+          }
+          sails.rotation.z = start;
+          sails.updateWorldMatrix(true,false);
+          // Check the actual neighbouring meshes, including overhanging roof
+          // tiles, against a box enclosing the rotor at every possible angle.
+          const toHub = new THREE.Matrix4().makeRotationY(-site.angle-site.rotor.turn)
+            .multiply(new THREE.Matrix4().makeTranslation(-sweep.x,-centre,-sweep.z));
+          const bounds = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(),
+            new THREE.Vector3(2*sweep.rx,2*sweep.rx,2*sweep.rz));
+          const tri = new THREE.Triangle(), strikes = [];
+          for (const [other,group] of buildings) {
+            if (other===id || Math.hypot(group.position.x-site.x,group.position.z-site.z)>7) continue;
+            group.traverse(mesh => {
+              if (!mesh.isMesh) return;
+              const transform = toHub.clone().multiply(mesh.matrixWorld);
+              const { attributes, index } = mesh.geometry;
+              const point = (v,i) => v.fromBufferAttribute(attributes.position,index ? index.getX(i) : i)
+                .applyMatrix4(transform);
+              for (let i=0; i<(index || attributes.position).count; i+=3) {
+                point(tri.a,i);
+                point(tri.b,i+1);
+                point(tri.c,i+2);
+                if (bounds.intersectsTriangle(tri)) {
+                  strikes.push(map.sites[other].label);
+                  break;
+                }
+              }
+            });
+          }
+          return { active:sails.parent===buildings.get(id), outside, strikes };
+        },id);
+        assert.deepEqual(result,{active:true,outside:0,strikes:[]},'Mill clearance for '+seed);
+        await shot('sails-'+seed);
+      }
       return;
     }
     if (process.argv.includes('--hillside')) {

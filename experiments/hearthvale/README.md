@@ -78,7 +78,8 @@ grandparents and grandchildren where those records exist. Up to six people
 can gather for a birth or funeral. Children sometimes play chase on the green.
 At around 50 villagers the community can build a schoolhouse. A teacher
 leads lessons for ages six to fifteen. Look for a game of chase in the yard
-after class. At 60 residents the next project is an eastern windmill.
+after class. The mill cap faces a gap between roofs so the sails can turn
+even after nearby plots fill in. At 60 residents the next project is an eastern windmill.
 The miller moves when it opens. A grain keeper uses the old tower as a
 granary. Older settlements that already qualify catch up on resuming.
 

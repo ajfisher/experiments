@@ -824,12 +824,13 @@ const Models = (() => {
     for (let i=0;i<5;i++) b.box(timber,-0.93+i*0.1,0.54,1.27,0.024,0.23,0.02);
     for (const x of [-0.98,-0.48]) b.box(timber,x,0.15,1.21,0.05,0.4,0.05);
   }
-  function mill(b, mat, converted=false) {
+  function mill(b, mat, { turn, reach, scale, height }, converted=false) {
     b.pole(stone, 0, 0.23, 0, 1.07, 1.25, 1.01, 12);
-    b.pole(0xeee1c2, 0, 2.06, 0, 1.03, 3.22, 0.71, 12);
-    for (const y of [1.2, 3.45]) b.pole(timber, 0, y, 0, 1.14 - 0.092 * y, 0.12, 1.14 - 0.092 * y, 12);
-    b.pole(0x563d30, 0, 4.07, 0, 1.08, 1.16, 0.16, 12);
-    b.pole(0x875738, 0, 4.74, 0, 0.12, 0.29, 0.025, 8);
+    b.pole(0xeee1c2, 0, height/2+0.335, 0, 1.03, height-0.23, 0.71, 12);
+    b.pole(timber, 0, 1.2, 0, 1.05, 0.12, 1.05, 12);
+    b.pole(timber, 0, height, 0, 0.82, 0.12, 0.82, 12);
+    b.pole(0x563d30, 0, height+0.62, 0, 1.08, 1.16, 0.16, 12);
+    b.pole(0x875738, 0, height+1.29, 0, 0.12, 0.29, 0.025, 8);
     b.box(timber, 0, 0.54, 1, 0.56, 1.13, 0.115);
     windowPane(b, 0.0, 2.23, 0.863, 0.32);
     for (const i of [-1, 1]) windowPane(b, i * 0.81, 2.6, 0, 0.32, i);
@@ -844,7 +845,8 @@ const Models = (() => {
       }
       return;
     }
-    b.pole(timber, 0, 3.45, 1.03, 0.19, 0.83, 0.19, 10, PI / 2);
+    const mid = (reach+0.6)/2;
+    b.pole(timber, mid*sin(turn), height, mid*cos(turn), 0.19, reach-0.6, 0.19, 10, PI/2, turn);
     const sails = new Batch(mat);
     for (let i = 0; i < 4; i++) {
       const a = (i * PI) / 2;
@@ -858,7 +860,9 @@ const Models = (() => {
     }
     sails.orb(dark, 0, 0, 0.04, 0.18, 0.18, 0.18, true);
     const mesh = sails.mesh();
-    mesh.position.set(0, 3.45, 1.47);
+    mesh.position.set(reach*sin(turn), height, reach*cos(turn));
+    mesh.rotation.y = turn;
+    mesh.scale.set(scale,scale,1);
     return mesh;
   }
   function awningFlag(b, x, z, c) {
@@ -1372,12 +1376,12 @@ const Models = (() => {
       }
     } else if (s.terrace) rowHouse(b,s,group,mat,house,joined);
     else if (s.type === 'Windmill') {
-      group.userData.sails = mill(b, mat);
+      group.userData.sails = mill(b, mat, s.rotor);
       group.add(group.userData.sails);
     } else if (s.id === 0) market(b, map, roll, stock, group);
     else if (s.type === 'Church') church(b,wear,roll);
     else if (s.type === 'Schoolhouse') schoolhouse(b,roll);
-    else if (s.type === 'Granary') mill(b,mat,true);
+    else if (s.type === 'Granary') mill(b,mat,s.rotor,true);
     else if (s.type === 'Landmark') landmark(b,s,roll);
     else if (s.type === 'Stables') stable(b,group,mat,roll);
     else if (s.type === 'Pasture') {

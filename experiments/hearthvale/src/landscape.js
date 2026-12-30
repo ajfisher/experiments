@@ -538,12 +538,14 @@ const Landscape = (() => {
       map.sites.every(
         (s) => hypot(x - s.x, z - s.z) > (s.type === 'Field' ? 3.68 : s.id === 0 ? 3 : 1.74) + pad,
       );
+    const sweeps = [map.oldMill,map.newMill].map(id => map.sites[id].rotor.sweep);
     for (let i = 0; i < 1650; i++) {
       const a = rand() * 2 * PI,
         r = 6 + rand() * 36;
       const x = cos(a) * r,
         z = sin(a) * r;
       if (map.river(x, z) < 0.98 || road(x, z) < 0.93 || !clearance(x, z, 0.4)) continue;
+      if (sweeps.some(b => Land.overlaps(b,Land.box({x,z},1.3,1.3)))) continue;
       if (trunks.some((p) => hypot(x - p.x, z - p.z) < (r > 21 ? 1.78 : 2.07))) continue;
       if (r < 16 && z > 2 && x < 6 && x > -11 && rand() < 0.9) continue;
       const height=(2.4 + rand() * 3.3) * (r < 12 ? 0.73 : 1);

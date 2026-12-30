@@ -103,6 +103,37 @@ const Land = (() => {
       Math.abs(dx*q.c-dz*q.a)<q.rx+p.rx*c+p.rz*a+gap &&
       Math.abs(dx*q.a+dz*q.c)<q.rz+p.rz*c+p.rx*a+gap;
   }
+  // The tower door stays on its lane. Turn the cap independently, reserving
+  // the entire disc traced by the sail tips, including the projecting hub.
+  function fitSails(s, obstacles, ground) {
+    const nearby = obstacles.filter(b => b.id !== s.id &&
+      hypot(b.x-s.x,b.z-s.z) < 4.1 + hypot(b.rx,b.rz));
+    const pose = (turn, reach, scale) => {
+      const axis = { x:s.x, z:s.z, id:s.id, angle:s.angle+turn };
+      const sweep = box(axis, 3.12*scale, 0.23, 0, reach);
+      const axle = box(axis, 0.19, (reach-0.8)/2, 0, (reach+0.8)/2);
+      return { turn, reach, scale, sweep, axle, height:4.25 };
+    };
+    // Prefer full sails and a short shaft. Test both sides of the doorway
+    // in five-degree steps before trying a smaller set on a crowded plot.
+    for (const scale of [1, 0.9, 0.8, 0.7]) {
+      for (const reach of [1.47, 1.81, 2.15]) {
+        for (let i=0; i<72; i++) {
+          const turn = Math.ceil(i/2) * (i%2 ? 1 : -1) * PI/36;
+          const head = pose(turn,reach,scale);
+          if (!nearby.some(b => overlaps(head.sweep,b) || overlaps(head.axle,b))) return head;
+        }
+      }
+    }
+    // A fully enclosed plot must still be safe. Lift the shortest sails
+    // above even a tall gable and chimney, allowing for different grades.
+    const head = pose(0,1.47,0.7);
+    for (const b of nearby) {
+      if (overlaps(head.sweep,b) || overlaps(head.axle,b))
+        head.height = Math.max(head.height, ground(b.x,b.z)-ground(s.x,s.z)+6+head.sweep.rx);
+    }
+    return head;
+  }
   function strip(p,q,r) {
     return box({x:(p.x+q.x)/2,z:(p.z+q.z)/2,angle:atan2(q.x-p.x,q.z-p.z)},
       r,hypot(q.x-p.x,q.z-p.z)/2);
@@ -1010,6 +1041,15 @@ const Land = (() => {
         return 0.72 + Math.sin(((x - end) / (bx - end)) * PI) * 0.64;
       return level(x, z);
     }
+    // Include future plots, thatched eaves, porches, the inn balcony and
+    // the projecting oven. Building or renovating never moves a turning cap.
+    const roofs = footprints.map(b => {
+      const s = sites[b.id];
+      return box(s, b.rx + (s.type==='Bakehouse' ? 0.93 : 0.64), Math.max(b.rz+0.76,1.78));
+    });
+    roofs.push(box(sites[church],1.9,2.2), box(sites[stables],2.44,1.86),
+      box(sites[0],3.22,3.22), innBox(tavern), ...yards, ...walks.map(id=>box(sites[id],1.42,1.42)));
+    for (const id of [oldMill,newMill]) sites[id].rotor = fitSails(sites[id],roofs,ground);
     // Precompute shortest walks, so the renderer and simulation can look up
     // the same piecewise path between any pair of sites.
     const N = points.length;

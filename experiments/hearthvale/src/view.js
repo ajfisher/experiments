@@ -271,15 +271,15 @@ function valleyView(canvas, onPick, onPan) {
   // the windmill's whole sweep so a clear shot stays clear as it turns.
   function frameSubject(point,subject) {
     const m=village.map, obstacles=[];
-    const add=(box,top)=>{
+    const add=(box,top,base=box)=>{
       if (Math.hypot(point.x-box.x,point.z-box.z)>zoom+4) return;
-      obstacles.push({...box,top:top+m.ground(box.x,box.z)});
+      obstacles.push({...box,top:top+m.ground(base.x,base.z)});
     };
     for (const b of m.footprints) {
       if (!buildings.has(b.id) || b.id===subject?.id) continue;
       const s=m.sites[b.id], mill=s.type==='Windmill';
-      add(Land.box(s,b.rx+0.29,b.rz+0.28),mill ? 4.95 : s.type==='The Stag Inn' ? 4.35 : 3.21);
-      if (mill) add(Land.box(s,3.15,0.16,0,1.47),6.64);
+      add(Land.box(s,b.rx+0.29,b.rz+0.28),s.rotor ? s.rotor.height+1.5 : s.type==='The Stag Inn' ? 4.35 : 3.21);
+      if (mill) add(s.rotor.sweep,s.rotor.height+s.rotor.sweep.rx,s);
     }
     if (subject?.id!==m.church) add(Land.box(m.sites[m.church],1.52,1.85),4.6);
     if (subject?.id!==m.stables && buildings.has(m.stables)) add(Land.box(m.sites[m.stables],2.15,0.96,0,-1),2.53);
@@ -339,7 +339,7 @@ function valleyView(canvas, onPick, onPan) {
       zoom=12.5;
     }
     if (s.type === 'Windmill') {
-      target.y+=1.7;
+      target.y+=s.rotor.height-1.47;
       zoom=14.5;
     }
     if (s.type === 'Fishing pier') {
@@ -348,6 +348,11 @@ function valleyView(canvas, onPick, onPan) {
     }
     pitch = s.type === 'Graveyard' ? 0.9 : 0.58;
     yaw = s.angle;
+    if (s.type==='Windmill') {
+      // Look across the sails towards the door, showing the gap to the ridge.
+      yaw += s.rotor.turn - Math.max(-0.58,Math.min(0.58,s.rotor.turn));
+      pitch = 0.71;
+    }
     if (['Smithy', 'Bakehouse', 'Weaver'].includes(s.type)) {
       zoom = 7.3;
       pitch = 0.31;

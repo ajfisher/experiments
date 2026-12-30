@@ -1467,3 +1467,37 @@ test('highland houses sit on level foundations with walkable approaches past the
   }
   assert.ok(wells>=10);
 });
+
+test('windmill sails sweep clear of current and future roofs on both mill plots', () => {
+  const check = m => {
+    for (const id of [m.oldMill,m.newMill]) {
+      const s = m.sites[id], { turn, reach, height, scale, axle, sweep } = s.rotor;
+      const where = [m.seed,m.kind,m.revision,id].join('/');
+      const hub = Land.box({ ...s, angle:s.angle+turn },0,0,0,reach);
+      assert.ok(Math.hypot(hub.x-sweep.x,hub.z-sweep.z)<1e-8,where);
+      assert.ok(scale>=0.7 && sweep.rx>=3.09*scale && sweep.rz>=0.22,where);
+      assert.ok(height-sweep.rx>1 && height<5,where);
+      for (const wall of m.footprints) {
+        if (wall.id===id) continue;
+        const other = m.sites[wall.id];
+        const roof = Land.box(other,wall.rx+0.45,wall.rz+0.49);
+        assert.ok(!Land.overlaps(sweep,roof) && !Land.overlaps(axle,roof),where+' '+other.label);
+      }
+    }
+  };
+  // The old door-aligned rotor cut directly through the Stag Inn.
+  for (const seed of [10907,18657,36782]) {
+    const v=V.create(seed,1), m=v.map, mill=m.sites[m.oldMill];
+    const inn=m.footprints.find(b=>m.sites[b.id].type==='The Stag Inn');
+    assert.ok(Land.overlaps(Land.box(mill,3.1,0.06,0,1.47),inn));
+    check(m);
+    const copy=Share.unpack(Share.pack(v));
+    assert.deepEqual(copy.map.sites[m.oldMill].rotor,mill.rotor);
+    assert.deepEqual(copy.map.points[mill.door],m.points[mill.door]);
+  }
+  for (const kind of [0,1,2]) {
+    for (const revision of [0,1,2]) {
+      for (const seed of [Land.firstSeed,0,3,7,19,43,46,92,156,290]) check(Land.make(seed,kind,revision));
+    }
+  }
+});
