@@ -54,6 +54,30 @@ async function run() {
       await page.evaluate(() => document.fonts.ready);
     };
     const click = (id) => page.locator(id).first().click();
+    if (process.argv.includes('--reading')) {
+      const V = require('./src/village');
+      const v = V.create();
+      while (v.tick < 300) V.step(v);
+      await visit(origin + '/' + await Share.encode(v));
+      await click('#news');
+      for (const mode of ['facts','story']) {
+        await click('[data-edition=' + mode + ']');
+        const anchor = await page.evaluate(() => {
+          const el = document.querySelectorAll('.entry')[10];
+          el.scrollIntoView({block:'center'});
+          return { text:el.querySelector('span').innerText, y:el.getBoundingClientRect().top };
+        });
+        await click('[data-speed="10"]');
+        if (await page.getAttribute('#pause','aria-label') === 'Play') await click('#pause');
+        await page.waitForTimeout(1600);
+        await click('#pause');
+        const y = await page.evaluate(text => [...document.querySelectorAll('.entry')].find(el =>
+          el.querySelector('span').innerText === text)?.getBoundingClientRect().top, anchor.text);
+        assert.ok(Math.abs(y-anchor.y) < 3, mode + ' should hold the current entry at ' + anchor.y + ', got ' + y);
+      }
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.env.HEARTHVALE_DETAILS) {
       const V = require('./src/village');
       const village = V.create();

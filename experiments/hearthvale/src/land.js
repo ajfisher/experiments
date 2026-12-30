@@ -155,7 +155,7 @@ const Land = (() => {
     // Neighbouring plot IDs produce correlated first draws. Deal each
     // street a shuffled set of designs without changing the terrain stream.
     const designRoll = random(Math.imul(seed ^ (kind + 17), 31847));
-    const styles = Array.from({ length: 10 }, (_, i) => i);
+    const styles = Array.from({ length: 18 }, (_, i) => i);
     function houseStyle() {
       return styles.splice(Math.floor(designRoll() * styles.length), 1)[0];
     }
@@ -389,9 +389,11 @@ const Land = (() => {
       }),
     );
     const fair = random(seed ^ 22591);
+    const specialStall = coast ? 'fish' : high ? 'wool' : ['bread', 'pottery', 'herbs'][seed % 3];
     const stalls = [
       { x: 1.37 + fair() * 0.74, z: -1.58 - fair() * 0.54 },
       { x: -2.26 + fair() * 0.69, z: 1.41 + fair() * 0.51 },
+      { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
       stalls,

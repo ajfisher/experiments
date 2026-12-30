@@ -92,6 +92,24 @@ const Village = ((land) => {
       return grouped;
     });
   }
+  // Build one descent per set of recorded parents, even when the order
+  // differs between siblings. The diagram draws a single shared branch.
+  function branchesOf(rows) {
+    const couples = new Map(), groups = new Map();
+    const known = new Set(rows.flat().map(n => n.p.id));
+    for (const { p } of rows.flat()) {
+      if (known.has(p.partner)) {
+        const pair = [p.id, p.partner].sort((a,b) => a-b);
+        couples.set(pair.join(), pair);
+      }
+      const parents = p.parents.filter(id => known.has(id)).sort((a,b) => a-b);
+      if (!parents.length) continue;
+      const key = parents.join();
+      if (!groups.has(key)) groups.set(key, { parents, children: [] });
+      groups.get(key).children.push(p.id);
+    }
+    return { couples: [...couples.values()], families: [...groups.values()] };
+  }
   function ancestors(v, p) {
     return [...p.parents, ...p.parents.flatMap((id) => relative(v, id)?.parents || [])];
   }
@@ -213,14 +231,26 @@ const Village = ((land) => {
     return i >= 0 && i < 3 ? i : null;
   }
   const meal = (v, p) => {
-    if (attending(v, p) && v.gathering[0] === 'Feasting with')
+    if (attending(v, p) && (v.gathering[0] === 'Feasting with' || weddingPhase(v) === 'Wedding supper'))
       return (p.id + Math.floor(v.tick / 3)) % 2 ? 'drinking' : 'eating';
     if (p.arrive > v.tick || p.job === p.to || p.age < 3) return '';
     const type = place(v, p).type;
+    if (marketTask(v,p) === 'Tasting a loaf') return 'eating';
     if (type === 'The Stag Inn') return (v.tick - p.arrive) % 5 < 3 ? 'drinking' : 'eating';
     return type === 'Bakehouse' ? 'eating' : '';
   };
-  const goods = ['grain', 'vegetables'];
+  const goods = (v, i) => ['grain', 'vegetables', v.map.stalls[2].product][i];
+  function marketTask(v, p) {
+    if (p.to !== 0 || p.age < 16 || p.arrive > v.tick || attending(v,p)) return '';
+    const product = goods(v, 2);
+    const seller = {fish:'Fisher', wool:'Shepherd', bread:'Baker', pottery:'Quarry worker', herbs:'Forester'};
+    if (role(v,p) === seller[product]) return 'Selling ' + product;
+    if ((p.arrive + p.id)%3 === 0) return {
+      fish:'Choosing the morning catch', wool:'Comparing fleeces', bread:'Tasting a loaf',
+      pottery:'Inspecting earthenware', herbs:'Smelling the herbs',
+    }[product];
+    return '';
+  }
   const delivery = (v, p) => p.to === 0 && v.map.sites[p.from].type === 'Field' &&
     p.age >= 16 ? (p.from % 3 === 0 ? 1 : 0) : null;
   function exchange(v, p) {
@@ -235,6 +265,7 @@ const Village = ((land) => {
       v.stock[lot] = Math.min(12, v.stock[lot] + 3);
       return;
     }
+    if (marketTask(v,p)) return;
     const choice = v.stock[p.id % 2] ? p.id % 2 : 1 - p.id % 2;
     if (v.stock[choice] > 0) {
       v.stock[choice]--;
@@ -242,7 +273,40 @@ const Village = ((land) => {
     }
   }
   const wedding = (v) => v.gathering?.[0] === 'Celebrating the wedding of';
-  const vows = (v) => wedding(v) && v.tick < v.gathering[3] - 7;
+  function weddingPhase(v) {
+    if (!wedding(v)) return '';
+    const left = v.gathering[3] - v.tick;
+    return left > 21 ? 'Procession' : left > 14 ? 'Wedding vows' : left > 7 ? 'Wedding dance' : 'Wedding supper';
+  }
+  const vows = (v) => weddingPhase(v) === 'Wedding vows';
+  function weddingSpot(v, p, t) {
+    const ids = v.gathering[4], index = ids.indexOf(p.id);
+    const couple = newlywed(v, p);
+    const n = Math.max(1, ids.length - 2);
+    const j = Math.max(0, index - 2);
+    const row = Math.floor(j/12);
+    const side = p.id === v.gathering[1] ? -1 : 1;
+    const a = 2 * Math.PI * (j%12) / Math.min(12, n-row*12);
+    const r = 1.12 + row*0.47;
+    const left = v.gathering[3] - t;
+    const mix = Math.max(0, Math.min(1, (left-21) / 5));
+    const walk = (a + mix * 1.85);
+    let x = couple ? side*0.31 : r*Math.sin(walk);
+    let z = couple ? 0.22+mix*2.13 : r*Math.cos(walk);
+    if (left <= 14) {
+      const turn = (14 - Math.max(7,left)) * 0.71;
+      const dance = (couple ? side * Math.PI/2 : a) + (row % 2 ? -turn : turn);
+      const radius = couple ? 0.45 : r;
+      x = radius*Math.sin(dance);
+      z = radius*Math.cos(dance);
+    }
+    if (left < 7) {
+      const f = Math.min(1,(7-left)*0.61);
+      x += ((Math.floor(index%10/2)-2)*0.55 - x)*f;
+      z += ((Math.floor(index/10) - 1.5)*1.59 + (index % 2 ? 0.51 : -0.51) - z)*f;
+    }
+    return {x, z};
+  }
   const newlywed = (v, p) => wedding(v) &&
     (p.id === v.gathering[1] || p.partner === v.gathering[1]);
   const action = (v, p) => {
@@ -251,12 +315,14 @@ const Village = ((land) => {
     const grave = graveAt(v, p.to);
     if (!attending(v, p) && !other) {
       const lot = delivery(v, p), order = v.baskets.find(([id]) => id === p.id);
-      if (lot != null) return p.arrive > v.tick ? 'Taking ' + goods[lot] + ' to market' : 'Selling ' + goods[lot];
-      if (order && p.to === 0 && p.arrive <= v.tick) return 'Buying ' + goods[order[1]];
-      if (order && p.to === p.home && p.arrive > v.tick) return 'Carrying ' + goods[order[1]] + ' home';
+      if (lot != null) return p.arrive > v.tick ? 'Taking ' + goods(v,lot) + ' to market' : 'Selling ' + goods(v,lot);
+      if (order && p.to === 0 && p.arrive <= v.tick) return 'Buying ' + goods(v,order[1]);
+      if (order && p.to === p.home && p.arrive > v.tick) return 'Carrying ' + goods(v,order[1]) + ' home';
     }
     if (p.arrive > v.tick) return 'Walking to ' + (grave ? 'the graveyard' : place(v, p).label);
     if (attending(v, p)) {
+      if (weddingPhase(v) === 'Procession') return 'Joining the wedding procession';
+      if (weddingPhase(v) === 'Wedding supper') return 'Sharing the wedding supper';
       if (vows(v)) return newlywed(v, p) ? 'Exchanging vows' : 'Witnessing the marriage';
       if (v.gathering[0] === 'Dancing with' && v.gathering[1] === p.id)
         return 'Leading a dance on the green';
@@ -272,10 +338,10 @@ const Village = ((land) => {
     if (p.age < 16) return 'Playing outside';
     if (p.job && p.to === p.job && place(v, p).type === 'Field')
       return ['Sowing seed', 'Weeding the rows', 'Gathering the harvest', 'Mending fences'][
-        seasonAt(v.tick)
+        seasonAt(p.arrive)
       ];
     if (p.job && p.to === p.job) return trades[place(v, p).type]?.[1] || 'Helping out';
-    if (p.to === 0) return 'Browsing the market';
+    if (p.to === 0) return marketTask(v,p) || 'Browsing the market';
     return 'Visiting ' + place(v, p).label;
   };
   function words(v, p) {
@@ -331,7 +397,7 @@ const Village = ((land) => {
     let lines = options[key % options.length];
     if (site.id === v.project?.id) lines = ['Hold that beam steady.', 'Ready when you are.'];
     else if (site.id === 0 && seller) {
-      const crop = goods[delivery(v, lead)];
+      const crop = goods(v, delivery(v, lead));
       lines = ['Fresh ' + crop + ' from ' + v.map.sites[lead.from].label + '.', 'I’ll have a look at that basket.'];
     } else if (p.meeting === 1 || key % 5 === 0) lines = options[0];
     if (p.meeting === 2) lines = [
@@ -536,16 +602,18 @@ const Village = ((land) => {
       (a, b) =>
         priority(b) - priority(a) || v.map.routes[a.to][site].length - v.map.routes[b.to][site].length,
     );
-    const party = guests.slice(0, kind === 'Feasting with' ? 10 : 6);
+    const marriage = kind === 'Celebrating the wedding of';
+    const party = marriage ? guests : guests.slice(0, kind === 'Feasting with' ? 10 : 6);
+    const finish = v.tick + (marriage ? 42 : 23);
     const ids = party.map((p) => p.id);
-    v.gathering = [kind, subject.id, site, v.tick + 23, ids];
+    v.gathering = [kind, subject.id, site, finish, ids];
     for (const p of party) {
       if (p.arrive <= v.tick) {
         const q = person(v, p.withId);
         if (q) q.withId = 0;
         p.withId = 0;
-        p.until = p.to === site ? v.tick + 23 : v.tick + 1;
-      } else p.until = p.to === site ? v.tick + 23 : p.arrive + 1;
+        p.until = p.to === site ? finish : v.tick + 1;
+      } else p.until = p.to === site ? finish : p.arrive + 1;
     }
   }
   function meet(v, a) {
@@ -644,6 +712,7 @@ const Village = ((land) => {
     p.depart = v.tick;
     p.arrive = v.tick + Math.max(1, Math.ceil(v.map.routes[p.from][p.to].length / 1.65));
     p.until = p.arrive + 3 + Math.floor(roll(v) * 5);
+    if (p.job === p.to && place(v, p).type === 'Field') p.until += 5;
     if (invited(v, p)) p.until = Math.max(p.arrive + 1, v.gathering[3]);
   }
   function plan(v) {
@@ -771,6 +840,8 @@ const Village = ((land) => {
       const guest = visitor(v);
       note(v, name(guest) + ', a travelling ' + guest.occupation + ', took a room at The Stag Inn.', 0, guest.inn.id);
     }
+    if (wedding(v) && v.gathering[3] - v.tick === 7)
+      v.food = Math.max(0, v.food - 0.18 * v.gathering[4].length);
     if (v.gathering && v.gathering[3] <= v.tick) v.gathering = null;
     for (const p of v.people) {
       if (p.age < 3) {
@@ -823,7 +894,7 @@ const Village = ((land) => {
       left -= d;
       a = b;
     }
-    const angle = Math.atan2(b.x - a.x, b.z - a.z);
+    let angle = Math.atan2(b.x - a.x, b.z - a.z), moving = t < p.arrive;
     const spread = (id) => (id === 0 ? 1.05 : 0.37);
     const radius = spread(p.from) * (1 - progress) + spread(p.to) * progress;
     let x = a.x + Math.sin(angle) * left;
@@ -855,24 +926,42 @@ const Village = ((land) => {
     const s = place(v, p);
     let work;
     if (t >= p.arrive && p.job === s.id && s.type === 'Field' && !attending(v, p)) {
-      work = seasonAt(v.tick);
-      const depth = Math.max(0, Math.min(3.8, 1.38 * Math.min(t - p.arrive, p.until - t)));
-      const row = ((p.id % 7) - 3) * 0.36 * Math.min(1, depth * 0.56);
+      // Stay at one patch for a complete stroke. Winter repairs take place
+      // beside the gatepost, even if the season changes during this visit.
+      const repair = seasonAt(p.arrive) === 3;
+      const side = p.id % 2 ? 1 : -1;
+      const run = repair ? 0.87 : Math.min(3.58, 1.86 + (p.id % 4) * 0.55, (p.until-p.arrive)*0.47);
+      const lane = repair ? side * 0.56 : ((p.id % 7) - 3) * 0.31;
+      const step = Math.min(t - p.arrive, p.until - t);
+      const u = Math.max(0, Math.min(1, step * 1.29 / run));
+      const depth = run * u, row = lane * u;
       const gate = v.map.points[s.door];
-      const fade = Math.min(1, depth);
+      const fade = Math.min(1, depth * 2);
       x += (gate.x - x) * fade + row * Math.cos(s.angle) - depth * Math.sin(s.angle);
       z += (gate.z - z) * fade - row * Math.sin(s.angle) - depth * Math.cos(s.angle);
+      moving = u < 1;
+      angle = s.angle + Math.atan2(lane, -run);
+      if (p.until - t < t - p.arrive && moving) angle += Math.PI;
+      if (!moving) {
+        work = seasonAt(p.arrive);
+        angle = s.angle + (repair ? side * 0.347 : Math.PI);
+      }
     }
     if (attending(v, p) && s.id === 0) {
       const ids = v.gathering[4];
       const phase = t * 0.89 + 2 * Math.PI * ids.indexOf(p.id) / ids.length;
       const step = Math.max(0, Math.min(1, t - p.arrive, p.until - t));
       const chair = ids.indexOf(p.id);
-      if (vows(v)) {
-        const couple = newlywed(v, p);
-        const side = p.id === v.gathering[1] ? -1 : 1;
-        x += ((couple ? 0.31 * side : (chair - 3.5) * 0.56) - x) * step;
-        z += ((couple ? 0.22 : -0.73) - z) * step;
+      if (wedding(v)) {
+        const dest = weddingSpot(v, p, t);
+        const blend = Math.max(0, Math.min(1, (t-p.arrive)/2, (p.until-t)/2));
+        x += (dest.x - x)*blend;
+        z += (dest.z - z)*blend;
+        if (weddingPhase(v) === 'Procession') {
+          const next = weddingSpot(v, p, t+0.1);
+          moving = blend < 1 || Math.hypot(next.x-x,next.z-z)>0.001;
+          angle = Math.atan2(next.x-x,next.z-z);
+        }
       } else if (v.gathering[0] === 'Feasting with') {
         x += ((Math.floor(chair / 2) - 2) * 0.55 - x) * step;
         z += ((chair % 2 ? 0.57 : -0.57) - z) * step;
@@ -884,7 +973,7 @@ const Village = ((land) => {
     // Keep feet on the pier even at the outermost mooring.
     const edge = v.map.bridge;
     const px = Math.abs(z - edge.bz) < 0.96 ? Math.max(edge.end + 0.09, x) : x;
-    return { work, x: px, z, y: v.map.ground(px, z), angle, moving: t < p.arrive };
+    return { work, x: px, z, y: v.map.ground(px, z), angle, moving };
   }
   return {
     first,
@@ -897,9 +986,9 @@ const Village = ((land) => {
     catches,
     meal,
     visitor,
-    delivery,
+    delivery, marketTask,
     innSeat,
-    vows,
+    vows, weddingPhase, weddingSpot,
     newlywed,
     seasons,
     seasonAt,
@@ -908,6 +997,7 @@ const Village = ((land) => {
     founders,
     kin,
     familyTree,
+    branchesOf,
     relative,
     trade,
     stone,

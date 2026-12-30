@@ -357,15 +357,15 @@ const Models = (() => {
       shop = s.type !== 'Cottage';
     // Architecture is tied to the plot. Occupants bring new colours and furnishings.
     const style = s.style ?? Math.floor(roll() * 5);
-    const tall = inn || (!shop && [1, 4, 6, 9].includes(style));
-    const hipped = style === 5 || style === 6;
-    const jetty = style === 9 ? 0.19 : 0;
+    const tall = inn || (!shop && [1, 4, 6, 9, 11, 12, 14, 17].includes(style));
+    const hipped = [5, 6, 12, 15].includes(style);
+    const jetty = style === 9 || style === 11 ? 0.19 : 0;
     const high = kind === 1;
-    const thatch = !high && !shop && [0, 2, 5, 7].includes(style);
+    const thatch = !high && !shop && [0, 2, 5, 7, 13, 16].includes(style);
     const accent = house?.keeper ? tunics[house.keeper % tunics.length] : 0x76432c;
-    const plain = !shop && [0, 3, 5].includes(style);
-    const cross = !shop && [1, 3, 5, 6, 8].includes(style);
-    const w = inn
+    const plain = !shop && [0, 3, 5, 14, 15, 16].includes(style);
+    const cross = !shop && [1, 3, 5, 6, 8, 12, 13, 16, 17].includes(style);
+    const w = style === 10 ? 2.96 : style === 11 ? 1.69 : style === 15 ? 1.78 : inn
       ? 3.07
       : baker
         ? 1.91
@@ -385,8 +385,8 @@ const Models = (() => {
             : 1.75 + roll() * 0.64;
     const span = cross ? d : w,
       length = cross ? w : d;
-    const h = tall ? 2.34 + roll() * 0.26 : 1.34 + roll() * 0.37,
-      r = span * (style === 7 ? 0.76 : style === 8 ? 0.59 : thatch ? 0.62 : 0.38 + roll() * 0.23);
+    const h = style === 11 ? 3.14 : style === 16 ? 1.29 : tall ? 2.34 + roll() * 0.26 : 1.34 + roll() * 0.37,
+      r = span * (style === 10 ? 0.325 : style === 7 ? 0.76 : style === 8 ? 0.59 : thatch ? 0.62 : 0.38 + roll() * 0.23);
     const door = shop || style === 0 ? 0 : (roll() < 0.5 ? -1 : 1) * w * (0.17 + roll() * 0.085);
     const gardenSide = door > 0 ? -1 : 1;
     const flueSide = roll() < 0.5 ? -1 : 1;
@@ -400,7 +400,8 @@ const Models = (() => {
           : style === 3
             ? 0xb4a899
             : [0xf2dfbe, 0xddd1b3, 0xffefcd, 0xe4bf9f, 0xdfd3a7][(s.id + style) % 5];
-    const plaster = new T.Color(!high && style === 9 ? 0xe8b29b :
+    const limewash = [0xd6b681, 0xd9cbb6, 0xdbc29f, 0xe9d5a9, 0xb68161, 0xb3c2b3, 0xb6aa95, 0xffe8cb];
+    const plaster = new T.Color(style >= 10 ? limewash[style - 10] : !high && style === 9 ? 0xe8b29b :
       !high && style === 8 ? 0xd4d9bd : lime).lerp(new T.Color(0x9e8e71), wear * 0.066);
     const palettes = [
       [0xa44c2c, 0xb05733, 0xc16b42, 0xaf5232, 0xa95532],
@@ -431,7 +432,23 @@ const Models = (() => {
     }
     // A longhouse has its ridge parallel to the road. Rotate the roof
     // and both gables together, leaving the street entrance in place.
-    if (hipped) hipRoof(b, w, d, h, r, palette, roll);
+    if (style === 10) {
+      // Paired gables, with a shared gutter and a separate loft over each bay.
+      for (const sign of [-1, 1]) {
+        const x = sign * w / 4;
+        const bay = new Batch(b.mat);
+        roof(bay, w / 2, d, h, r, palette, roll);
+        for (const end of [-1, 1]) {
+          const z = end * d / 2;
+          bay.triangle(plaster, [-end*w/4, h, z], [end*w/4, h, z], [0, h+r, z]);
+          for (const side of [-1, 1]) bay.beam(timber, [side*w/4,h,z], [0,h+r,z], 0.095);
+        }
+        windowPane(bay, 0, h+0.29, d/2, 0.28, 0, accent);
+        const wing = bay.mesh();
+        wing.position.x = x;
+        group.add(wing);
+      }
+    } else if (hipped) hipRoof(b, w, d, h, r, palette, roll);
     else {
       const start = b.vertices.length;
       for (const sign of [-1, 1]) {
@@ -461,6 +478,54 @@ const Models = (() => {
     }
     const shutters = shop ? 0x795339 : accent;
     const front = d / 2;
+    if (style === 11) {
+      b.box(timber, 0, 2.36, front + jetty, w, 0.096, 0.128);
+      for (const side of [-1, 1]) {
+        windowPane(b, side * 0.337, 2.724, front + jetty, 0.328, 0, accent);
+        b.beam(timber, [side * 0.77, 2.4, front + jetty], [0, 3.14, front + jetty], 0.067);
+      }
+    } else if (style === 12) {
+      // An octagonal stair turret with a pointed cap.
+      const x = gardenSide * (w / 2 - 0.188), z = front - 0.23;
+      b.pole(stone, x, 1.45, z, 0.523, 3.12, 0.466, 8);
+      b.pole(timber, x, 2.99, z, 0.525, 0.14);
+      b.pole(palette[0], x, 3.65, z, 0.644, 1.24, 0.01, 8);
+      b.orb(0xca9c4c, x, 4.28, z, 0.078);
+      for (const y of [0.78, 1.89, 2.63]) b.box(dark, x, y, z + 0.465, 0.091, 0.361, 0.075);
+    } else if (style === 13) {
+      const x = gardenSide * 0.541;
+      dormer(b, x, h + 0.07, front + 0.193, plaster, palette, shutters);
+      for (const side of [-1, 1]) {
+        b.beam(timber, [side * w/2, 0.14, front], [side * w*0.305,h,front], 0.13);
+        b.pole(0x92704a, side * w/2, h + r, 0, 0.056, 0.57);
+      }
+    } else if (style === 14) {
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 6; i++) {
+          const y = h + r * (1 - i / 6);
+          b.box(0xa55639, side*i*w/12, y, front + 0.068, w/11, 0.521, 0.203);
+          b.box(0xe1c7a2, side*i*w/12, y + 0.245, front + 0.068, w/10, 0.086, 0.242);
+        }
+      }
+    } else if (style === 15) {
+      for (let j = 0; j < 11; j++)
+        b.box(j%2 ? 0x6e8b86 : 0x869c92, 0, 0.258+j*0.095, front+0.009, w, 0.101, 0.039, 0.11);
+      b.pole(timber, 0, h+r+0.325, 0, 0.034, 1);
+      b.box(accent, 0.19, h+r+0.69, 0, 0.442, 0.046, 0.046);
+      b.triangle(accent, [0.31,h+r+0.83,0], [0.31,h+r+0.55,0], [0.58,h+r+0.69,0]);
+    } else if (style === 16) {
+      // Open log store tucked under a sloping catslide.
+      b.box(palette[2], 0, 1.31, -front-0.34, w+0.24, 0.17, 1, -0.47);
+      for (const side of [-1,1]) b.box(timber, side*w*0.465, 0.525, -front-0.69, 0.091, 1.12, 0.091);
+      for (let i=0; i<6; i++)
+        b.pole(lightWood, 0, 0.13+0.22*Math.floor(i/2), -front-0.214-0.203*(i%2), 0.122, w*0.87, 0.117, 8, 0, 0, PI/2);
+    } else if (style === 17) {
+      b.box(lightWood, 0, 1.421, front+0.286, w, 0.131, 0.709);
+      for (const side of [-1,1]) b.box(timber, side*w*0.469, 1.177, front+0.559, 0.103, 2.39, 0.103);
+      for (let i=-6; i<=6; i++) b.box(timber, i*w/13, 1.707, front+0.593, 0.057, 0.509, 0.063);
+      b.box(timber, 0, 1.966, front+0.593, w, 0.086, 0.102);
+      b.box(palette[0], 0, 2.305, front+0.367, w+0.17, 0.092, 0.88, 0.239);
+    }
     if (style === 8) {
       for (const side of [-1, 1]) dormer(b, side * w * 0.239, h + 0.062, front + 0.14, plaster, palette, shutters);
     }
@@ -696,8 +761,7 @@ const Models = (() => {
   }
   function market(b, map, roll, stock) {
     // Market handcart with iron-rimmed spoked wheels.
-    const cx = 1.78 + roll() * 0.52,
-      cz = 1.49 + 0.46 * roll();
+    const { x:cx, z:cz, product } = map.stalls[2];
     b.box(lightWood, cx, 0.38, cz, 0.89, 0.105, 1.28);
     for (const sign of [-1, 1]) {
       b.box(timber, cx + 0.3 * sign, 0.324, cz + 0.49, 0.066, 0.093, 2.22);
@@ -711,9 +775,40 @@ const Models = (() => {
       }
       b.pole(timber, x, 0.348, cz, 0.068, 0.16, 0.068, 8, 0, 0, PI / 2);
     }
-    barrel(b, cx, 0.4, cz - 0.286);
-    for (const side of [-1, 1])
-      b.orb(0xceb27e, cx + 0.182 * side, 0.659, cz + 0.19, 0.201, 0.244, 0.18, true);
+    // Merchants open out the tail of their cart into a little counter.
+    const cloth = { bread:0xc15533, fish:0x477690, pottery:0x975232, wool:0x955267, herbs:0x5d803a }[product];
+    b.box(cloth,cx,0.574,cz,1.54,0.074,1.05);
+    for (const sign of [-1,1]) b.pole(timber,cx+sign*0.69,0.89,cz+0.36,0.043,1.52);
+    b.beam(timber,[cx-0.71,1.59,cz+0.36],[cx+0.71,1.59,cz+0.36],0.059);
+    if (product === 'wool' || product === 'herbs') {
+      for (let i = -2; i <= 2; i++) {
+        const x = cx+i*0.245;
+        if (product === 'wool') {
+          b.box([0xb35237,0x457482,0xe9c769][(i+3)%3],x,1.22,cz+0.362,0.238,0.78,0.052);
+          b.orb(0xe9dfca,x,0.73,cz-0.21,0.135,0.118,0.185,true);
+        } else {
+          b.pole(lightWood,x,1.42,cz+0.36,0.017,0.34);
+          for (let j=-1;j<=1;j++) b.orb(j===0 ? 0x957299 : 0x638353,x+0.061*j,1.16,cz+0.33,0.052,0.184,0.066);
+          b.pole(0x9b4e36,x,0.743,cz,0.085,0.266,0.122);
+          b.orb(0x6b9048,x,0.9,cz,0.145);
+        }
+      }
+    } else {
+      if (product !== 'pottery') b.box(cloth,cx,1.49,cz,1.67,0.08,1.31,-0.22);
+      for (let i=0;i<10;i++) {
+        const x=cx+(i%5-2)*0.286, z=cz+(i<5?-0.221:0.205);
+        if (product === 'pottery') {
+          const tint = [0xbd693e,0x6d8a88,0xcf9e62][i%3];
+          b.orb(tint,x,0.748,z,0.126,0.156,0.126,true);
+          b.pole(tint,x,0.902,z,0.061,0.118,0.094);
+          b.pole(dark,x,0.966,z,0.068,0.01);
+        } else if (product === 'fish') {
+          b.orb(0x78a69b,x,0.656,z,0.079,0.056,0.163,true);
+          b.triangle(0x618981,[x,0.66,z-0.108],[x+0.078,0.66,z-0.204],[x-0.078,0.66,z-0.204]);
+          b.orb(dark,x,0.699,z+0.077,0.014);
+        } else b.orb(0xe4a04f,x,0.684,z,0.119,0.089,0.182,true);
+      }
+    }
     // A shingled well, two awnings and trays of produce around the green.
     for (let i = 0; i < 12; i++) {
       const a = (i * PI) / 6;
@@ -725,7 +820,7 @@ const Models = (() => {
     b.pole(0x332e29, -1.52, 0.31, -1.47, 0.36, 0.026);
     const palette = [0xba522d, 0x486c59, 0x385878, 0x9d3b58, 0xd09432];
     const tone = Math.floor(roll() * palette.length);
-    for (const [index, { x, z }] of map.stalls.entries()) {
+    for (const [index, { x, z }] of map.stalls.slice(0,2).entries()) {
       const c = palette[(tone + 2 * index) % palette.length];
       const stripes = roll() < 0.58;
       if (roll() < 0.5) awningFlag(b, x, z, c);
@@ -737,7 +832,11 @@ const Models = (() => {
         for (const s of [-1, 1])
           b.box(color, x + i * 0.268, 1.61, z + s * 0.293, 0.269, 0.05, 0.69, s * 0.45);
         b.box(color, x + i * 0.268, 1.388, z + 0.61, 0.269, 0.18, 0.05);
-        for (let j = 0; j < 3 && Math.abs(i) < Math.ceil(stock[index] / 3); j++)
+        if (index === 0 && i%2 === 0 && Math.abs(i) < Math.ceil(stock[0]/3)) {
+          b.pole(0xc69a69,x+i*0.196,0.739,z,0.182,0.255,0.15);
+          b.orb(0xf6c75c,x+i*0.196,0.864,z,0.15,0.08,0.15);
+        }
+        for (let j = 0; index && j < 3 && Math.abs(i) < Math.ceil(stock[index] / 3); j++)
           b.orb(
             index ? [0xc55628, 0xe4ab31, 0x9da240][j] : [0xc5893c, 0xe7b863, 0xe0ae57][j],
             x + i * 0.196,
@@ -750,6 +849,36 @@ const Models = (() => {
       }
       barrel(b, x + 0.99, 0, z);
     }
+  }
+  function weddingGreen(mat, supper) {
+    const group = new T.Group(), b = new Batch(mat);
+    const flowers = [0xf0ce8a, 0xc65a63, 0xf2ebd4];
+    for (const side of [-1,1]) {
+      for (const z of [-2.38,2.38])
+        b.pole(timber, side*2.65, 1.06, z, 0.048, 2.18);
+      for (let i=0; i<16; i++) {
+        const x = (i-8)*0.33, h = 1.78 + 0.32*(x/2.64)**2;
+        const z = side*2.38;
+        b.beam(timber, [x,h,z],[x+0.33,1.78+0.32*((x+0.33)/2.64)**2,z],0.017);
+        b.triangle(flowers[i%3], [x,h,z], [x+0.14,h-0.274,z], [x+0.286,h,z]);
+      }
+    }
+    if (supper) {
+      for (let i=0; i<4; i++) {
+        const table = feast(mat);
+        table.position.z = (i-1.5)*1.59;
+        group.add(table);
+      }
+    } else {
+      for (const side of [-1,1]) b.pole(timber, 0.75*side, 0.62, -0.31, 0.06, 1.29);
+      for (let i=0; i<=24; i++) {
+        const x = 0.75*cos(i*PI/24), y = 1.23+0.58*sin(i*PI/24);
+        b.orb(0x476c32, x, y, -0.31, 0.108);
+        b.orb(flowers[i%3], x, y, -0.213, 0.067);
+      }
+    }
+    group.add(b.mesh());
+    return group;
   }
   function feast(mat) {
     const b = new Batch(mat);
@@ -1177,6 +1306,14 @@ const Models = (() => {
     tool.beam(lightWood, [0, 0, -0.07], [0, -0.403, 0.14], 0.023);
     tool.box(0x4c5151, 0, -0.393, 0.151, 0.133, 0.04, 0.101, -0.3);
     const hoe = tool.mesh();
+    const mallet = new Batch(mat);
+    mallet.pole(lightWood, 0, 0, 0, 0.016, 0.29);
+    mallet.box(0x66442d, 0, -0.123, 0, 0.16, 0.068, 0.068);
+    const hammer = mallet.mesh();
+    const seeds = new Batch(mat);
+    for (let i = 0; i < 9; i++) seeds.orb(0xe6b952, 0.05*sin(i*7), 0.077*cos(i*4), 0.12*sin(i*2), 0.011);
+    const scatter = seeds.mesh(false);
+    g.add(scatter);
     hoe.position.set(0, -0.147, 0);
     const wicker = new Batch(mat);
     wicker.pole(0xbd823b, 0, -0.054, 0, 0.101, 0.115, 0.076);
@@ -1197,7 +1334,7 @@ const Models = (() => {
       blade.beam(0xb4c0b9, arc(j), arc(j + 1), 0.028);
     }
     const cup = cupBatch.mesh(), loaf = loafBatch.mesh(), sickle = blade.mesh();
-    for (const item of [hoe, cup, loaf, sickle]) {
+    for (const item of [hoe, cup, loaf, sickle, hammer]) {
       item.position.y = -0.16;
       limbs[1].elbow.add(item);
     }
@@ -1207,7 +1344,7 @@ const Models = (() => {
       limbs, garment, drapeRest: rest,
       head,
       spine,
-      hoe, cup, loaf, sickle, basket,
+      hoe, cup, loaf, sickle, basket, hammer, scatter,
       skirt,
       person: p.id,
       wedding,
@@ -1229,8 +1366,10 @@ const Models = (() => {
     const sway = sin(beat),
       stride = sin(phase),
       pull = (1 + sin(time * 3.2 + p.id)) * 0.5;
+    const { hammer, scatter } = g.userData;
+    const stroke = (1 + sin(time * 3.2 + p.id)) / 2;
     const bend = working
-      ? 0.27 + 0.68 * pull
+      ? [0.18, 0.29 + 0.59 * stroke, 0.77 + 0.29 * stroke, 0.32][work]
       : mourning
         ? 0.21 + 0.085 * sin(time * 2)
         : moving
@@ -1259,7 +1398,10 @@ const Models = (() => {
     head.rotation.z = -spine.rotation.z * 0.67;
     head.rotation.y = moving ? -spine.rotation.y * 0.68 : casting ? 0 : 0.24 * sin(0.37 * beat);
     g.userData.basket.visible = !!mode.basket;
-    hoe.visible = work === 1 || work === 3;
+    hoe.visible = work === 1;
+    hammer.visible = work === 3;
+    scatter.visible = work === 0 && cos(time * 3.2 + p.id) < 0;
+    if (scatter.visible) scatter.position.set(-0.09 + 0.36 * stroke, 0.07 + 0.37 * stroke, 0.72 - 0.54 * stroke);
     sickle.visible = work === 2;
     cup.visible = meal === 'drinking';
     loaf.visible = meal === 'eating';
@@ -1287,7 +1429,7 @@ const Models = (() => {
         : dance
           ? 0.35 * side * sway
           : working
-            ? -0.16 - 0.17 * pull
+            ? -0.16 - 0.17 * pull + side * 0.12
             : -0.058 - shift * 1.68;
       hip.rotation.z = side * (dance ? 0.13 + 0.09 * sway : 0.032) + lean * 0.41;
       knee.rotation.x = moving
@@ -1350,6 +1492,11 @@ const Models = (() => {
         hoe.rotation.x = -bend - shoulder.rotation.x - elbow.rotation.x;
         sickle.rotation.x = hoe.rotation.x - 0.64;
       }
+      if (working && work === 3 && side === 1) {
+        shoulder.rotation.x = -1.47 + 0.97 * stroke;
+        elbow.rotation.x = -1.03 + 0.39 * stroke;
+        hammer.rotation.x = -1.59 + 0.95 * stroke;
+      }
       if (mode.vows && g.userData.wedding) {
         shoulder.rotation.x = -1.04;
         elbow.rotation.x = -0.89;
@@ -1363,6 +1510,22 @@ const Models = (() => {
         elbow.rotation.z = 0.68 * raise;
         cup.rotation.x = -shoulder.rotation.x - elbow.rotation.x - 0.7 * raise;
         head.rotation.x = -0.19 * raise;
+      }
+    }
+    if (working) {
+      // Keep the supporting boot on the soil throughout the crouch.
+      const reach = Math.max(...limbs.map(({hip,knee}) =>
+        0.193*cos(hip.rotation.x) + 0.171*cos(hip.rotation.x + knee.rotation.x) + 0.052));
+      g.position.y = mode.soil + (reach - 0.412) * g.scale.y;
+      if (work === 1) {
+        // Aim the hoe from the actual grip to the ground, lifting on the backswing.
+        const target = new T.Vector3(0.096, 0, 0.34 + 0.09 * cos(time * 3.2 + p.id));
+        g.localToWorld(target);
+        target.y = mode.soil + 0.02 + 0.22 * (1 - stroke);
+        hoe.parent.worldToLocal(target).sub(hoe.position);
+        const shaft = new T.Vector3(0, -0.393, 0.151);
+        hoe.scale.setScalar(target.length() / shaft.length());
+        hoe.quaternion.setFromUnitVectors(shaft.normalize(), target.normalize());
       }
     }
     // Let the woven panels follow the hips and knees, with a looser hem.
@@ -1389,5 +1552,5 @@ const Models = (() => {
     }
     clothPosition.needsUpdate = true;
   }
-  return { Batch, fence, feast, site, citizen, animate, lifeStage, look, tunics, skin, hair };
+  return { Batch, fence, feast, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();

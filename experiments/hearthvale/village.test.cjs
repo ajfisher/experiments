@@ -365,7 +365,16 @@ test('seasonal fieldwork goes through the gate and a catch feeds the village onc
   const out = V.position(v, farmer, 6);
   assert.ok(Math.hypot(out.x - gate.x, out.z - gate.z) < 0.4);
   const tasks = new Set();
-  for (v.tick = 0; v.tick < 60; v.tick += 15) tasks.add(V.action(v, farmer));
+  for (v.tick = 0; v.tick < 60; v.tick += 15) {
+    farmer.arrive = v.tick;
+    farmer.until = v.tick + 8;
+    assert.ok(V.position(v, farmer, v.tick + 0.5).moving);
+    const task = V.position(v, farmer, v.tick + 4);
+    assert.equal(task.work, V.seasonAt(v.tick));
+    assert.equal(task.moving, false);
+    assert.ok(V.position(v, farmer, v.tick + 7.5).moving);
+    tasks.add(V.action(v, farmer));
+  }
   assert.equal(tasks.size, 4);
   const a = V.create(), b = V.create();
   for (const world of [a,b]) {
@@ -483,4 +492,50 @@ test('conversation pairs a seller and a shopper and follows the seasons in the f
     assert.notEqual(V.words(v, a), V.words(v, b));
   }
   assert.equal(lines.size, 4);
+});
+
+test('cottage catalogue deals eighteen designs across the landscapes', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 60; seed++) {
+    const village = V.create(seed, seed % 3);
+    V.homes(village).forEach(s => seen.add(s.style));
+    assert.equal(new Set(V.homes(village).map(s => s.style)).size, 7);
+  }
+  assert.equal(seen.size, 18);
+});
+
+test('siblings share one family branch regardless of parent order', () => {
+  const rows = [[{p:{id:1,partner:2,parents:[]}},{p:{id:2,partner:1,parents:[]}}],
+    [{p:{id:3,parents:[1,2]}},{p:{id:4,parents:[2,1]}},{p:{id:5,parents:[2,9]}}]];
+  assert.deepEqual(V.branchesOf(rows), { couples:[[1,2]], families:[
+    {parents:[1,2],children:[3,4]}, {parents:[2],children:[5]},
+  ] });
+});
+
+test('the market clears for a procession, wedding vows, dancing and supper', () => {
+  const v = V.create(), phases = new Set();
+  for (let i=0; i<4000; i++) {
+    V.step(v);
+    const phase = V.weddingPhase(v);
+    if (!phase) continue;
+    assert.ok(v.gathering[4].length > 6);
+    if (!phases.has(phase)) {
+      phases.add(phase);
+      assert.equal(Share.pack(Share.unpack(Share.pack(v))), Share.pack(v));
+    }
+    if (phase === 'Wedding supper') break;
+  }
+  assert.deepEqual([...phases],['Procession','Wedding vows','Wedding dance','Wedding supper']);
+});
+
+test('specialist market stalls have local produce and associated errands', () => {
+  const types = new Set();
+  for (const [seed, kind] of [[0,0],[1,0],[2,0],[4,1],[5,2]]) {
+    const v = V.create(seed, kind);
+    types.add(v.map.stalls[2].product);
+    const p = v.people[0];
+    Object.assign(p, {to:0, arrive:-p.id, withId:0});
+    assert.ok(V.marketTask(v,p));
+  }
+  assert.equal(types.size, 5);
 });

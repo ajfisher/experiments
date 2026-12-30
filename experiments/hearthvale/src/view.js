@@ -138,16 +138,18 @@ function valleyView(canvas, onPick, onPan) {
       const house = v.houses[s.id];
       const keeper = house && V.person(v, house.keeper);
       const wear = house ? V.weathering(v, s) : 0;
-      const details = house
+      const wedding = s.id === 0 && V.weddingPhase(v);
+      const details = wedding || (house
         ? [house.keeper, keeper?.trait, house.improved, wear].join(',')
-        : s.id === 0 ? [v.gathering?.[0], ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave?.id;
+        : s.id === 0 ? [v.gathering?.[0], ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave?.id);
       if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
-      const g = isField
+      const g = wedding ? Models.weddingGreen(mat.solid, wedding === 'Wedding supper') : isField
         ? Landscape.field(v.map, s, mat)
         : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper, v.stock);
       if (s.id === 0 && v.gathering?.[0] === 'Feasting with') g.add(Models.feast(mat.solid));
+      g.userData.site = s.id;
       g.userData.details = details;
       if (!isField) g.position.set(s.x, v.map.ground(s.x, s.z), s.z);
       g.userData.stage = stage;
@@ -405,7 +407,15 @@ function valleyView(canvas, onPick, onPan) {
       if (p.age < 3) continue;
       const pos = V.position(v, p, t);
       const lot = V.delivery(v, p), order = v.baskets.find(([id]) => id === p.id);
-      pos.basket = lot != null || !!order;
+      pos.basket = (lot != null || !!order) && !V.attending(v, p) && !V.weddingPhase(v);
+      const errand = V.marketTask(v,p);
+      if (errand && lot == null && !order && !V.weddingPhase(v)) {
+        const stall = v.map.stalls[2];
+        const mix = clamp(Math.min(t-p.arrive, p.until-t)/1.5, 0, 1);
+        pos.stall = stall;
+        pos.x += (stall.x + (p.id%3-1)*0.44 - pos.x)*mix;
+        pos.z += (stall.z + (errand.startsWith('Selling') ? 0.88 : -0.84) - pos.z)*mix;
+      }
       if (pos.basket && p.to === 0 && !pos.moving && !V.attending(v, p)) {
         const stall = v.map.stalls[lot ?? order[1]];
         const mix = clamp(Math.min(t - p.arrive, p.until - t), 0, 1);
@@ -468,10 +478,12 @@ function valleyView(canvas, onPick, onPan) {
               : v.gathering[0] === 'Feasting with' ? { x, z: 0 } : v.map.points[site.door]
             : null);
       const working = work != null;
+      const wedding = gathering && V.weddingPhase(v);
       g.position.set(x, y, z);
       const casting = g.userData.rod && !moving && p.to === v.map.fishing && !partner;
 
-      const facing = seated ? angle : casting
+      const facing = wedding === 'Wedding supper' ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
+        : seated || working ? angle : casting
         ? v.map.kind === 2
           ? -Math.PI / 2
           : 0
@@ -487,9 +499,10 @@ function valleyView(canvas, onPick, onPan) {
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
-        basket, vows: gathering && V.vows(v), seated, moving, casting, gathering, mourning, working, work, chatting: !!partner,
+        basket, vows: gathering && V.vows(v), seated, moving, casting, gathering: gathering && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
         meal: V.meal(v, p),
+        soil: working ? v.map.level(x + Math.sin(angle)*0.31, z + Math.cos(angle)*0.31) + 0.029 : y,
       });
     }
     if (traveller) {

@@ -179,9 +179,10 @@ const Share = ((land, sim) => {
         ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Dancing with', 'Feasting with'].includes(occasion) &&
           sim.relative(v, id) &&
           built.includes(where) &&
-          int(end, tick + 23, tick + 1) &&
+          int(end, tick + (occasion === 'Celebrating the wedding of' ? 42 : 23), tick + 1) &&
           Array.isArray(guests) &&
-          guests.length <= (occasion === 'Feasting with' ? 10 : 6) &&
+          guests.length <= (occasion === 'Celebrating the wedding of' ? 40 : occasion === 'Feasting with' ? 10 : 6) &&
+          new Set(guests).size === guests.length &&
           guests.every((n) => int(n, next - 1, 1)),
       );
     }

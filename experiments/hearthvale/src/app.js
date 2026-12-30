@@ -118,7 +118,7 @@
       const spouse = V.relative(v, p.partner);
       const label =
         occasion === 'Celebrating the wedding of' && spouse
-          ? V.first[p.first] + ' & ' + V.first[spouse.first] + (V.vows(v) ? ' · Wedding vows' : ' · Wedding dance')
+          ? V.first[p.first] + ' & ' + V.first[spouse.first] + ' · ' + V.weddingPhase(v)
           : occasion + ' ' + V.name(p);
       gathering.innerHTML = icon('people') + label + icon('next');
       gathering.onclick = () => goTo(where);
@@ -260,24 +260,41 @@
       const x = width / 2 + (j - (row.length - 1) / 2) * 204;
       nodes.set(node.p.id, { ...node, x, y: 67 + 134 * i });
     }));
-    const couples = new Set();
+    const { couples, families } = V.branchesOf(rows);
+    const unions = new Set();
+    for (const pair of couples) {
+      const [a, b] = pair.map(id => nodes.get(id)).sort((a,b) => a.x - b.x);
+      if (a.y === b.y && b.x - a.x === 204) {
+        links.push(`<path class="marriage" d="M${a.x+88} ${a.y}h28"/>`);
+        unions.add(pair.join());
+      } else {
+        links.push(`<path class="marriage" d="M${a.x} ${a.y-34}q${(b.x-a.x)/2} -42 ${b.x-a.x} ${b.y-a.y}"/>`);
+      }
+    }
+    const lanes = new Map();
+    for (const { parents, children } of families) {
+      const pair = parents.map(id => nodes.get(id));
+      const kids = children.map(id => nodes.get(id));
+      const joined = unions.has(parents.join());
+      const x = pair.reduce((sum, p) => sum + p.x, 0) / pair.length;
+      const y = pair[0].y;
+      const xs = [x, ...kids.map(k => k.x)];
+      const l = Math.min(...xs), r = Math.max(...xs);
+      if (!lanes.has(y)) lanes.set(y, []);
+      const row = lanes.get(y);
+      let lane = 0;
+      while (row.some(b => b.lane === lane && b.r + 6 >= l && r + 6 >= b.l)) lane++;
+      row.push({ l, r, lane });
+      const branch = y + 64 + (lane % 2 ? -1 : 1) * Math.ceil(lane/2) * 7;
+      let d = joined ? `M${x} ${y}V${branch}` : '';
+      if (!joined) for (const p of pair)
+        d += `M${p.x} ${p.y+34}Q${p.x} ${y+50} ${x} ${branch}`;
+      if (r > l) d += `M${l} ${branch}H${r}`;
+      for (const k of kids) d += `M${k.x} ${branch}V${k.y-34}`;
+      links.push(`<path class="descent" d="${d}"/>`);
+    }
     let cards = '';
     for (const { p: q, x, y, tie } of nodes.values()) {
-      const partner = nodes.get(q.partner);
-      if (partner && !couples.has(partner.p.id)) {
-        couples.add(q.id);
-        const left = x < partner.x ? 1 : -1;
-        const d = y === partner.y && Math.abs(x - partner.x) === 204
-          ? `M${x + left * 88} ${y}H${partner.x - left * 88}`
-          : `M${x} ${y - 34}v-15H${partner.x}V${partner.y - 34}`;
-        links.push(`<path class="marriage" d="${d}"/>`);
-      }
-      for (const id of q.parents) {
-        const parent = nodes.get(id);
-        if (!parent) continue;
-        const mid = (parent.y + y) / 2 + ((parent.p.id % 5) - 2) * 5;
-        links.push(`<path d="M${parent.x} ${parent.y + 33}V${mid}H${x}V${y - 33}"/>`);
-      }
       const label = q.died != null ? 'Memorial' : 'Age ' + q.age;
       cards += `<button class="${q === p ? 'root' : 'kin'}" data-jump="${q.id}"
         style="left:${x-88}px;top:${y-34}px">${face(q)}<span>${V.name(q)}
@@ -318,10 +335,12 @@
   }
   let reading = false;
   function refresh(force = false) {
-    const entries = panel === 'news' && reading ? v.news.slice().reverse().map(V.story) : v.news;
+    const records = panel === 'news' && reading ? v.news.slice().reverse() : v.news;
+    const entries = panel === 'news' && reading ? records.map(V.story) : records;
     if (!panel) return;
-    const body = $('body'),
-      scroll = body.scrollTop;
+    const body = $('body'), scroll = body.scrollTop;
+    const news = panel === 'news';
+    const pinned = news && reading && scroll > 0 && body.scrollHeight - body.clientHeight - scroll < 3;
     let title, html;
     if (panel === 'person') {
       const p = V.person(v, selection.person);
@@ -382,7 +401,7 @@
         let history = '';
         const house = v.houses[s.id];
         if (s.id === 0) history = '<h3>On the stalls</h3><p>' + v.stock[0] + ' grain · ' +
-          v.stock[1] + ' vegetables · ' + v.baskets.length + ' baskets sold and on their way home</p>';
+          v.stock[1] + ' vegetables · ' + v.map.stalls[2].product + '<br>' + v.baskets.length + ' baskets sold and on their way home</p>';
         const guest = s.type === 'The Stag Inn' && V.visitor(v);
         if (guest) history = '<h3>Passing through</h3><p>' + V.name(guest) + ' · ' + guest.occupation +
           (guest.tick < 6 ? ' · arriving' : guest.tick < 24 ? ' · at the table' : ' · heading out') + '</p>';
@@ -468,12 +487,28 @@
       <small>Your local village stays saved while you visit.</small>`;
     }
     $('heading').textContent = title;
-    if (!force && refresh.html === html && panel !== 'news') return;
+    const newest = news && v.news[0];
+    if (!force && refresh.html === html && newest === refresh.newest) return;
     refresh.html = html;
+    refresh.newest = newest;
+    // Anchor the actual record being read, even when an old entry rolls off.
+    const top = body.getBoundingClientRect().top;
+    const anchors = news && !force && scroll > 0 && !pinned
+      ? [...body.querySelectorAll('.entry')].filter(el => el.getBoundingClientRect().bottom > top)
+          .map(el => [records.indexOf(el.record), el.getBoundingClientRect().top]).filter(([i]) => i >= 0)
+      : [];
     body.innerHTML = html;
-    body.scrollTop = scroll;
-    if (panel === 'news')
-      body.querySelectorAll('.entry span').forEach((span, i) => linkEntry(span, entries[i]));
+    if (news) {
+      body.querySelectorAll('.entry').forEach((el, i) => {
+        el.record = records[i];
+        linkEntry(el.querySelector('span'), entries[i]);
+      });
+    }
+    body.scrollTop = pinned ? body.scrollHeight : scroll;
+    if (anchors.length) {
+      const [i, y] = anchors[0];
+      body.scrollTop += body.querySelectorAll('.entry')[i].getBoundingClientRect().top - y;
+    }
     if (panel === 'share') {
       const code = $('code'),
         copy = $('copy');
