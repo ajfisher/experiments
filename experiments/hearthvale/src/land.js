@@ -208,6 +208,7 @@ const Land = (() => {
       if (s.type==='The Stag Inn') obstacles.push(box(s,0.89,0.89,innTable.x,innTable.z));
       if (s.type==='Bakehouse') obstacles.push(box(s,0.55,0.55,-1.21,0.41));
       if (s.type==='Brewhouse') obstacles.push(box(s,0.51,0.59,0.77,1.61));
+      if (s.id===map.school) obstacles.push(box(s,3.23,2.46,1.66,1));
       if (s.type==='Landmark') obstacles.push(box(map.points[s.door],1,0.74));
     }
     // The flock grazes beyond the pasture and the brewery.
@@ -221,14 +222,16 @@ const Land = (() => {
     // gate, then remove intermediate bends with a clear line of sight.
     const width=111, height=129, prev=new Int32Array(width*height).fill(-1);
     const point=i=>({x:(i%width-24)*0.4,z:(Math.floor(i/width)-68)*0.4});
-    const gate=map.points[map.sites[map.stables].door];
+    const stable=map.sites[map.stables];
+    const gate=map.points[stable.door];
+    const park={x:stable.x+1.18,z:stable.z-0.51};
     let start, nearest=Infinity;
     for (let i=width;i<prev.length-width;i++) {
       if (i%width===0 || i%width===width-1) continue;
       const {x,z}=point(i);
       if (!clear(x,z)) continue;
       prev[i]=-2;
-      const d=(gate.x+0.46-x)**2+(gate.z-z)**2;
+      const d=(park.x-x)**2+(gate.z-z)**2;
       if (d<nearest) { start=i; nearest=d; }
     }
     const queue=[start];
@@ -270,6 +273,8 @@ const Land = (() => {
       path.push(nodes.at(-1));
       return path;
     }
+    // The flood fill stays outside the stable. The last few steps
+    // through its open east bay are reserved for the saddle horse.
     const routes=new Map();
     for (const s of map.sites) {
       if (!['Field','Pasture','Brewhouse','Landmark'].includes(s.type)) continue;
@@ -293,10 +298,13 @@ const Land = (() => {
         i=j+1;
       }
       const path=roundBends(nodes);
+      path.unshift(park);
       const length=path.reduce((d,b,i)=>i ? d+hypot(b.x-path[i-1].x,b.z-path[i-1].z) : 0,0);
       routes.set(s.id,{out:{path,length},back:{path:[...path].reverse(),length}});
     }
-    const result={routes,park:point(start),obstacles};
+    const walls=obstacles.filter(b=>b.id!==map.stables);
+    walls.push(box(stable,1.26,1.51,0.79),...map.rails.filter(b=>b.id===map.stables));
+    const result={routes,park,obstacles:walls};
     trails.set(map,result);
     return result;
   }
@@ -860,11 +868,16 @@ const Land = (() => {
         rails.push({...strip(p,q,0.054),id:s.id,ends:[[a,b],[c,d]]});
       };
       if (s.type==='Cottage') layGarden(s,rail);
+      if (s.id===school) {
+        rail(1.54,0,4.86,0);
+        rail(4.86,0,4.86,3.4);
+        rail(4.86,3.4,1.54,3.4);
+      }
       for (const sign of [-1,1]) {
         if (s.type==='Pasture') rail(sign*0.64,0.68,sign*1.56,0.68);
         if (s.type==='Stables') {
           rail(sign*2,1.39,sign*2,-1.73);
-          rail(sign*2,1.39,sign*0.62,1.39);
+          if (sign>0) rail(2,1.39,0.62,1.39);
         }
         if (s.type==='Field') {
           rail(2.89*sign,-2.62,2.89*sign,2.57);
@@ -888,7 +901,7 @@ const Land = (() => {
     terrace(sites[stables], 0, 0, 2.23, 1.96);
     terrace({x:14.27,z:18.67,angle:0},0,0,2.8,1.65);
     terrace(sites[church], 0, 0, 1.87, 2.05);
-    terrace(sites[school],0,1.05,1.85,2.38);
+    terrace(sites[school],1.55,1.05,3.42,2.46);
     terraces.at(-1).y=1.55;
     terrace(sites[newMill],0,0.7,1.26,1.78);
     terraces.at(-1).y=1.55;

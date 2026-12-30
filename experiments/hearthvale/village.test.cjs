@@ -1149,7 +1149,7 @@ test('Founding Day waits for an earlier gathering across a reload',()=>{
   assert.equal(V.green(copy).age,0);
 });
 
-test('villagers elect a mayor every five years with one vote per adult and a ceremony',()=>{
+test('villagers elect a mayor every six years with one vote per adult and a ceremony',()=>{
   const v=V.create(), results=[];
   let restored=false;
   while(v.tick<3300){
@@ -1177,7 +1177,7 @@ test('villagers elect a mayor every five years with one vote per adult and a cer
       results.push(V.yearAt(v.gathering[3]-V.pollLength));
     }
   }
-  assert.deepEqual(results,[5,10,15,20,25,30,35,40,45,50,55]);
+  assert.deepEqual(results,[6,12,18,24,30,36,42,48,54]);
 });
 
 test('small gardens fit each home, with varied boundaries, tending, rest and fishing over water',()=>{
@@ -1269,4 +1269,34 @@ test('mature households retain extended family through parish records and share 
   assert.ok(trees.some(t=>t.length>=4 && t.flat().some(n=>copy.register.includes(n.p))));
   for (const g of copy.register) assert.equal(V.stone(copy,g),undefined);
   for (const tree of trees) assert.equal(new Set(tree.flat().map(n=>n.p.id)).size,tree.flat().length);
+});
+
+test('idle saddle horse waits inside the stable clear of the public road',()=>{
+  const map=V.create().map,{park,routes}=Land.bridleways(map);
+  const stable=map.sites[map.stables];
+  const horse=Land.box({...park,angle:Math.PI},0.33,0.87,0,0.13);
+  assert.ok(Math.abs(park.x-stable.x)<1.65 && Math.abs(park.z-stable.z)<0.65);
+  for (const [a,b,width] of map.edges)
+    assert.ok(!Land.overlaps(horse,Land.strip(map.points[a],map.points[b],width)));
+  for (const {out,back} of routes.values()) {
+    assert.deepEqual(out.path[0],park);
+    assert.deepEqual(back.path.at(-1),park);
+  }
+});
+
+test('pupils run together on level ground inside the fenced schoolyard',()=>{
+  const v=V.create(), s=v.map.sites[v.map.school];
+  while (v.tick<10000) {
+    V.step(v);
+    const playing=v.people.filter(p=>V.recess(v,p)?.f===1);
+    if(playing.length<2) continue;
+    for (const p of playing) {
+      assert.match(V.action(v,p),/Playing chase/);
+      const pos=V.position(v,p,v.tick);
+      assert.ok(pos.moving && pos.x>s.x+1.54 && pos.x<s.x+4.86 && pos.z>s.z && pos.z<s.z+3.4);
+      assert.equal(pos.y,v.map.ground(s.x,s.z));
+    }
+    return;
+  }
+  assert.fail('Missing schoolyard game');
 });

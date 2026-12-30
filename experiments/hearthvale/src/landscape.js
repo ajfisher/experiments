@@ -530,6 +530,7 @@ const Landscape = (() => {
         const yard=map.sites[id];
         return Math.abs(x-yard.x)>2.62+pad || Math.abs(z-yard.z)>2.51+pad;
       }) &&
+      !(x>17.6-pad && x<24.4+pad && z>11.8-pad && z<16.5+pad) &&
       !trails.some(path=>path.some((a,i)=>i && distance(x,z,path[i-1],a)<0.87+pad)) &&
       hypot(x - 10, z + 9.3) > 3.13 + pad &&
       map.sites.every(

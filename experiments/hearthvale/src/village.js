@@ -1000,8 +1000,22 @@ const Village = ((land) => {
     }
   }
   const pupil=p=>p.age>=6 && p.age<16;
+  function recess(v,p,t=v.tick) {
+    if (p.to!==v.map.school || !pupil(p) || !v.built.includes(p.to) ||
+        p.until-p.arrive<12 || t<p.until-9 || t<p.arrive || t>=p.until) return;
+    const pupils=v.people.filter(q=>q.to===p.to && pupil(q) && q.until===p.until && q.arrive<=t && q.until-q.arrive>=12);
+    const n=pupils.length, i=pupils.indexOf(p);
+    const f=Math.min(1,(t-p.until+9)/2.2,(p.until-t)/2.2);
+    const phase=(t-p.until)*1.64+i*2*Math.PI/n;
+    const s=v.map.sites[p.to];
+    return {x:s.x+3.16+1.14*Math.sin(phase),z:s.z+1.85+0.91*Math.cos(phase),
+      angle:Math.atan2(1.14*Math.cos(phase),-0.91*Math.sin(phase)),f,
+      label:n>1 ? 'Playing chase in the schoolyard' : 'Running in the schoolyard'};
+  }
   function lesson(v,p,t=v.tick) {
     if (p.to!==v.map.school || t<p.arrive || !v.built.includes(p.to)) return;
+    const play=recess(v,p,t);
+    if (play) return play.label;
     if (p.job===p.to) return 'Teaching letters and numbers';
     if (pupil(p)) return v.people.some(q=>q.job===p.to && q.to===p.to && q.arrive<=t)
       ? 'Learning letters and numbers' : 'Practising letters';
@@ -1412,7 +1426,7 @@ const Village = ((land) => {
       v.gathering=null;
       delete v.poll;
     }
-    if (v.tick%60===15 && yearAt(v.tick)%5===0) v.electionDue=true;
+    if (v.tick%60===15 && yearAt(v.tick)%6===0) v.electionDue=true;
     // Honour a gathering already in progress, even across a save/reload.
     if (v.tick%60===0 && yearAt(v.tick)%50===0) v.foundingDue=true;
     if (v.foundingDue && !v.gathering) {
@@ -1799,6 +1813,13 @@ const Village = ((land) => {
       z+=(site.z+(teacher ? 1.42 : 2.06+0.58*Math.floor(i/5))-z)*f;
       angle=teacher ? 0 : Math.atan2(site.x+0.16-x,site.z+1.42-z);
       moving=f<1;
+      const play=recess(v,p,t);
+      if (play) {
+        x+=(play.x-x)*play.f;
+        z+=(play.z-z)*play.f;
+        angle=play.f===1 ? play.angle : (play.f===0 || p.until-t>2.2 ? Math.PI/2 : -Math.PI/2);
+        moving=true;
+      }
     }
     // Keep feet on the pier even at the outermost mooring.
     const edge = v.map.bridge;
@@ -1835,7 +1856,7 @@ const Village = ((land) => {
     stone,
     graveAt, epitaph,
     attending,
-    registerLimit, restoreMill, lesson, gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
+    registerLimit, restoreMill, lesson, recess, gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
     step,
     position,
     person,

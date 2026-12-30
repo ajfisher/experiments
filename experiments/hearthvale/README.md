@@ -11,8 +11,9 @@ or choose a place to fly to its residents, workers and visitors. **Chronicle**
 keeps the last 24 events. **Facts** shows the latest news first. **Story**
 starts with the oldest record. Select a linked name or place in either view.
 **View family tree** opens a larger view with pan, zoom and links to
-relatives and memorials. Select a relative for details, then use the compass
-on their card to visit. The clock holds still while you explore the tree.
+relatives and memorials. Select a relative for details. **Trace branch**
+centres the tree on that person. Use the compass on their card to visit
+them, their grave or the former home of someone in the parish register. The clock holds still while you explore the tree.
 
 ## Look around
 
@@ -40,7 +41,7 @@ purchases home. Fishers cast a line or row out to set a net. A farrier tends the
 Riders follow clear bridleways between fences and buildings. Through-roads
 ease over hills and widen between junctions. Walkers keep left, step aside
 as their paths cross and use gates to reach the fields. They give the
-horse room on the lane and at its hitching spot. Residents can also share a
+horse room on the lane. The saddle horse waits in its own stable bay. Residents can also share a
 picnic at a landmark. Look for the
 brewer’s copper vat and the shepherd’s trough as new workplaces open.
 Travellers call at the Stag Inn and sit outside with villagers. They leave
@@ -49,7 +50,9 @@ change into lighter clothes in summer and wool mantles in winter.
 
 Cottages keep their shape as families come and go. Each home has an adult
 keeper who chooses the garden and shutter colours. A successor may add a
-porch, scullery or rose arbour. Earlier improvements stay in place. Moss
+porch, scullery or rose arbour. Residents tend flowers, herbs and fruit
+trees, sit on garden benches and sometimes fish from a riverside deck.
+Earlier improvements stay in place. Moss
 and weathering spread at different rates across the village. Select a
 cottage to see its construction, additions and most recent renovation.
 Earlier saves have no record of past alterations or the dates of later builds.
@@ -60,15 +63,26 @@ of one another. Couples wait at least two years between births. A single
 adult without dependants may move to make room. Expand the tree to see
 grandparents and grandchildren where those records exist. Up to six people
 can gather for a birth or funeral. Children sometimes play chase on the green.
+At around 50 villagers the community can build a schoolhouse. A teacher
+leads lessons for ages six to fifteen. Look for a game of chase in the yard
+after class. At 60 residents the next project is an eastern windmill.
+The miller moves when it opens. A grain keeper uses the old tower as a
+granary. Older settlements that already qualify catch up on resuming.
+
 Weddings have a procession, vows, dancing and a supper. Watch the dance
 circle for side steps, skips, turns and heel flicks. Every third autumn,
 if stores permit and the green is free, neighbours hold a harvest feast.
 The green can seat up to 48. In Years 50, 100 and every 50 years after,
 the whole village is invited to dance around a ribboned maypole for
-Founding Day. Any gathering underway finishes first. Descendants sometimes visit an ancestor’s
-grave. The parish opens a second churchyard after twelve burials, then
+Founding Day. Every six years, adults elect a mayor from among their
+neighbours. Select the green to see ballots being counted, then look for
+the winner’s red robe and chain. Any gathering underway finishes first.
+
+Descendants sometimes visit an ancestor’s grave. The parish opens a second churchyard after twelve burials, then
 reuses older plots once both yards hold 24 memorials between them. Each records a name, age, last trade, home,
-temperament and year of death. New villages have two ancestral stones.
+temperament and year of death. The parish register can hold up to 24
+additional records of ancestors of living villagers when plots are reused.
+New villages have two ancestral stones.
 Earlier saves keep their residents, recover known founding families and start
 an empty graveyard. Older births and deaths cannot be reconstructed.
 

@@ -171,6 +171,24 @@ async function run() {
       }
       return;
     }
+    if (process.argv.includes('--yard')) {
+      const V=require('./src/village'), v=V.create();
+      const show=async(id,name)=>{
+        await visit(origin+'/'+await Share.encode(v));
+        await click('#places');
+        await click('#body [data-place="'+id+'"]');
+        await page.waitForTimeout(940);
+        await shot(name);
+      };
+      while (v.tick<4000 && (v.ride || !v.built.includes(v.map.stables))) V.step(v);
+      assert.ok(!v.ride && v.built.includes(v.map.stables));
+      await show(v.map.stables,'stable-bay');
+      while(v.tick<10000 && v.people.filter(p=>V.recess(v,p)?.f===1).length<2) V.step(v);
+      assert.ok(v.tick<10000);
+      await show(v.map.school,'playtime');
+      assert.match(await page.innerText('#body'),/Playing chase/);
+      return;
+    }
     if (process.argv.includes('--register')) {
       const V=require('./src/village'), v=V.create();
       while(v.tick<12000) V.step(v);

@@ -333,6 +333,15 @@ function valleyView(canvas, onPick, onPan) {
     target.set(s.x, village.map.ground(s.x, s.z) + 0.97, s.z);
     zoom = s.type === 'Grave' ? 4 : s.type === 'Graveyard' ? 9 : 12;
     if (s.type.startsWith('Grave')) target.y -= 0.54;
+    if (s.type==='Schoolhouse') {
+      target.x+=1.48;
+      target.z+=1.11;
+      zoom=12.5;
+    }
+    if (s.type === 'Windmill') {
+      target.y+=1.7;
+      zoom=14.5;
+    }
     if (s.type === 'Fishing pier') {
       zoom = 5.6;
       target.y -= 0.76;
@@ -739,7 +748,7 @@ function valleyView(canvas, onPick, onPan) {
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
         studying:pos.study && !moving, dance, figure, vote, oath, winner, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
-        playing: !!V.playmate(v,p), boat, picnic, mounted, smithing:smithing && approach>0.8, basket, vows: gathering && V.vows(v), seated:garden?.sit || seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && wedding !== 'Procession', mourning, working:working || garden?.tend, work:garden?.tend ? 0 : work, chatting: !!partner || !!stall,
+        playing: !!V.playmate(v,p) || !!V.recess(v,p,t), boat, picnic, mounted, smithing:smithing && approach>0.8, basket, vows: gathering && V.vows(v), seated:garden?.sit || seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && wedding !== 'Procession', mourning, working:working || garden?.tend, work:garden?.tend ? 0 : work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
         meal: moving || (chair!==null && seated<0.95) ? null : V.meal(v, p),
         soil: working ? v.map.level(x + Math.sin(angle)*0.31, z + Math.cos(angle)*0.31) + 0.029 : y,

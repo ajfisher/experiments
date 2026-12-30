@@ -806,6 +806,18 @@ const Models = (() => {
     b.orb(brass,0,2.83,0,0.047);
     b.box(blue,0,0.57,1,0.71,1.14,0.11);
     b.orb(brass,-0.22,0.53,1.08,0.05);
+    // A low rail, a patch of worn turf and a game marked in chalk.
+    for (const [a,c] of [[[1.54,0,0],[4.86,0,0]],[[4.86,0,0],[4.86,0,3.4]],[[4.86,0,3.4],[1.54,0,3.4]]])
+      fence(b,a,c,0.41);
+    b.pole(0xbba166,3.17,0.012,1.84,1.47,0.028,1.47,20);
+    for (let i=0;i<5;i++) {
+      const z=1.08+i*0.32, w=i%2 ? 0.62 : 0.31;
+      for (const side of [-1,1]) {
+        b.box(0xe4d7ab,3.17+side*w/2,0.035,z,0.024,0.012,0.34);
+        b.box(0xe4d7ab,3.17,0.035,z+side*0.16,w,0.012,0.023);
+      }
+      if (i%2) b.box(0xe4d7ab,3.17,0.035,z,0.024,0.012,0.34);
+    }
     // A hornbook with tally marks beside the teacher.
     b.box(lightWood,-0.73,0.54,1.21,0.68,0.52,0.07);
     b.box(0xf7e4bb,-0.73,0.54,1.25,0.58,0.42,0.02);
@@ -1299,7 +1311,7 @@ const Models = (() => {
   function stable(b, group, mat, roll) {
     for (const side of [-1,1]) {
       fence(b,[side*2,0,1.39],[side*2,0,-1.73],0.631);
-      fence(b,[side*2,0,1.39],[side*0.62,0,1.39],0.631);
+      if (side>0) fence(b,[2,0,1.39],[0.62,0,1.39],0.631);
       b.box(timber,side*1.85,0.83,-0.324,0.135,1.78,0.135);
       b.box(lightWood,side*1.85,0.64,-1.06,0.11,1.28,1.51);
       b.box(timber,side*1.85,1.65,-1.05,0.14,0.158,1.62);
@@ -1310,8 +1322,8 @@ const Models = (() => {
     for (const side of [-1,1])
       b.box(0x625948,0,2.015,-1.04+side*0.511,4.17,0.116,1.34,side*0.61);
     for (let i=0;i<4;i++) b.pole(0xd0a65b,-1.14+0.23*(i%2),0.27+0.419*Math.floor(i/2),-1.31,0.235,0.46);
-    b.pole(timber,-0.55,0.211,0.826,0.169,0.421);
-    b.box(0x393a3c,-0.55,0.477,0.826,0.41,0.145,0.183);
+    b.pole(timber,-0.38,0.211,0.826,0.169,0.421);
+    b.box(0x393a3c,-0.38,0.477,0.826,0.41,0.145,0.183);
     const bay = horse(mat, 0x663322);
     bay.position.set(0.51,0,0.603);
     bay.rotation.y = -0.13;
