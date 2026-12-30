@@ -355,6 +355,83 @@ async function run() {
       await show('saddle',null,riding());
       return;
     }
+    if (process.argv.includes('--archive')) {
+      // Seed a disposable local save from a visit so pagehide cannot replace it.
+      const V = require('./src/village'), v = V.create();
+      const visitCode = await Share.encode(v);
+      await visit(origin + '/' + visitCode);
+      while (v.tick < 214*60) V.step(v);
+      await page.evaluate(data=>localStorage.setItem('hearthvale-v1', data),Share.pack(v));
+      await visit(origin);
+      await click('#pause');
+      await click('#news');
+      await click('[data-edition=story]');
+      assert.match(await page.locator('.entry small').first().innerText(), /Cottage deed/);
+      await click('.entry [data-place]');
+      await click('#back');
+      assert.equal(await page.inputValue('#years'), '1');
+      await shot('deeds');
+      // A fresh playthrough keeps all the original entries and people.
+      await visit(origin + '/' + visitCode);
+      const expected = await page.evaluate(async () => {
+        const v = Village.create();
+        v.archive = new Chronicle(v);
+        while (v.tick < 214*60) Village.step(v);
+        const db = await Chronicle.open();
+        await v.archive.save(db);
+        db.close();
+        localStorage.setItem('hearthvale-v1',Share.pack(v));
+        for (const p of v.people) {
+          const ancestor = Village.familyTree(v,p).flat().find(n=>n.level<=-4 && !Village.relative(v,n.p.id));
+          if (ancestor) return { root:p.id, old:ancestor.p.id };
+        }
+      });
+      assert.ok(expected);
+      await visit(origin);
+      await click('#pause');
+      await click('#news');
+      assert.equal(await page.locator('#years option').count(),22);
+      assert.equal(await page.inputValue('#years'),'211');
+      await click('.year-picker [data-year="201"]');
+      await click('[data-edition=story]');
+      assert.equal(await page.inputValue('#years'),'201');
+      await page.selectOption('#years','1');
+      assert.match(await page.locator('.entry span').first().innerText(),/earliest roll/);
+      await shot('archive');
+      await click('[data-edition=facts]');
+      assert.match(await page.locator('.entry span').last().innerText(),/seven households/);
+      await click('#roster');
+      await click('[data-person="'+expected.root+'"]');
+      await click('#depth');
+      await click('#pedigree [data-jump="'+expected.old+'"]');
+      assert.match(await page.innerText('#relativeCard'),/Parish register/);
+      await click('#traceKin');
+      assert.equal(await page.getAttribute('#pedigree .root','data-jump'),String(expected.old));
+      await shot('ancestry');
+      await click('#treeClose');
+      await page.reload();
+      await page.waitForSelector('#loading',{state:'hidden'});
+      await click('#pause');
+      await click('#news');
+      assert.equal(await page.locator('#years option').count(),22);
+      await page.setViewportSize({width:390,height:844});
+      await page.selectOption('#years','101');
+      await shot('archive-phone');
+      await page.setViewportSize({width:1440,height:900});
+      await click('#village');
+      await page.fill('#seed','1729');
+      await click('#new');
+      await click('#news');
+      assert.equal(await page.locator('#years').count(),0);
+      const pages = await page.evaluate(async () => {
+        const db = await Chronicle.open(), rows = await Chronicle.read(db);
+        db.close();
+        return rows.map(r=>r.year);
+      });
+      assert.deepEqual(pages,[1]);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if (process.argv.includes('--reading')) {
       const V = require('./src/village');
       const v = V.create();

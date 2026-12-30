@@ -11,7 +11,7 @@ const fields = {
     .replace('@bitter', font('bitter'))
     .replace('@schibsted', font('schibsted-grotesk')),
   three: read('../evergreen/vendor/three.min.js'),
-  script: ['land', 'village', 'share', 'models', 'wildlife', 'landscape', 'watercolour', 'view', 'app']
+  script: ['land', 'village', 'share', 'models', 'wildlife', 'landscape', 'watercolour', 'view', 'chronicle', 'app']
     .map((id) => read('src/' + id + '.js'))
     .join('\n'),
   licences: [

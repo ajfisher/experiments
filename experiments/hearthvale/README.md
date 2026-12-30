@@ -8,8 +8,11 @@ dance on the green. Friends and outgoing neighbours are more likely to join.
 Choose **Their own way** to clear the preference.
 **Buildings** groups every home, workplace and landmark. Collapse a section
 or choose a place to fly to its residents, workers and visitors. **Chronicle**
-keeps the last 24 events. **Facts** shows the latest news first. **Story**
-starts with the oldest record. Select a linked name or place in either view.
+keeps a local archive by decade. **Facts** opens at the latest news and
+**Story** starts with the earliest record. Choose a span of years or use
+the arrows to turn the page. Select a linked name or place in either view.
+An older save can supply dated cottage deeds and parish records before
+its first surviving entry. Lost accounts of past events cannot be recovered.
 **View family tree** opens a larger view with pan, zoom and links to
 relatives and memorials. Select a relative for details. **Trace branch**
 centres the tree on that person. Use the compass on their card to visit
@@ -87,11 +90,10 @@ the winner’s red robe and chain. Any gathering underway finishes first.
 
 Descendants sometimes visit an ancestor’s grave. The parish opens a second churchyard after twelve burials, then
 reuses older plots once both yards hold 24 memorials between them. Each records a name, age, last trade, home,
-temperament and year of death. The parish register can hold up to 24
-additional records of ancestors of living villagers when plots are reused.
-New villages have two ancestral stones.
-Earlier saves keep their residents, recover known founding families and start
-an empty graveyard. Older births and deaths cannot be reconstructed.
+temperament and year of death. The local parish register keeps family
+links when a grave is reused or a villager moves away. On their family
+card, choose **Former home** to visit the household. New villages have
+two ancestral stones. Earlier saves keep their known relatives.
 
 Food, housing, births, arrivals, retirement, departures and deaths shape the
 village. The fields further out are less productive. Pine highlands have less
@@ -116,6 +118,11 @@ Open Share to capture a snapshot. The hosted link carries a versioned,
 DEFLATE-compressed fragment. The terrain and paths regenerate from the seed.
 The link preserves people, relationships, current trips, construction,
 preferences, stores, market stock, purchases, recent events and random state at the last whole tick.
+A snapshot carries up to 24 events, 24 graves and 24 additional ancestral
+records. The full Chronicle and parish register stay in IndexedDB in this
+browser. They grow during play and reset when you start a new village.
+If archive storage is unavailable, older entries last only for the session.
+Shared visits leave the local village and archive untouched.
 Camera, playback and cosmetic animations stay local. A near-capacity town can
 produce a link over 6,000 characters long. Check for truncation in messaging apps.
 

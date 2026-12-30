@@ -627,6 +627,16 @@ select {
   border: 1px solid var(--line);
   border-radius: 12px;
 }
+.year-picker {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  gap: 5px;
+  align-items: center;
+  margin-bottom: 4px;
+  color: var(--gold);
+}
+.year-picker select { text-align: center; min-height: 38px; margin: 0; }
+.year-picker button:disabled { opacity: .3; cursor: default; background: transparent; }
 .editions button { flex: 1; min-height: 34px; border-radius: 9px; }
 .editions [aria-pressed='true'] { background: var(--gold); color: #272d20; }
 #body .entry.prose {

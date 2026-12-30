@@ -67,6 +67,9 @@ const Village = ((land) => {
   const person = (v, id) => v.people.find((p) => p.id === id);
   const registerLimit=24;
   const relative = (v, id) => person(v, id) || v.graves.find((g) => g.id === id) || v.register?.find(g=>g.id===id);
+  // Local records extend the reading views only. Keep eligibility, visits
+  // and other simulation choices identical after sharing a village.
+  const recorded = (v, id) => relative(v, id) || v.archive?.residents.get(id);
   const graveAt = (v, id) => v.graves[v.map.gravePlots.indexOf(id)];
   const stone = (v, p) => v.map.gravePlots[v.graves.indexOf(p)];
   const trade = (v, p) => trades[v.map.sites[p.trade]?.type]?.[0] || 'Villager';
@@ -109,8 +112,9 @@ const Village = ((land) => {
   }
   function kin(v, p) {
     const family = [];
-    for (const q of [...v.people, ...v.graves,...(v.register||[])]) {
-      if (p === q) continue;
+    const archived = v.archive ? [...v.archive.relatives(p)].filter(q => !relative(v, q.id)) : [];
+    for (const q of [...v.people, ...v.graves, ...(v.register || []), ...archived]) {
+      if (p.id === q.id) continue;
       const tie = p.parents.includes(q.id)
         ? 'Parent'
         : q.parents.includes(p.id)
@@ -138,7 +142,7 @@ const Village = ((land) => {
       if (level<=0) for (const id of p.parents) {
         const tie=level===0 ? 'Parent' : level===-1 ? 'Grandparent' :
           level===-2 ? 'Great-grandparent' : 'Ancestor';
-        add(relative(v,id),level-1,tie);
+        add(recorded(v,id),level-1,tie);
       }
       if (level>=0) for (const [q,tie] of kin(v,p)) if (tie==='Child')
         add(q,level+1,level===0 ? 'Child' : level===1 ? 'Grandchild' :
@@ -796,7 +800,9 @@ const Village = ((land) => {
     return [t, text, ...links];
   }
   function note(v, text, subject = 0, site = null, other = 0) {
-    v.news.unshift([v.tick, text, subject, site, other]);
+    const entry = [v.tick, text, subject, site, other];
+    v.archive?.record(entry);
+    v.news.unshift(entry);
     v.news.length = Math.min(24, v.news.length);
   }
   function roll(v) {
@@ -1221,9 +1227,11 @@ const Village = ((land) => {
     }
     if (v.gathering?.[1] === p.id) v.gathering = null;
     if (v.mayor===p.id) delete v.mayor;
+    const { id, first, last, home, age, trade, trait, partner, parents } = p;
+    const record = { id, first, last, home, age, trade, trait, partner, parents };
     if (p.age >= p.span) {
-      const { id, first, last, home, age, trade, trait, partner, parents } = p;
-      const memorial = { id, first, last, home, age, trade, trait, partner, parents, died: v.tick };
+      const memorial = { ...record, died: v.tick };
+      v.archive?.remember(memorial);
       if (v.graves.length === 12) {
         v.built.push(v.map.annex,...v.map.gravePlots.slice(12));
         note(v, 'The parish opened the South churchyard beyond St Anne’s.',0,v.map.annex);
@@ -1244,7 +1252,10 @@ const Village = ((land) => {
       const yard=v.graves.indexOf(memorial)<12 ? v.map.yard : v.map.annex;
       note(v, name(p) + reason + ' Laid to rest in the ' + v.map.sites[yard].label + '.', p.id, yard);
       gather(v, 'Remembering', p, stone(v, memorial));
-    } else note(v, name(p) + reason, p.id, p.home);
+    } else {
+      v.archive?.remember({ ...record, left: v.tick });
+      note(v, name(p) + reason, p.id, p.home);
+    }
   }
   // A separate yearly draw makes the weather identical after sharing,
   // without changing the sequence of social encounters.
@@ -1851,7 +1862,7 @@ const Village = ((land) => {
     kin,
     familyTree,
     branchesOf,
-    relative,
+    relative, recorded,
     trade,
     stone,
     graveAt, epitaph,

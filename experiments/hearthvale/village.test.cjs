@@ -1331,3 +1331,62 @@ test('woodland sightings keep clear of buildings and water and repeat after shar
     assert.equal(Share.pack(copy),Share.pack(v));
   }
 });
+
+const Chronicle = require('./src/chronicle');
+test('the local chronicle keeps every decade and family branch without changing a share link', async () => {
+  const v = V.create();
+  v.archive = new Chronicle(v);
+  const expected = v.news.slice().reverse();
+  while (v.tick < 214 * 60) {
+    V.step(v);
+    expected.push(...v.news.filter(e => e[0] === v.tick).reverse());
+  }
+  const entries = book => book.years().flatMap(y => book.chapters.get(y).rows);
+  assert.equal(v.archive.years().length, 22);
+  assert.deepEqual(entries(v.archive), expected);
+  assert.ok(expected.length > 1000);
+  const shared = await Share.decode(await Share.encode(v));
+  assert.equal(shared.news.length, 24);
+  assert.equal(shared.archive, undefined);
+  const copy = Share.unpack(Share.pack(v));
+  const pages = structuredClone(Array.from(v.archive.chapters.values()));
+  copy.archive = new Chronicle(copy, pages);
+  assert.deepEqual(entries(copy.archive), expected);
+  assert.equal(copy.archive.residents.size, v.archive.residents.size);
+  const trees = copy.people.map(p => V.familyTree(copy, p).flat());
+  const deep = trees.find(t => t.some(n => n.level <= -4 && !V.relative(copy,n.p.id)));
+  assert.ok(deep);
+  assert.equal(new Set(deep.map(n=>n.p.id)).size,deep.length);
+  const ancestor = deep.find(n=>n.level <= -4 && !V.relative(copy,n.p.id)).p;
+  assert.equal(V.recorded(copy,ancestor.id),ancestor);
+  assert.ok(V.familyTree(copy,ancestor).flat().some(n=>n.p.id===deep.find(n=>n.tie==='Selected').p.id));
+  assert.ok([...copy.archive.residents.values()].some(p=>p.left && p.died==null));
+  for (let i=0;i<900;i++) {
+    V.step(copy);
+    V.step(shared);
+  }
+  assert.equal(Share.pack(copy),Share.pack(shared));
+  assert.deepEqual(entries(new Chronicle(copy,Array.from(copy.archive.chapters.values()))),entries(copy.archive));
+});
+
+test('older villages recover dated records only, then resume the local chronicle exactly once', () => {
+  const v=V.create();
+  while(v.tick<6000) V.step(v);
+  const first=v.news.at(-1)[0];
+  const book = new Chronicle(v);
+  const rows = book.years().flatMap(year=>book.chapters.get(year).rows);
+  assert.deepEqual(rows.slice(-24).reverse(),v.news);
+  const old=rows.slice(0,-24);
+  assert.ok(old.some(e=>e[5]==='register') && old.some(e=>e[5]==='deed'));
+  for(const [tick,,id,site,,source] of old) {
+    assert.ok(tick>0 && tick<first);
+    assert.equal(tick,source==='deed' ? v.houses[site].built : V.relative(v,id).died);
+  }
+  v.archive = book;
+  const saved=structuredClone([...book.chapters.values()]);
+  while(v.tick<6040) V.step(v);
+  const resumed = new Chronicle(v,saved);
+  for(const y of book.years()) assert.deepEqual(resumed.chapters.get(y),book.chapters.get(y));
+  const other = V.create(2718);
+  assert.deepEqual(new Chronicle(other,saved).chapters,new Chronicle(other).chapters);
+});

@@ -38,7 +38,7 @@
     timer = setTimeout(() => ($('notice').hidden = true), 3500);
   }
   const key = 'hearthvale-v1';
-  let v,
+  let v, archive, db, restored = false,
     shared = false,
     paused = false,
     speed = 1,
@@ -56,14 +56,27 @@
   if (!v) {
     try {
       v = Share.unpack(localStorage.getItem(key));
+      restored = true;
     } catch {
       v = V.create();
     }
+  }
+  function archiveUnavailable() {
+    db = null;
+    if (!shared) toast('Older records are available for this session only.');
+  }
+  try {
+    db = await Chronicle.open();
+    archive = new Chronicle(v, restored ? await Chronicle.read(db) : []);
+  } catch {
+    archiveUnavailable();
+    archive = new Chronicle(v);
   }
   function save() {
     if (shared) return;
     try {
       localStorage.setItem(key, Share.pack(v));
+      if (db) archive.save(db).catch(archiveUnavailable);
     } catch {
       if (!save.warned) {
         toast('Autosave unavailable. Use Share to keep a copy.');
@@ -104,6 +117,8 @@
   }
   setPaused(paused);
   function paint() {
+    // The preview can replace v with a fresh snapshot between frames.
+    v.archive = archive;
     $('name').textContent = v.map.name;
     $('count').textContent = v.people.length + ' villagers';
     $('homes').textContent = V.homes(v).length + ' homes';
@@ -147,6 +162,7 @@
     view.follow(null);
     selection = subject;
     panel = type;
+    if (panel === 'news' && !back) chapter = null;
     for (const id of ['roster', 'places', 'news']) $(id).setAttribute('aria-expanded', String(panel === id));
     $('panel').hidden = false;
     $('back').hidden = !historyStack.length;
@@ -168,7 +184,7 @@
   function face(p) {
     const fill = hex(Models.skin[p.first % 4]);
     const hair = p.age >= 65 ? '#c4bdb1' : hex(Models.hair[p.last % 5]);
-    const { robe, hat, beard, trim, hairStyle } = Models.look(p, p.died != null ? V.trade(v, p) : V.role(v, p),V.clothingSeason(p,v.tick),v.mayor===p.id);
+    const { robe, hat, beard, trim, hairStyle } = Models.look(p, p.died != null || p.left != null ? V.trade(v, p) : V.role(v, p),V.clothingSeason(p,v.tick),v.mayor===p.id);
     const shirt = hex(robe);
     return `<svg class="face" viewBox="0 0 40 40" aria-hidden="true">
       <path fill="${shirt}" d="M2 42q2-14 18-14t18 14z"/>
@@ -208,7 +224,7 @@
       return true;
     }
     for (const id of [subject, second]) {
-      const p = V.relative(v, id);
+      const p = V.recorded(v, id);
       if (p) match(V.name(p), 'jump', id) || match(V.first[p.first], 'jump', id);
     }
     for (const site of location != null
@@ -250,11 +266,11 @@
   $('treeClose').onclick = () => tree.close();
   tree.onclose = () => $('depth')?.setAttribute('aria-expanded', 'false');
   function selectRelative(button) {
-    const q=V.relative(v,Number(button.dataset.jump));
+    const q=V.recorded(v,Number(button.dataset.jump));
     const memorial=q.died!=null;
-    const description=memorial ? V.trade(v,q)+' · Aged '+q.age+' · '+deathDate(q) :
+    const description=q.left!=null ? 'Left in Year '+V.yearAt(q.left)+' · Aged '+q.age : memorial ? V.trade(v,q)+' · Aged '+q.age+' · '+deathDate(q) :
       V.role(v,q)+' · Age '+q.age+' · '+V.traits[q.trait];
-    const recorded=memorial && V.stone(v,q)==null;
+    const recorded=q.left!=null || (memorial && V.stone(v,q)==null);
     const where=recorded ? 'Parish register · '+v.map.sites[q.home].label : memorial ? v.map.sites[V.stone(v,q)].label : V.action(v,q);
     const action=recorded ? 'Former home' : memorial ? 'Visit grave' : q.age<3 ? 'Visit home' : 'Find villager';
     for (const el of $('pedigree').querySelectorAll('button'))
@@ -270,7 +286,7 @@
       trace.onclick=()=>showTree(q);
       $('visitKin').before(trace);
     }
-    $('visitKin').onclick=()=>{ tree.close(); jump(q.id); };
+    $('visitKin').onclick=()=>{ tree.close(); if (recorded) goTo(q.home); else jump(q.id); };
   }
   $('pedigree').onclick = (e) => {
     const button = e.target.closest('[data-jump]');
@@ -320,7 +336,8 @@
     }
     let cards = '';
     for (const { p: q, x, y, tie } of nodes.values()) {
-      const label = v.register.includes(q) ? 'Register' : q.died != null ? 'Memorial' : 'Age ' + q.age;
+      const label = q.left != null ? 'Moved away' : q.died == null ? 'Age ' + q.age :
+        V.stone(v,q)==null ? 'Register' : 'Memorial';
       cards += `<button class="${q === p ? 'root' : 'kin'}" data-jump="${q.id}"
         style="left:${x-88}px;top:${y-34}px">${face(q)}<span>${V.name(q)}
         <small>${tie} · ${label}</small></span></button>`;
@@ -348,9 +365,13 @@
     resizeTree(Math.max(0.83, fit()), true);
   }
   function jump(id) {
-    const p = V.relative(v, id);
+    const p = V.recorded(v, id);
     if (!p) return;
-    if (p.died != null) return goTo(V.stone(v, p) ?? p.home);
+    if (p.left != null || (p.died != null && V.stone(v,p)==null)) {
+      open('record', { memory: id });
+      return view.locate(v.map.sites[p.home]);
+    }
+    if (p.died != null) return goTo(V.stone(v,p));
     inspect(id);
     if (p.age < 3) view.locate(v.map.sites[p.home]);
     else toggleFollow();
@@ -360,13 +381,18 @@
     view.locate(v.map.sites[id]);
   }
   const collapsed = new Set();
-  let reading = false;
+  let reading = false, chapter = null;
+  function turnTo(year) {
+    chapter = year;
+    refresh(true);
+    $('body').scrollTop = 0;
+    $('years')?.focus({ preventScroll: true });
+  }
   function refresh(force = false) {
-    const records = panel === 'news' && reading ? v.news.slice().reverse() : v.news;
-    const entries = panel === 'news' && reading ? records.map(V.story) : records;
     if (!panel) return;
     const body = $('body'), scroll = body.scrollTop;
     const news = panel === 'news';
+    let records, entries;
     const pinned = news && reading && scroll > 0 && body.scrollHeight - body.clientHeight - scroll < 3;
     let title, html;
     if (panel === 'person') {
@@ -399,6 +425,12 @@
         <small>A gentle preference for future visits.</small>`
         }
         <div id="relations">${(refresh.ties = relations(p))}</div>${placeButton(p.home, 'Home')}${p.job ? placeButton(p.job, 'Workplace') : ''}`;
+    } else if (panel === 'record') {
+      const p = V.recorded(v, selection.memory);
+      title = V.name(p);
+      const date = p.left != null ? 'Left in Year ' + V.yearAt(p.left) : p.died ? 'Died in ' + deathDate(p) : deathDate(p);
+      html = `<div class="bio">${face(p)}<div><strong>${V.trade(v,p)} · Aged ${p.age}</strong>
+        <small>Parish register · ${date}</small></div></div>${web(p)}${placeButton(p.home,'Former home',true)}`;
     } else if (panel === 'site') {
       const s = v.map.sites[selection.site],
         building = s.id === v.project?.id;
@@ -507,8 +539,34 @@
         .join('');
     } else if (panel === 'news') {
       title = 'Chronicle';
-      seen = v.tick;
-      $('dot').hidden = true;
+      const years = archive.years();
+      const latest = years.at(-1);
+      // Don't switch decades underneath someone halfway through a page.
+      if (!force && scroll && chapter == null && $('years') && !pinned)
+        chapter = Number($('years').value);
+      const year = chapter ?? (reading ? years[0] : latest);
+      const index = years.indexOf(year);
+      const rows = archive.chapters.get(year)?.rows || [];
+      records = reading ? rows : rows.slice().reverse();
+      entries = reading ? records.map(V.story) : records;
+      if (year === latest) {
+        seen = v.tick;
+        $('dot').hidden = true;
+      }
+      const ranges = years.map(y => {
+        const end = Math.min(y+9, V.yearAt(v.tick));
+        const label = end === y ? 'Year '+y : 'Years '+y+'–'+end;
+        return `<option value="${y}" ${y===year ? 'selected' : ''}>${label}</option>`;
+      });
+      const turn = (direction,footer=false) => {
+        const to = years[index+direction];
+        const label = direction < 0 ? 'Earlier years' : 'Later years';
+        if (!to && footer) return '';
+        return `<button data-year="${to || ''}" aria-label="${label}" title="${label}" ${to ? '' : 'disabled'}
+          class="${footer ? 'outline' : ''}">${direction<0 ? icon('back') : ''}${footer ? label : ''}${direction>0 ? icon('next') : ''}</button>`;
+      };
+      const picker = years.length>1 ? `<div class="year-picker">${turn(-1)}
+        <select id="years" aria-label="Chronicle years">${ranges.join('')}</select>${turn(1)}</div>` : '';
       html =
         (v.gathering
           ? `<button class="primary" data-place="${v.gathering[2]}">${$('gathering').innerHTML}</button>`
@@ -517,13 +575,15 @@
         `<div class="editions" role="group" aria-label="Chronicle view">
           <button data-edition="facts" aria-pressed="${!reading}">Facts</button>
           <button data-edition="story" aria-pressed="${reading}">Story</button></div>` +
-        entries
+        picker + entries
           .map(([t], i) => {
-            const date = V.seasons[V.seasonAt(t)] + ' · Year ' + V.yearAt(t);
-            const heading = !reading || !i || Math.floor(entries[i - 1][0] / 15) !== Math.floor(t / 15);
+            const source = entries[i][5];
+            const date = V.seasons[V.seasonAt(t)] + ' · Year ' + V.yearAt(t) +
+              (source === 'deed' ? ' · Cottage deed' : source === 'register' ? ' · Parish register' : '');
+            const heading = !reading || !i || source || entries[i-1][5] || Math.floor(entries[i - 1][0] / 15) !== Math.floor(t / 15);
             return `<div class="entry${reading ? ' prose' : ''}">${heading ? '<small>' + date + '</small>' : ''}<span></span></div>`;
           })
-          .join('');
+          .join('') + turn(reading ? 1 : -1, true);
     } else if (panel === 'village') {
       title = v.map.name;
       html = `<p>${Land.kinds[v.map.kind]} · ${v.map.pattern} · ${v.map.waterside} · Seed ${v.map.seed}</p>
@@ -533,12 +593,12 @@
         <h3>New village</h3>
         <label for="kind">Landscape</label><select id="kind">${Land.kinds.map((t, i) => `<option value="${i}" ${i === v.map.kind ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <label for="seed">Seed</label><input id="seed" type="number" min="0" max="4294967295" placeholder="Random">
-        <p>Starting over replaces your local village. Save a copy with Share first.</p>
+        <p>Starting over replaces your village and its archive. Share keeps a snapshot with recent events only.</p>
         <button id="new" class="primary">Start a new village</button>`;
     } else if (panel === 'help') {
       title = 'Field guide';
       html = `<h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
-      <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, the oldest stones are renewed.</p>
+      <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, older stones are reused. The local parish register keeps family connections. Use the Chronicle year picker to revisit earlier decades.</p>
       <h3>Look around</h3><p>Drag to orbit. Hold Space and drag to pan, or use right-drag or Shift-drag. Tap Space to pause or resume. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
       <h3>Let time pass</h3><p>One minute is a year at 1×. The village runs while this tab is visible. Food, homes and harvests shape how many people stay. New workshops appear as the village grows.</p>
       <p>${shared ? 'You’re visiting a shared village. Use Share to keep your changes.' : 'This village saves on this device. Choose its name to start another landscape.'}</p>
@@ -546,7 +606,7 @@
     } else if (panel === 'share') {
       title = 'Share village';
       const offline = location.protocol === 'file:';
-      html = `<p>${offline ? 'Send this code with the Hearthvale HTML file.' : 'Send a snapshot of the village at this moment.'} It opens paused, with everyone’s routines and relationships intact.</p>
+      html = `<p>${offline ? 'Send this code with the Hearthvale HTML file.' : 'Send a snapshot of the village at this moment.'} It opens paused with recent family records and up to 24 events. The full archive stays on this device.</p>
       <input readonly id="code" aria-label="Village link or code" placeholder="Saving…"><button class="primary" id="copy" disabled>Copy ${offline ? 'code' : 'link'}</button>
       <h3>Visit another village</h3><input id="paste" aria-label="Paste a village link or code" placeholder="Paste a link or code"><button id="visit" class="outline">Open village</button>
       <small>Your local village stays saved while you visit.</small>`;
@@ -556,7 +616,7 @@
     if (!force && refresh.html === html && newest === refresh.newest) return;
     refresh.html = html;
     refresh.newest = newest;
-    // Anchor the actual record being read, even when an old entry rolls off.
+    // Hold the line being read as new events arrive.
     const top = body.getBoundingClientRect().top;
     const anchors = news && !force && scroll > 0 && !pinned
       ? [...body.querySelectorAll('.entry')].filter(el => el.getBoundingClientRect().bottom > top)
@@ -604,6 +664,8 @@
   function start(world, isShared) {
     close();
     v = world;
+    archive = new Chronicle(v);
+    chapter = null;
     fraction = clock = 0;
     shared = isShared;
     seen = v.tick;
@@ -621,12 +683,13 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.year) return turnTo(Number(b.dataset.year));
     if (b.dataset.edition) {
       reading = b.dataset.edition === 'story';
       refresh(true);
       $('body').scrollTop = 0;
       $('body').querySelector('[data-edition][aria-pressed=true]').focus({ preventScroll: true });
-    } else if (b.id === 'depth') showTree(V.relative(v, Number(b.dataset.root)));
+    } else if (b.id === 'depth') showTree(V.recorded(v, Number(b.dataset.root)));
     else if (b.dataset.jump) jump(Number(b.dataset.jump));
     else if (b.dataset.place) goTo(Number(b.dataset.place));
     else if (b.dataset.person) inspect(Number(b.dataset.person));
@@ -659,6 +722,7 @@
     }
   };
   $('body').onchange = (e) => {
+    if (e.target.id === 'years') return turnTo(Number(e.target.value));
     if (e.target.id === 'wish') {
       V.person(v, selection.person).wish = Number(e.target.value);
       save();
