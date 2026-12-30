@@ -153,8 +153,8 @@ function valleyView(canvas, onPick, onPan) {
         : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper, v.stock,
           V.vacancy(v,s), v.built.includes(v.map.terracePlots[1]));
       if (layout) {
-        if (V.founding(v) || V.weddingPhase(v)) {
-          g.userData.arch=V.founding(v) ? Models.maypole(mat.solid) : Models.weddingGreen(mat.solid);
+        if (v.poll || V.founding(v) || V.weddingPhase(v)) {
+          g.userData.arch=v.poll ? Models.ballotBox(mat.solid) : V.founding(v) ? Models.maypole(mat.solid) : Models.weddingGreen(mat.solid);
           g.add(g.userData.arch);
         }
         g.userData.tables=layout.tables.map(z=>{
@@ -192,7 +192,7 @@ function valleyView(canvas, onPick, onPan) {
       const p = V.person(v, id);
       if (
         !p ||
-        g.userData.job !== p.job ||
+        g.userData.job !== p.job || g.userData.mayor !== (p.id===v.mayor) ||
         g.userData.wedding !== V.newlywed(v, p) ||
         !!g.userData.rod !== V.hasRod(v, p) ||
         g.userData.stage !== Models.lifeStage(p) ||
@@ -205,7 +205,7 @@ function valleyView(canvas, onPick, onPan) {
     }
     for (const p of v.people)
       if (p.age >= 3 && !people.has(p.id)) {
-        const g = Models.citizen(p, mat.faces, V.role(v, p), V.newlywed(v, p),V.clothingSeason(p,v.tick));
+        const g = Models.citizen(p, mat.faces, V.role(v, p), V.newlywed(v, p),V.clothingSeason(p,v.tick),v.mayor===p.id);
         const old=changing.get(p.id);
         if (old) {
           g.userData.walk=old.userData.walk;
@@ -553,6 +553,7 @@ function valleyView(canvas, onPick, onPan) {
       if (i===0) mesh.position.z=v.map.stalls[2].z+(1-f)*1.41;
       if (f>0.1) fixed.push(Land.marketBox(mesh.position,i===0,mesh.scale.x));
     });
+    if (v.poll && layout.arch>0.1) fixed.push(Land.box(v.map.sites[0],0.95,0.26));
     if (V.founding(v) && layout.arch>0.1) fixed.push(Land.box(v.map.sites[0],0.11,0.11));
     barriers.push(...fixed);
     if (green.arch) unfold(green.arch,layout.arch);
@@ -707,11 +708,15 @@ function valleyView(canvas, onPick, onPan) {
       const wedding = gathering && V.weddingPhase(v);
       const dance=V.danceStep(v,p,t);
       const figure=dance!=null ? V.danceFigure(p,dance) : null;
-      if (figure) moving=false;
+      const vote=gathering && V.ballot(v,p,t);
+      const oath=gathering && layout.ceremony ? (13-layout.left)/6 : 0;
+      const winner=p.id===v.mayor;
+      if (figure || vote?.approach>0.92 || oath>0.31) moving=false;
       g.position.set(x, y, z);
       const casting = !boat && g.userData.rod && !moving && p.to === v.map.fishing && !partner;
 
-      const facing = figure ? Math.atan2(-x,-z)+figure.turn : boat || picnic || smithing || chair!==null ? angle : gathering && layout.dining ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
+      const facing = vote?.approach>0.92 ? (vote.z>0 ? Math.PI : 0) :
+        oath ? (winner ? 0 : Math.atan2(-x,0.83-z)) : figure ? Math.atan2(-x,-z)+figure.turn : boat || picnic || smithing || chair!==null ? angle : gathering && layout.dining ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
         : seated || working ? angle : casting
         ? v.map.kind === 2
           ? -Math.PI / 2
@@ -721,7 +726,7 @@ function valleyView(canvas, onPick, onPan) {
           : look
             ? Math.atan2(look.x - x, look.z - z)
             : p.id * 2.4 + Math.PI;
-      const onFoot=dance==null && !boat && !picnic && !smithing && !crossing && chair===null && !working;
+      const onFoot=!(vote?.approach>0.92 || oath) && dance==null && !boat && !picnic && !smithing && !crossing && chair===null && !working;
       g.rotation.y=V.walkFacing(onFoot?pos:{},g.rotation.y,facing,changed?1:Math.min(1,k*1.13));
       if (mounted) {
         horse.rotation.y=angle;
@@ -731,7 +736,7 @@ function valleyView(canvas, onPick, onPan) {
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
-        dance, figure, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
+        dance, figure, vote, oath, winner, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
         playing: !!V.playmate(v,p), boat, picnic, mounted, smithing:smithing && approach>0.8, basket, vows: gathering && V.vows(v), seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
         meal: moving || (chair!==null && seated<0.95) ? null : V.meal(v, p),

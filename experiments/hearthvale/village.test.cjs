@@ -232,7 +232,9 @@ test('cottages weather independently and pass improvements to the next household
   const record = JSON.parse(Share.pack(world));
   assert.ok(Object.values(world.houses).some((s) => s.built > 0));
   assert.deepEqual(Share.unpack(JSON.stringify(record)).houses, world.houses);
-  const prior = Share.unpack(JSON.stringify(record.slice(0, 13)));
+  // Pre-history saves cannot describe an election without its ballots.
+  while (world.poll) V.step(world);
+  const prior = Share.unpack(JSON.stringify(JSON.parse(Share.pack(world)).slice(0, 13)));
   assert.equal(prior.map.revision, world.map.revision);
   assert.equal(Object.keys(prior.houses).length, V.homes(prior).length);
   record[13][0][2] = 8;
@@ -1145,4 +1147,35 @@ test('Founding Day waits for an earlier gathering across a reload',()=>{
   while(copy.tick<2946) V.step(copy);
   assert.ok(V.founding(copy));
   assert.equal(V.green(copy).age,0);
+});
+
+test('villagers elect a mayor every five years with one vote per adult and a ceremony',()=>{
+  const v=V.create(), results=[];
+  let restored=false;
+  while(v.tick<3300){
+    V.step(v);
+    if(!v.poll) continue;
+    const {left,age,ceremony}=V.green(v);
+    if(age===0) {
+      assert.ok(v.gathering[4].every(id=>!V.person(v,id) || V.person(v,id).age>=18));
+      assert.equal(v.poll.candidates.length,3);
+    }
+    if(age===18 && !restored){
+      const copy=Share.unpack(Share.pack(v));
+      while(V.green(copy).left>14){V.step(copy);V.step(v);}
+      assert.equal(Share.pack(copy),Share.pack(v));
+      restored=true;
+    }
+    if(left===13) {
+      assert.ok(ceremony);
+      const papers=v.poll.papers, tally=V.tally(v);
+      assert.equal(new Set(papers.map(row=>row[0])).size,papers.length);
+      assert.ok(tally[0].votes>0 && v.mayor===tally[0].p.id);
+      assert.equal(V.action(v,tally[0].p),'Taking the mayor’s oath');
+      assert.equal(Share.unpack(Share.pack(v)).mayor,v.mayor);
+      assert.ok(v.news.some(([,text,id,site])=>text.includes('elected mayor') && id===v.mayor && site===0));
+      results.push(V.yearAt(v.gathering[3]-V.pollLength));
+    }
+  }
+  assert.deepEqual(results,[5,10,15,20,25,30,35,40,45,50,55]);
 });

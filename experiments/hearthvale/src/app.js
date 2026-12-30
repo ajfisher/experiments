@@ -168,7 +168,7 @@
   function face(p) {
     const fill = hex(Models.skin[p.first % 4]);
     const hair = p.age >= 65 ? '#c4bdb1' : hex(Models.hair[p.last % 5]);
-    const { robe, hat, beard, trim, hairStyle } = Models.look(p, p.died != null ? V.trade(v, p) : V.role(v, p),V.clothingSeason(p,v.tick));
+    const { robe, hat, beard, trim, hairStyle } = Models.look(p, p.died != null ? V.trade(v, p) : V.role(v, p),V.clothingSeason(p,v.tick),v.mayor===p.id);
     const shirt = hex(robe);
     return `<svg class="face" viewBox="0 0 40 40" aria-hidden="true">
       <path fill="${shirt}" d="M2 42q2-14 18-14t18 14z"/>
@@ -185,8 +185,9 @@
       ${hat === 'straw' ? '<path fill="#dbb066" d="M3 14l8-3 2-7h14l2 7 8 3z"/>' : ''}
     </svg>`;
   }
+  const occupation=p=>(v.mayor===p.id ? 'Mayor · ' : '')+V.role(v,p);
   const row = (p, sub) =>
-    `<button class="row" data-person="${p.id}">${face(p)}<span>${V.name(p)}<small>${sub || V.role(v, p) + ' · Age ' + p.age}</small></span>${icon('next')}</button>`;
+    `<button class="row" data-person="${p.id}">${face(p)}<span>${V.name(p)}<small>${sub || occupation(p) + ' · Age ' + p.age}</small></span>${icon('next')}</button>`;
   const placeButton = (id, sub, jump = false) =>
     `<button class="row" data-${jump ? "place" : "site"}="${id}">${icon('house')}<span>${v.map.sites[id].label}<small>${sub}</small></span>${icon('next')}</button>`;
   function conversation(p) {
@@ -367,18 +368,18 @@
         return;
       }
       title = V.name(p);
-      if (!force && $('activity') && body.dataset.id === p.id + '-' + p.job + '-' + (p.age < 3)) {
+      if (!force && $('activity') && body.dataset.id === p.id + '-' + p.job + '-' + (p.age < 3) + '-' + (v.mayor===p.id)) {
         $('activity').innerHTML = V.action(v, p) + conversation(p);
         if ($('follow'))
           $('follow').innerHTML =
             icon('follow') + (following ? 'Stop following' : 'Follow ' + V.first[p.first]);
-        $('job').textContent = V.role(v, p) + ' · Age ' + p.age;
+        $('job').textContent = occupation(p) + ' · Age ' + p.age;
         const ties = relations(p);
         if (ties !== refresh.ties) $('relations').innerHTML = refresh.ties = ties;
         return;
       }
-      body.dataset.id = p.id + '-' + p.job + '-' + (p.age < 3);
-      html = `<div class="bio">${face(p)}<div><strong id="job">${V.role(v, p)} · Age ${p.age}</strong><small>${V.traits[p.trait]} · ${v.map.sites[p.home].label}</small></div></div>
+      body.dataset.id = p.id + '-' + p.job + '-' + (p.age < 3) + '-' + (v.mayor===p.id);
+      html = `<div class="bio">${face(p)}<div><strong id="job">${occupation(p)} · Age ${p.age}</strong><small>${V.traits[p.trait]} · ${v.map.sites[p.home].label}</small></div></div>
         <div class="status"><i>${icon('people')}</i><span id="activity">${V.action(v, p)}${conversation(p)}</span></div>
         ${
           p.age < 3
@@ -427,6 +428,11 @@
           const guests=v.people.filter(p=>V.attending(v,p)).length;
           history='<h3>'+(layout.label || V.weddingPhase(v) || 'Harvest feast')+'</h3><p>'+
             guests+' of '+v.gathering[4].length+' guests on the green</p>';
+        }
+        if (s.id===0 && v.poll) {
+          const total=v.poll.papers.filter(ballot=>ballot[3]).length;
+          history='<h3>'+V.green(v).label+'</h3><p>'+total+' ballots cast</p>'+
+            V.tally(v).map(({p,votes})=>row(p,(p.id===v.mayor?'Mayor · ':'')+votes+(votes===1?' vote':' votes'))).join('');
         }
         const guest = s.id===V.visitor(v)?.inn.id && V.visitor(v);
         if (guest) history = '<h3>Passing through</h3><p>' + V.name(guest) + ' · ' + guest.occupation +
@@ -508,6 +514,7 @@
       html = `<p>${Land.kinds[v.map.kind]} · ${v.map.pattern} · ${v.map.waterside} · Seed ${v.map.seed}</p>
         <div class="status">${V.fields(v).length} fields · ${V.homes(v).length} cottages · ${Math.round(v.food)} food</div>
         <p>${V.weather(v).summer} · ${V.weather(v).winter}</p><h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
+        ${v.mayor ? '<h3>Mayor</h3>'+row(V.person(v,v.mayor),'Elected by the village') : ''}
         <h3>New village</h3>
         <label for="kind">Landscape</label><select id="kind">${Land.kinds.map((t, i) => `<option value="${i}" ${i === v.map.kind ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <label for="seed">Seed</label><input id="seed" type="number" min="0" max="4294967295" placeholder="Random">

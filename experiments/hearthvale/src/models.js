@@ -845,6 +845,26 @@ const Models = (() => {
       store(b,x,z);
     }
   }
+  function ballotBox(mat) {
+    const b=new Batch(mat);
+    // One oak chest, with three slots approachable from either side.
+    for(const x of [-0.78,0.78]) for(const z of [-0.16,0.16])
+      b.box(timber,x,0.155,z,0.09,0.34,0.09);
+    b.box(0x89512e,0,0.371,0,1.84,0.27,0.46);
+    b.box(lightWood,0,0.518,0,1.91,0.056,0.51);
+    for(const x of [-0.65,0,0.65]){
+      b.box(0x372920,x,0.548,0,0.23,0.008,0.047);
+      for(const z of [-0.238,0.238]){
+        b.box(0x923839,x,0.357,z,0.29,0.25,0.024);
+        b.box(0xf3c764,x,0.371,z,0.103,0.103,0.032,0,0,PI/4);
+      }
+    }
+    for(const x of [-0.87,-0.32,0.32,0.87]) {
+      b.box(0x484036,x,0.389,0,0.043,0.334,0.522);
+      for(const z of [-0.265,0.265]) b.orb(0xe9ab53,x,0.446,z,0.021);
+    }
+    return b.mesh();
+  }
   function maypole(mat) {
     const b=new Batch(mat), ribbons=[0xb54135,0xf4d081,0x357981,0xf8ead5,0xb66886,0x607f43];
     b.pole(timber,0,1.42,0,0.063,2.84,0.046);
@@ -1273,7 +1293,7 @@ const Models = (() => {
     group.userData.site = s.id;
     return group;
   }
-  function look(p, role, season=0) {
+  function look(p, role, season=0, mayor=false) {
     const roll = Land.random(Math.imul(p.id, 191311) + p.first * 475831);
     const height = 0.865 + roll() * 0.285,
       width = 0.755 + roll() * 0.327;
@@ -1298,12 +1318,13 @@ const Models = (() => {
       ...dress,
       height: height * (masculine ? 1.05 : 0.97),
       width,
-      robe,
-      trim,
-      hat,
-      apron,
+      robe:mayor ? 0x982e40 : robe,
+      trim:mayor ? 0xf1c166 : trim,
+      hat:mayor ? 'bonnet' : hat,
+      apron:mayor ? 0 : apron,
+      ...(mayor ? {cut:4,collar:1,sleeve:0,coat:false} : {}),
       beard, hairStyle,
-      skirt,
+      skirt:mayor || skirt,
       masculine,
     };
   }
@@ -1359,8 +1380,8 @@ const Models = (() => {
     }
   }
   const lifeStage = (p) => p.age >= 65 ? 4 : p.age >= 20 ? 3 : p.age >= 18 ? 2 : p.age >= 16 ? 1 : 0;
-  function citizen(p, mat, role, wedding = false, season=0) {
-    const clothes = look(p, role, season);
+  function citizen(p, mat, role, wedding = false, season=0, mayor=false) {
+    const clothes = look(p, role, season, mayor);
     if (wedding) Object.assign(clothes, {
       hat: 'wreath', apron: 0, collar: 1, sleeve: 0, trim: 0xd6ae55,
       robe: p.id < p.partner ? 0x963446 : 0xf2e4bb,
@@ -1416,6 +1437,16 @@ const Models = (() => {
       ]);
       if (collar === 2)
         for (let i = 0; i < 4; i++) chest.orb(brass, 0, 0.095 + 0.032 * i, 0.081, 0.008);
+    }
+    if (mayor && !wedding) {
+      cloth(chest,0x66253a,[[0.135,shoulders+0.041,0.105,0.05],
+        [0.195,shoulders+0.031,0.093],[0.232,0.071,0.062]]);
+      for(let i=-6;i<=6;i++) {
+        const u=i/6;
+        chest.orb(brass,u*0.098,0.152+0.06*u*u,0.11-0.049*u*u,0.009);
+      }
+      chest.orb(brass,0,0.13,0.112,0.027,0.029,0.007);
+      chest.orb(0x367177,0,0.13,0.12,0.011);
     }
     cloth(chest, face, [[0.218, 0.051, 0.038], [0.257, 0.033, 0.034, 0, 0.006],
       [0.305, 0.034, 0.034, 0, 0.014]]);
@@ -1646,7 +1677,14 @@ const Models = (() => {
       item.position.y = -0.16;
       limbs[1].elbow.add(item);
     }
+    const slip=new Batch(mat);
+    slip.box(0xffedc6,0,0,0,0.117,0.015,0.084);
+    slip.orb(0x972b33,0.025,0.012,0,0.017,0.006,0.017);
+    const paper=slip.mesh();
+    paper.visible=false;
+    g.add(paper);
     g.userData = {
+      paper,mayor,
       height,
       width,
       limbs, garment, drapeRest: rest,
@@ -1664,7 +1702,15 @@ const Models = (() => {
     const { height, width, limbs, head, spine, hoe, rod, skirt } = g.userData;
     const { moving, casting, gathering, mourning, working, chatting } = mode;
     const { cup, loaf, sickle, thread, depth, fish } = g.userData;
-    const { lift, meal, work } = mode;
+    const { lift, meal, work, vote, oath } = mode;
+    const paper=g.userData.paper;
+    paper.visible=!!vote && vote.d>=-1.3 && vote.d<0.18;
+    if (paper.visible) {
+      const f=Math.min(1,Math.max(0,1+vote.d/0.65));
+      paper.position.set(0.104*(1-f),0.41+(0.6/height-0.41)*f-0.72*Math.max(0,vote.d),
+        0.214+(0.57/width-0.214)*f);
+      paper.rotation.x=0.91*f;
+    }
     const seated = mode.seated || 0;
     const sitHeight=Land.innTable.top+0.048*g.scale.y;
     g.position.y -= (0.412*g.scale.y-sitHeight)*seated;
@@ -1696,6 +1742,8 @@ const Models = (() => {
     g.userData.garment.rotation.y=figure ? -0.18*figure.turn : moving ? -0.079*stride : 0;
     spine.rotation.x = bend + 0.017 * sin(beat * 0.47);
     if (p.age >= 65) spine.rotation.x += 0.061;
+    if (vote) spine.rotation.x+=vote.reach*0.63;
+    if (oath) spine.rotation.x+=0.23*sin(PI*oath);
     spine.scale.y = 1 + 0.011 * sin(time * 2.7 + p.id);
     spine.rotation.y = moving ? stride * 0.146 : dance ? sway * 0.32 : working ? -0.28 * pull : 0;
     spine.rotation.z = dance ? 0.157 * sway : moving ? cos(phase) * 0.045 : lean;
@@ -1781,6 +1829,16 @@ const Models = (() => {
                   ? -0.53
                   : -0.34 - shift - 0.09 * sway;
       elbow.rotation.z = relaxed || moving ? -0.058 * side : 0;
+      if (vote && side===1) {
+        shoulder.rotation.x=-0.4-1.52*vote.reach;
+        shoulder.rotation.z=0.12;
+        elbow.rotation.x=-0.56+0.44*vote.reach;
+      }
+      if (oath) {
+        shoulder.rotation.z=side*(mode.winner ? 0.26 : 0.6);
+        shoulder.rotation.x=mode.winner ? (side===1 ? -1.72 : -0.08) : -1.57+0.32*sin(time*5+p.id);
+        elbow.rotation.x=mode.winner ? -0.84 : -0.71;
+      }
       if (figure) {
         const {style,accent,energy,lead}=figure;
         const lift=Math.max(0,side*sin(beat))*figure.lift;
@@ -1960,5 +2018,5 @@ const Models = (() => {
     }
     clothPosition.needsUpdate = true;
   }
-  return { Batch, fishingBoat, picnic, horse, fence, feast, maypole, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
+  return { Batch, fishingBoat, picnic, horse, fence, feast, ballotBox, maypole, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();

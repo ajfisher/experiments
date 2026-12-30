@@ -171,6 +171,27 @@ async function run() {
       }
       return;
     }
+    if (process.argv.includes('--poll')) {
+      const V=require('./src/village'), v=V.create();
+      for (const scene of ['vote','oath']) {
+        while (v.tick<700 && !(v.poll && (scene==='vote' ?
+            v.poll.papers.some(p=>p[1]===v.tick && p[3]) : V.green(v).left===10))) V.step(v);
+        assert.ok(v.poll);
+        await visit(origin+'/'+await Share.encode(v));
+        await click('#gathering');
+        await page.waitForTimeout(850);
+        assert.match(await page.innerText('#body'),/ballots cast/);
+        await shot(scene);
+        if (scene==='oath') {
+          await click('[data-person="'+v.mayor+'"]');
+          assert.match(await page.innerText('#job'),/Mayor/);
+          await click('#follow');
+          await page.waitForTimeout(850);
+          await shot('mayor');
+        }
+      }
+      return;
+    }
     if (process.argv.includes('--founding')) {
       const V=require('./src/village'), v=V.create();
       for(let i=0;i<9050;i++){

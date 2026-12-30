@@ -25,7 +25,10 @@ const Share = ((land, sim) => {
         const h = v.houses[id];
         return [h.built, h.keeper, h.improved, h.changed, ...(h.vacant==null ? [] : [h.vacant])];
       }),
-      [v.stock, v.baskets, v.ride, ...(v.foundingDue ? [1] : [])],
+      [v.stock, v.baskets, v.ride],
+      ...(v.mayor || v.poll || v.electionDue || v.foundingDue ? [[
+        v.mayor||0, v.electionDue?1:0, v.foundingDue?1:0, v.poll ? [v.poll.candidates,v.poll.papers] : null,
+      ]] : []),
     ]);
   }
   function check(ok) {
@@ -35,7 +38,7 @@ const Share = ((land, sim) => {
     check(typeof data === 'string' && data.length <= 32000);
     const state = JSON.parse(data),
       legacy = state.length === 10;
-    check(Array.isArray(state) && (legacy || [12, 13, 14, 15].includes(state.length)));
+    check(Array.isArray(state) && (legacy || [12, 13, 14, 15, 16].includes(state.length)));
     const [
       seed,
       kind,
@@ -155,8 +158,10 @@ const Share = ((land, sim) => {
           visible(p.to),
       );
       check(
-        int(p.depart, tick, tick - 100) &&
-          int(p.arrive, tick + 80, p.depart) &&
+        // Back-to-back celebrations can keep somebody on the green for
+        // several years. Bound the journey itself, not the length of the stay.
+        int(p.depart,tick,Math.min(0,tick-100)) &&
+          int(p.arrive, p.depart + 80, p.depart) &&
           int(p.until, tick + 100, Math.max(tick + 1, p.arrive)),
       );
       check(
@@ -184,16 +189,40 @@ const Share = ((land, sim) => {
       check(!p.partner || sim.person(v, p.partner)?.partner === p.id);
       check(p.age >= 3 || (p.from === p.home && p.to === p.home && !p.job && !p.withId));
     }
+    if (state.length===16) {
+      const civic=state[15];
+      check(Array.isArray(civic) && civic.length===4);
+      const [mayor,due,founding,poll]=civic;
+      check(int(mayor,next-1) && (!mayor || sim.person(v,mayor)?.age>=18) && int(due,1) && int(founding,1));
+      if (mayor) v.mayor=mayor;
+      if (due) v.electionDue=true;
+      if (founding) {
+        check(sim.yearAt(tick)%50===0 && !sim.founding(v));
+        v.foundingDue=true;
+      }
+      if (poll!==null) {
+        check(gathering?.[0]==='Mayoral election' && Array.isArray(poll) && poll.length===2);
+        const [candidates,papers]=poll;
+        check(Array.isArray(candidates) && int(candidates.length,3,1) &&
+          candidates.every(id=>int(id,next-1,1)) && new Set(candidates).size===candidates.length);
+        check(Array.isArray(papers) && papers.length<=100 && Array.isArray(gathering[4]) &&
+          papers.every(row=>Array.isArray(row) && row.length===4 && gathering[4].includes(row[0]) &&
+            int(row[1],tick+3,tick-sim.pollLength) && int(row[2],5) &&
+            (row[3]===0 || (row[1]<=tick && candidates.includes(row[3])))) &&
+          new Set(papers.map(row=>row[0])).size===papers.length);
+        v.poll={candidates,papers};
+      }
+    }
     if (gathering !== null) {
       check(Array.isArray(gathering) && gathering.length === 5);
       const [occasion, id, where, end, guests] = gathering;
-      const festival=sim.founding(v);
+      const festival=sim.founding(v) || !!v.poll;
       check(
         (festival ? id===0 && where===0 :
           ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Dancing with', 'Feasting with'].includes(occasion) &&
           sim.relative(v, id)) &&
           built.includes(where) &&
-          int(end, tick + (festival ? sim.festivalLength : occasion === 'Celebrating the wedding of' ? 50 : occasion === 'Feasting with' ? 34 : 23), tick + 1) &&
+          int(end, tick + (v.poll ? sim.pollLength : festival ? sim.festivalLength : occasion === 'Celebrating the wedding of' ? 50 : occasion === 'Feasting with' ? 34 : 23), tick + 1) &&
           Array.isArray(guests) &&
           guests.length <= (festival ? 100 : occasion === 'Celebrating the wedding of' ? 48 : occasion === 'Feasting with' ? 48 : 6) &&
           new Set(guests).size === guests.length &&
@@ -224,7 +253,8 @@ const Share = ((land, sim) => {
       });
     }
     const commerce = state.length >= 15 ? state[14] : [[3, 3], []];
-    check(Array.isArray(commerce) && [2, 3, 4].includes(commerce.length));
+    check(Array.isArray(commerce) && [2,3,4].includes(commerce.length));
+    // Early Founding Day snapshots used a flag after the horse record.
     if (commerce.length===4) {
       check(commerce[3]===1 && sim.yearAt(tick)%50===0 && !sim.founding(v));
       v.foundingDue=true;

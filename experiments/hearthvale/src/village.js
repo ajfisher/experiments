@@ -367,7 +367,7 @@ const Village = ((land) => {
   };
   const goods = (v, i) => ['grain', 'vegetables', v.map.stalls[2].product][i];
   function marketTask(v, p) {
-    if (feast(v) || wedding(v) || founding(v) || p.to !== 0 || p.age < 16 || p.arrive > v.tick || attending(v,p)) return '';
+    if (feast(v) || wedding(v) || founding(v) || v.poll || p.to !== 0 || p.age < 16 || p.arrive > v.tick || attending(v,p)) return '';
     const product = goods(v, 2);
     const seller = {fish:'Fisher', wool:'Shepherd', bread:'Baker', pottery:'Quarry worker', herbs:'Forester'};
     if (role(v,p) === seller[product]) return 'Selling ' + product;
@@ -385,7 +385,7 @@ const Village = ((land) => {
       v.food = Math.min(150, v.food + 0.5);
       v.baskets.splice(v.baskets.indexOf(order), 1);
     }
-    if (feast(v) || wedding(v) || founding(v) || p.to !== 0 || p.age < 16 || invited(v, p) || order) return;
+    if (feast(v) || wedding(v) || founding(v) || v.poll || p.to !== 0 || p.age < 16 || invited(v, p) || order) return;
     const lot = delivery(v, p);
     if (lot != null) {
       v.stock[lot] = Math.min(12, v.stock[lot] + 3);
@@ -402,6 +402,73 @@ const Village = ((land) => {
   const feast = v=>v.gathering?.[0]==='Feasting with';
   const founding = v=>v.gathering?.[0]==='Founding Day';
   const festivalLength=44;
+  const pollLength=52;
+  // Each adult can vote once. Familiarity, affection and shared work
+  // influence the vote. The private draw also breaks ties reproducibly.
+  function startPoll(v) {
+    const adults=v.people.filter(p=>p.age>=18);
+    if (!adults.length) return;
+    const standing=p=>adults.reduce((n,q)=>n+(q.links.find(([id])=>id===p.id)?.[1]||0),0);
+    const nearby=adults.filter(p=>p.id!==v.ride?.[0] &&
+      Math.max(0,p.arrive-v.tick)+Math.ceil(v.map.routes[p.to][0].length/1.65)<pollLength-16);
+    const candidates=(nearby.length ? nearby : adults).map(p=>[p.id,standing(p)])
+      .sort((a,b)=>b[1]-a[1]).slice(0,3).map(row=>row[0]);
+    v.poll={candidates,papers:[]};
+    gather(v,'Mayoral election',null,0);
+    note(v,'The villagers opened the ballot for mayor on the Market green.',0,0);
+  }
+  function tally(v) {
+    return v.poll.candidates.map(id=>({
+      p:person(v,id),votes:v.poll.papers.filter(row=>row[3]===id).length,
+    })).filter(row=>row.p).sort((a,b)=>b.votes-a.votes);
+  }
+  function ballot(v,p,t) {
+    const paper=v.poll?.papers.find(row=>row[0]===p.id);
+    if (!paper) return null;
+    const [,cast,slot]=paper;
+    const d=t-cast;
+    if (d< -3 || d>2) return null;
+    const f=ease(Math.min((d+3)/2.35,(2-d)/1.65));
+    return {x:(slot%3-1)*0.65,z:slot<3 ? 0.57 : -0.57,
+      approach:f*f*(3-2*f),reach:ease(1-Math.abs(d)*1.7),d};
+  }
+  function conductPoll(v) {
+    const {candidates,papers}=v.poll;
+    const left=v.gathering[3]-v.tick;
+    // Six places at the ballot chest. Give each wave time to come
+    // forward, put the papers through the slots and step away.
+    if (left<=48 && left>=18 && left%2===0) {
+      let slot=0;
+      for (const p of v.people) {
+        if (p.age<18 || !attending(v,p) || papers.some(row=>row[0]===p.id)) continue;
+        papers.push([p.id,v.tick+3,slot++,0]);
+        if (slot===6) break;
+      }
+    }
+    for (const paper of papers) if (paper[1]===v.tick) {
+      const p=person(v,paper[0]);
+      if (!p || !attending(v,p)) continue;
+      const draw=land.random(Math.imul(p.id,29881)^v.map.seed^v.gathering[3]);
+      let best=-Infinity;
+      for (const id of candidates) {
+        const q=person(v,id);
+        if (!q) continue;
+        const score=(p.links.find(link=>link[0]===id)?.[1]||0)+draw()*2.5+
+          (p.home===q.home ? 1 : 0)+(p.job && p.job===q.job ? 0.8 : 0)+(p.trait===q.trait ? 0.4 : 0);
+        if (score>best) { best=score; paper[3]=id; }
+      }
+    }
+    if (left===13) {
+      const winner=tally(v).find(row=>row.votes>0);
+      if (!winner) {
+        v.electionDue=true;
+        return;
+      }
+      v.mayor=winner.p.id;
+      note(v,name(winner.p)+' was elected mayor with '+winner.votes+
+        (winner.votes===1?' vote':' votes')+' on the Market green.',v.mayor,0);
+    }
+  }
   function anniversary(v) {
     return yearAt(v.gathering[3]-festivalLength);
   }
@@ -421,6 +488,14 @@ const Village = ((land) => {
   // Derive each transition from the shared event clock. The market
   // folds first, then the tables are laid. Reverse that order at dusk.
   function green(v,t=v.tick) {
+    if (v.poll) {
+      const left=v.gathering[3]-t, age=pollLength-left;
+      const ceremony=left<=13 && left>7;
+      const label=age<5 ? 'Mayoral election' : left>14 ? 'Casting ballots' :
+        left>13 ? 'Counting the votes' : left>7 ? 'Mayor’s ceremony' : 'Closing the election';
+      return {age,left,label,ceremony,market:1-ease(Math.min(age,left)/2.6),tables:[],cover:0,
+        arch:ease(Math.min(age-2,left-2)/2)};
+    }
     if (founding(v)) {
       const left=v.gathering[3]-t, age=festivalLength-left;
       return {age,left,market:1-ease(Math.min(age,left)/2.6),tables:[],cover:0,
@@ -453,7 +528,7 @@ const Village = ((land) => {
     const layout=green(v);
     for (let i=start;i<ids.length;i++) {
       const slot=wedding(v) ? weddingSpot(v,party[i],v.tick+9) :
-        founding(v) ? festivalSpot(i,ids.length,0) : feast(v) ? chairAt(layout,i) : {x:Math.sin(i*2*Math.PI/ids.length),z:Math.cos(i*2*Math.PI/ids.length)};
+        v.poll ? festivalSpot(i+24,ids.length+24,0) : founding(v) ? festivalSpot(i,ids.length,0) : feast(v) ? chairAt(layout,i) : {x:Math.sin(i*2*Math.PI/ids.length),z:Math.cos(i*2*Math.PI/ids.length)};
       open.push({i,angle:bearing(slot)});
     }
     const lane=p=>v.map.routes[p.to || p.from][0].path;
@@ -571,6 +646,12 @@ const Village = ((land) => {
     }
     if (p.arrive > v.tick) return 'Walking to ' + (grave ? 'the graveyard' : place(v, p).label);
     if (attending(v, p)) {
+      if (v.poll) {
+        const vote=ballot(v,p,v.tick);
+        if (vote) return vote.d<0 ? 'Approaching the ballot box' : vote.d===0 ? 'Casting a ballot' : 'Returning to the crowd';
+        if (green(v).ceremony) return v.mayor===p.id ? 'Taking the mayor’s oath' : 'Cheering the mayor';
+        return v.poll.papers.some(row=>row[0]===p.id) ? 'Watching the election' : 'Waiting to vote';
+      }
       if (founding(v)) return danceStep(v,p,v.tick)!=null ? 'Dancing on Founding Day' :
         p.exit!=null ? 'Leaving the celebrations' : 'Gathering for Founding Day';
       const stage=green(v).label;
@@ -844,10 +925,10 @@ const Village = ((land) => {
   const attending = (v, p) => invited(v, p) && p.to === v.gathering[2] && p.arrive <= v.tick;
   function gather(v, kind, subject, site) {
     if (v.gathering) return;
-    const festival=kind==='Founding Day';
+    const festival=kind==='Founding Day' || kind==='Mayoral election';
     const family = festival ? [] : kin(v, subject).map(([q]) => q.id);
     const guests = v.people.filter((q) => {
-      if (q.age < 3) return false;
+      if (q.age < (v.poll ? 18 : 3)) return false;
       if (kind !== 'Dancing with' || q === subject) return true;
       const affinity = q.links.find(([id]) => id === subject.id)?.[1] || 0;
       return affinity >= 0 && roll(v) < (affinity > 0 || q.trait === 0 ? 0.8 : 0.35);
@@ -868,7 +949,7 @@ const Village = ((land) => {
     const harvest=kind==='Feasting with';
     const party = festival ? guests : marriage ? guests.slice(0,48) : guests.slice(0, harvest ?
       Math.min(48,guests.length,Math.max(12,Math.floor(v.food*0.67))) : 6);
-    const finish = v.tick + (festival ? festivalLength : marriage ? 50 : harvest ? 34 : 23);
+    const finish = v.tick + (v.poll ? pollLength : festival ? festivalLength : marriage ? 50 : harvest ? 34 : 23);
     const ids = party.map((p) => p.id);
     v.gathering = [kind, festival ? 0 : subject.id, site, finish, ids];
     if (site===0) arrange(v,party);
@@ -1071,6 +1152,7 @@ const Village = ((land) => {
       if (q.partner === p.id) q.partner = 0;
     }
     if (v.gathering?.[1] === p.id) v.gathering = null;
+    if (v.mayor===p.id) delete v.mayor;
     if (p.age >= p.span) {
       const { id, first, last, home, age, trade, trait, partner, parents } = p;
       const memorial = { id, first, last, home, age, trade, trait, partner, parents, died: v.tick };
@@ -1256,7 +1338,11 @@ const Village = ((land) => {
     if (wedding(v) && v.gathering[3] - v.tick === 15)
       v.food = Math.max(0, v.food - 0.18 * v.gathering[4].length);
     if (v.gathering?.[2]===0 && v.gathering[3]-v.tick===7) disperse(v);
-    if (v.gathering && v.gathering[3] <= v.tick) v.gathering = null;
+    if (v.gathering && v.gathering[3] <= v.tick) {
+      v.gathering=null;
+      delete v.poll;
+    }
+    if (v.tick%60===15 && yearAt(v.tick)%5===0) v.electionDue=true;
     // Honour a gathering already in progress, even across a save/reload.
     if (v.tick%60===0 && yearAt(v.tick)%50===0) v.foundingDue=true;
     if (v.foundingDue && !v.gathering) {
@@ -1265,6 +1351,11 @@ const Village = ((land) => {
       note(v,v.map.name+' marked Founding Day in Year '+yearAt(v.tick)+
         ' with a ribbon dance on the Market green.',0,0);
     }
+    if (v.electionDue && !v.gathering) {
+      delete v.electionDue;
+      startPoll(v);
+    }
+    if (v.poll) conductPoll(v);
     for (const p of v.people) {
       if (p.age < 3) {
         p.depart = p.arrive = v.tick;
@@ -1529,7 +1620,8 @@ const Village = ((land) => {
         // opening instead of cutting across the other dancers or vows.
         const guest=()=>{
           const phase=2*Math.PI*index/ids.length+age*0.69;
-          const dest=founding(v) ? festivalSpot(index,ids.length,age) :
+          const dest=v.poll ? festivalSpot(index+24,ids.length+24,0) :
+            founding(v) ? festivalSpot(index,ids.length,age) :
             wedding(v)?weddingSpot(v,p,t):{x:Math.sin(phase),z:Math.cos(phase)};
           const join=ease(Math.min(elapsed+1.7,age)/2.65);
           const theta=turnTo(outside,bearing(dest),join);
@@ -1553,6 +1645,16 @@ const Village = ((land) => {
         } else {
           dest=guest();
           moving=elapsed<1.2 || weddingPhase(v)==='Procession' && layout.left<34;
+        }
+        if (v.poll) {
+          const vote=ballot(v,p,t);
+          const takingOffice=layout.ceremony && p.id===v.mayor;
+          if (vote || takingOffice) {
+            const mix=vote ? vote.approach : ease((13-layout.left)/1.9);
+            dest.x+=((vote?.x ?? 0)-dest.x)*mix;
+            dest.z+=((vote?.z ?? 0.83)-dest.z)*mix;
+            moving=mix<1;
+          }
         }
         angle=Math.atan2(dest.x-x,dest.z-z);
         const blend=(elapsed>=0?1:enter)*depart*ease(age/1.6);
@@ -1614,7 +1716,7 @@ const Village = ((land) => {
     visitor, parish, mounted, saddle, mountPose, smithing,
     delivery, marketTask,
     innSeat, sitAt, interaction,
-    founding, festivalLength, danceStep, danceFigure, vows, weddingPhase, weddingSpot, green, chairAt,
+    ballot, tally, pollLength, founding, festivalLength, danceStep, danceFigure, vows, weddingPhase, weddingSpot, green, chairAt,
     newlywed,
     seasons,
     weather, seasonAt,
