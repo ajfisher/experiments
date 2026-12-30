@@ -39,7 +39,7 @@ function valleyView(canvas, onPick, onPan) {
   drift.frustumCulled = false;
   scene.add(drift);
   const ramp = (a, b, t) => T.MathUtils.smoothstep(t, a, b);
-  function seasonsEffect(t, clock, cold) {
+  function seasonsEffect(t, clock, cold, wind) {
     const year = t % 60;
     const fall = ramp(34, 41, year) * (1 - ramp(44, 47, year));
     const snow = (0.71+cold*0.29)*ramp(45, 50, year) * (1 - ramp(56, 60, year));
@@ -64,9 +64,9 @@ function valleyView(canvas, onPick, onPan) {
       const phase = i + clock * (winter ? 1.35 : 2.4);
       const fraction = (source[i + 1] + clock * (winter ? 0.155 : 0.235)) % 1;
       const x = (source[i] - 0.5) * 40;
-      flakes[i] = x + Math.sin(phase) * 0.32 + fraction * 0.91;
+      flakes[i] = x + Math.sin(phase) * 0.32 + fraction * wind.x;
       flakes[i + 1] = (1 - fraction) * (winter ? 10 : 4.6) + 0.58;
-      flakes[i + 2] = (source[i + 2] - 0.5) * 40 + 0.22 * Math.cos(phase);
+      flakes[i + 2] = (source[i + 2] - 0.5) * 40 + 0.22 * Math.cos(phase) + fraction * wind.z;
     }
     weather.setDrawRange(0, count);
     weather.attributes.position.needsUpdate = true;
@@ -499,7 +499,8 @@ function valleyView(canvas, onPick, onPan) {
       .lerp(new T.Color(0x76ff93), season === 0 ? 1 : season === 1 ? 1 - fraction : 0);
     const transition = changed ? 1 : k * 0.24;
     const {warmth,cold}=V.weather(v,t);
-    seasonsEffect(t, clock, cold);
+    const wind = Land.breeze(v.map.seed, clock);
+    seasonsEffect(t, clock, cold, wind);
     for (const [i, m] of [mat.ground, mat.leaves, mat.grass, sun].entries())
       m.color.lerp(new T.Color(scheme[i]), transition);
     if (v.map.kind === 1) sun.color.lerp(new T.Color(0xfff5f1), 0.42);
@@ -830,10 +831,16 @@ function valleyView(canvas, onPick, onPan) {
     for (const [id, g] of buildings) {
       for (const child of g.children) if (child.material===wash) child.material=mat.solid;
       if (!g.userData.smoke) continue;
+      // Sprites inherit the cottage rotation. Undo it for the drift alone
+      // so even houses on opposite sides of the lane agree on the wind.
+      const c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y);
+      const dx = wind.x * c - wind.z * s, dz = wind.x * s + wind.z * c;
+      const [x, y, z] = g.userData.chimney;
       for (const [j, sprite] of g.userData.smoke.entries()) {
         const u = (clock * 0.28 + j / 6 + id * 0.93) % 1;
-        const [x, y, z] = g.userData.chimney;
-        sprite.position.set(x + u * u * 0.86, y + u * 1.73, z + Math.sin(u * 4 + id) * u * 0.23);
+        const drift = u * u;
+        const curl = 0.07 * drift * Math.sin(u * 5 + id + clock * 0.54);
+        sprite.position.set(x + dx * drift - dz * curl, y + u * 1.73, z + dz * drift + dx * curl);
         sprite.scale.setScalar(0.2 + u * 0.74);
       }
     }

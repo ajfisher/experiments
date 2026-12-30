@@ -104,6 +104,8 @@ arable land than river valleys. The coast has a fishing pier in place of a
 woodland crossing. New highland settlements work a quarry across the bridge.
 Fishers cast from the coastal pier or from a platform along the bridge.
 Trees shed leaves through late autumn and snow settles in winter.
+Chimney smoke, leaves and snow follow a slowly turning breeze. Watch
+the smoke rise straight up when the air grows still.
 Seeds vary the street plan, meanders, tributaries and slopes. Try river
 valley seed 3 for riverside rows or 27 for a long street. Earlier saves retain
 plot IDs. Buildings may shift slightly to clear roads and bridge landings.

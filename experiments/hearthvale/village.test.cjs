@@ -1408,3 +1408,25 @@ test('a gap in the local chronicle has a labelled span between surviving decades
     {start:151,end:210,gap:true}, {start:211,end:220},
   ]);
 });
+
+test('the village breeze turns gently, with quiet spells across different landscapes', () => {
+  for (const seed of [1729,0,999,4294967295]) {
+    let calm = 0, windy = 0;
+    let prev = Land.breeze(seed,0);
+    const quadrants = new Set();
+    for (let i=1; i<=3000; ++i) {
+      const wind = Land.breeze(seed,i/10);
+      const speed = Math.hypot(wind.x,wind.z);
+      if (speed===0) calm++;
+      if (speed>0.6) {
+        windy++;
+        quadrants.add([Math.sign(wind.x),Math.sign(wind.z)].join());
+      }
+      assert.ok(Math.hypot(wind.x-prev.x,wind.z-prev.z)<0.023);
+      assert.deepEqual(wind, Land.breeze(seed,i/10));
+      prev=wind;
+    }
+    assert.ok(calm>250 && windy>1100);
+    assert.equal(quadrants.size,4);
+  }
+});

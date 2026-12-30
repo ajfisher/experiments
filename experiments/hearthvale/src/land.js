@@ -2,6 +2,16 @@
 // in miniature units. Only the seed and landscape need to travel with a save.
 const Land = (() => {
   const { sin, cos, PI, hypot, atan2 } = Math;
+  // All roofs share this horizontal breeze. The animation clock holds
+  // still on pause and keeps the changes gradual even at fast forward.
+  function breeze(seed, clock) {
+    const phase = (seed % 997) * 2 * PI / 997;
+    const angle = phase + clock * 0.045 + 0.91 * sin(phase + clock * 0.057);
+    const wave = cos(clock / 11 + (seed % 17) * 0.06);
+    const f = Math.max(0, Math.min(1, (wave + 0.88) / 1.26));
+    const strength = f * f * (3 - 2 * f) * (0.97 + 0.19 * sin(phase + clock * 0.21));
+    return { x: strength * cos(angle), z: strength * sin(angle) };
+  }
   const kinds = ['River valley', 'Pine highlands', 'Sheltered coast'];
   const names = [
     'Alder',
@@ -1013,6 +1023,6 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
+  return { make, breeze, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
 })();
 if (typeof module !== 'undefined') module.exports = Land;

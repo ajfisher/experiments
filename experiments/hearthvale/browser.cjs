@@ -36,6 +36,13 @@ async function run() {
         return route.abort();
       }
       const file=path.join(process.env.EXPERIMENT_OUTPUT || 'dist', 'index.html');
+      if (process.argv.includes('--smoke')) return route.fulfill({
+        body:fs.readFileSync(file,'utf8')
+          .replace('v.tick + fraction, dt, clock, selection','v.tick + fraction, dt, window.windClock ?? 0, selection')
+          .replace('    paint(scene, camera, v.map, radius);',
+            '    paint(scene, camera, v.map, radius); window.plumes = { buildings, clock };'),
+        contentType:'text/html',
+      });
       // Frame each passing animal using the real landscape and clock.
       if (process.argv.includes('--wildlife')) return route.fulfill({
         body:fs.readFileSync(file,'utf8').replace('    paint(scene, camera, v.map, radius);',
@@ -353,6 +360,35 @@ async function run() {
       const riding=()=>v.people.find(p=>V.saddle(v,p,v.tick)===1 && p.arrive-v.tick>2);
       find(riding);
       await show('saddle',null,riding());
+      return;
+    }
+    if (process.argv.includes('--smoke')) {
+      const V=require('./src/village'), Land=require('./src/land'), v=V.create();
+      while (v.tick<3600) V.step(v);
+      await visit(origin+'/'+await Share.encode(v));
+      for (const [time,name] of [[0,'breeze'],[Math.PI*11-(v.map.seed%17)*0.66,'calm'],[68,'turn']]) {
+        await page.evaluate(t=>window.windClock=t,time);
+        await page.waitForFunction(t=>window.plumes?.clock===t,time);
+        const samples = await page.evaluate(() => {
+          const offsets=[];
+          for (const g of window.plumes.buildings.values()) {
+            if (!g.userData.smoke) continue;
+            const origin = g.localToWorld(new THREE.Vector3(...g.userData.chimney));
+            const highest = g.userData.smoke.reduce((a,b) => a.position.y>b.position.y ? a : b);
+            const delta = highest.getWorldPosition(new THREE.Vector3()).sub(origin);
+            offsets.push([delta.x,delta.z,g.rotation.y]);
+          }
+          return offsets;
+        });
+        assert.ok(samples.length>=7 && new Set(samples.map(s=>s[2])).size>=2);
+        const wind=Land.breeze(v.map.seed,time);
+        for (const [x,z] of samples) {
+          if (name==='calm') assert.ok(Math.hypot(x,z)<1e-6);
+          else assert.ok((x*wind.x+z*wind.z)/(Math.hypot(x,z)*Math.hypot(wind.x,wind.z))>0.995);
+        }
+        console.log('Verified',samples.length,'chimneys at',time);
+        await shot(name);
+      }
       return;
     }
     if (process.argv.includes('--almanac')) {
