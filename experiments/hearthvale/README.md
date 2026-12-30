@@ -32,8 +32,9 @@ them, their grave or the former home of someone in the parish register. The cloc
 ## Look around
 
 Choose **?** and **Take a village walk** for a four-stop introduction.
-Visit the working windmill and follow a resident of this village. You can
-inspect a person or building on the way. Close the details to return to
+At the windmill, practise turning the view, panning, zooming and selecting.
+Each action gets a tick as you try it. Continue at any time to follow a
+resident of the village. You can inspect a person or building on the way. Close the details to return to
 the same stop. Skip the walk at any time or repeat it from the Field guide.
 
 Drag to orbit, scroll to zoom and hold Space and drag to pan. Right-drag and Shift-drag also pan. Two fingers

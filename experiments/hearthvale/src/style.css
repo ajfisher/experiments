@@ -490,6 +490,26 @@ h3:first-child {
 }
 .walk-title svg { width: 40px; height: 40px; }
 .walk-title svg:not(.face) { filter: drop-shadow(0 1px 1px #854d2759); }
+.practice {
+  padding: 0;
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.practice li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 22px 58px 1fr;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.practice span { color: #456135; font: bold 17px Georgia, serif; }
+.practice strong { color: var(--gold); font-family: Bitter, Georgia, serif; }
+@media (max-height: 760px), (max-width: 520px) {
+  .walk:has(.practice) p { display: none; }
+  .practice { font-size: 13px; margin-bottom: 4px; }
+  .practice li { grid-template-columns: 19px 49px 1fr; padding: 3px 0; }
+  .practice span { font-size: 15px; }
+}
 #resumeGuide {
   flex-shrink: 0;
   border-top: 1px solid #a88956;

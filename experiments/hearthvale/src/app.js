@@ -122,12 +122,21 @@
     historyStack = [],
     detour = null,
     seen = v.news[0]?.[0] || 0;
+  const tried = new Set();
+  function practice(action) {
+    if (panel !== 'tour' || selection.step !== 1 || tried.has(action)) return;
+    tried.add(action);
+    const mark = $('practice-' + action);
+    mark.textContent = '✓';
+    mark.setAttribute('aria-label','Tried');
+  }
   let view;
   try {
     view = valleyView(
       $('scene'),
       (selection) => {
         if (!arrival.hidden) return;
+        if (selection) practice('Select');
         if (selection?.person) inspect(selection.person);
         else if (selection) site(selection.site);
         else if (panel !== 'tour') dismiss();
@@ -136,6 +145,7 @@
         following = false;
         refresh();
       },
+      practice,
     );
   } catch (e) {
     $('loading').textContent = 'Hearthvale needs a browser with WebGL enabled.';
@@ -226,6 +236,7 @@
   // Use real people and places from the active village, without issuing
   // orders or changing playback. A walk can be left at any point.
   function walk(step=0,person=null) {
+    if (step === 0) tried.clear();
     const subject = { step };
     if (step === 1) subject.site = v.built.includes(v.map.newMill) ? v.map.newMill : v.map.oldMill;
     if (step === 2) {
@@ -490,7 +501,7 @@
           'Watch families grow, tend fields and build homes on their own. At 1× a year takes a minute. Use the clock below to pause or speed up.',
           'Visit the windmill'],
         [icon('compass'), 'Look around the mill',
-          'Drag to turn the view. Scroll or pinch to move closer. The compass brings you home. Choose a roof or open Buildings to see who works there.',
+          'Try turning the sails into view. Hold Space and drag to pan, or use the right mouse button. Press C to return to the village.',
           'Meet a neighbour'],
         [guide ? face(guide) : icon('people'), guide ? V.name(guide) : 'Village life',
           'Choose someone on a path or in Villagers, then Follow to walk with them. Use Encourage to suggest a fishing trip or a dance. They decide when.',
@@ -501,6 +512,12 @@
       ][step];
       html = `<div class="walk"><div class="walk-title">${art}<strong>${heading}</strong></div>
         <p>${description}</p>
+        ${step === 1 ? `<ul class="practice">${[
+          ['Look','Drag or use the arrow keys'],
+          ['Pan','WASD, Shift-drag or two fingers'],
+          ['Zoom','Scroll, pinch or press + or −'],
+          ['Select','Click or tap a roof or villager'],
+        ].map(([action,hint]) => `<li><span id="practice-${action}" aria-label="${tried.has(action) ? 'Tried' : 'Try'}">${tried.has(action) ? '✓' : '○'}</span><strong>${action}</strong>${hint}</li>`).join('')}</ul>` : ''}
         <button class="primary" id="walkNext">${next}${icon('next')}</button>
         <button id="walkExit">${step===3 ? 'Open Chronicle' : 'Skip the walk'}</button></div>`;
     } else if (panel === 'person') {
@@ -1030,8 +1047,11 @@
       arrowleft: [-0.18, 0],
       arrowright: [0.18, 0],
     };
-    if (pan[key]) view.pan(...pan[key]);
-    if (orbit[key]) view.rotate(...orbit[key]);
+    if (pan[key] || orbit[key]) {
+      e.preventDefault();
+      if (pan[key]) view.pan(...pan[key]);
+      else view.rotate(...orbit[key]);
+    }
   };
   let last = performance.now();
   // Limit idle GPU work on high refresh rate displays.

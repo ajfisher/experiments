@@ -475,13 +475,23 @@ async function run() {
       await shot('walk-welcome');
       await click('#walkNext');
       await page.waitForTimeout(850);
+      await page.keyboard.press('w');
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('-');
+      assert.equal(await page.locator('.practice [aria-label="Tried"]').count(),3);
       await shot('walk-mill');
+      await page.setViewportSize({width:320,height:640});
+      await shot('walk-controls');
+      assert.ok(await page.locator('#walkNext').evaluate(b =>
+        b.getBoundingClientRect().bottom <= b.closest('#body').getBoundingClientRect().bottom));
+      await page.setViewportSize({width:1440,height:900});
       await click('#places');
       await click('#body [data-place]');
       await click('#back');
       assert.match(await page.innerText('#heading'),/Buildings/);
       await click('#close');
       assert.match(await page.innerText('#heading'),/2 of 4/);
+      assert.equal(await page.locator('.practice [aria-label="Tried"]').count(),3);
       await click('#roster');
       await click('[data-person]');
       await click('#follow');

@@ -1,4 +1,4 @@
-function valleyView(canvas, onPick, onPan) {
+function valleyView(canvas, onPick, onPan, onMove) {
   const T = THREE,
     V = Village;
   const renderer = new T.WebGLRenderer({
@@ -362,6 +362,7 @@ function valleyView(canvas, onPick, onPan) {
     frameSubject(target,s);
   }
   function pan(dx, dz) {
+    if (dx || dz) onMove('Pan');
     if (focus) {
       focus = null;
       onPan();
@@ -374,9 +375,11 @@ function valleyView(canvas, onPick, onPan) {
     target.y = Math.max(0.4, village.map.ground(target.x, target.z) + 0.51);
   }
   function magnify(k) {
+    if (k !== 1) onMove('Zoom');
     zoom = clamp(zoom * k, 2.35, 95);
   }
   function rotate(x, y) {
+    if (x || y) onMove('Look');
     yaw += x;
     pitch = clamp(pitch + y, 0.13, 1.47);
   }
