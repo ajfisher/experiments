@@ -54,6 +54,21 @@ async function run() {
       await page.evaluate(() => document.fonts.ready);
     };
     const click = (id) => page.locator(id).first().click();
+    if (process.argv.includes('--sky')) {
+      const V=require('./src/village');
+      for(const kind of [2,1]){
+        const v=V.create(1729,kind);
+        await visit(origin+'/'+await Share.encode(v));
+        const dx=Math.atan2(Math.sin(v.map.entry-Math.PI/2),Math.cos(v.map.entry-Math.PI/2))/0.006;
+        await page.mouse.move(720,520);
+        await page.mouse.down();
+        await page.mouse.move(720+dx,350,{steps:5});
+        await page.mouse.up();
+        await page.waitForTimeout(950);
+        await shot('sky-'+kind);
+      }
+      return;
+    }
     if (process.argv.includes('--town')) {
       const V=require('./src/village'), v=V.create();
       for (let i=0;i<10000;i++) V.step(v);

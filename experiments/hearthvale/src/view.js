@@ -725,7 +725,7 @@ function valleyView(canvas, onPick, onPan) {
       }
       ray.far = Infinity;
     }
-    paint(scene, camera);
+    paint(scene, camera, v.map, radius);
     return angle;
   }
   return { render, follow, locate, tag, reset, magnify, rotate, pan };

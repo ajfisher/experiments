@@ -24,6 +24,8 @@ function watercolour(renderer) {
     depthTest: false,
     depthWrite: false,
     uniforms: {
+      eye: {value:new T.Vector4()},
+      region: {value:new T.Vector2()},
       toWorld: { value: toWorld },
       toClip: { value: toClip },
       depthMap: { value: target.depthTexture },
@@ -40,6 +42,42 @@ function watercolour(renderer) {
     fragmentShader: `
       uniform sampler2D paint,paper,depthMap;
       uniform mat4 toWorld,toClip;
+      uniform vec4 eye;
+      uniform vec2 region;
+      // The sky is sampled by bearing and elevation. Unlike a far clipping
+      // plane, distant cloud banks keep their shape as the camera turns.
+      vec3 skyline(vec3 ray) {
+        vec2 dir=normalize(ray.xz+vec2(0.00001));
+        float h=ray.y;
+        // Wrap noise around a circle, with altitude along its radius.
+        // This avoids a seam or directional streaks at any compass bearing.
+        vec2 uv=dir*(.027+h*.067)+region.y;
+        uv+=(texture2D(paper,uv*2.1).xy-.5)*.00165;
+        vec4 large=texture2D(paper,uv);
+        vec4 mid=texture2D(paper,uv*3.4);
+        vec4 small=texture2D(paper,uv*10.7);
+        vec4 dust=texture2D(paper,uv*51.);
+        float cloud=.56*large.x+.26*mid.z+.14*small.w+.04*dust.y;
+        vec3 blue=mix(vec3(.99,.913,.758),vec3(.52,.725,.85),smoothstep(-.07,.28,h));
+        float sun=pow(max(0.,dot(ray,normalize(vec3(-.76,.32,.54)))),7.);
+        blue+=vec3(.16,.099,.04)*sun;
+        vec3 white=mix(vec3(.735,.772,.825),vec3(1.,.985,.93),smoothstep(.39,.63,cloud+.26*h));
+        vec3 c=mix(blue,white,smoothstep(.41,.60,cloud)*smoothstep(-.01,.14,h));
+        vec4 rise=texture2D(paper,dir*.013+region.y);
+        vec4 ridge=texture2D(paper,dir*.053+region.y);
+        float coast=region.x==2. ? smoothstep(.45,.84,-dir.x) : 0.;
+        float hills=(region.x==1. ? .24:.14)*(1.-.51*coast);
+        float farLine=(rise.r*.87+ridge.b*.2+.029*dust.x)*hills-.018;
+        float nearLine=(rise.g*.63+ridge.a*.16+.036*small.g)*hills-.028;
+        c=mix(c,vec3(.675,.754,.795)+.047*(mid.g-.5),1.-smoothstep(farLine-.006,farLine+.002,h));
+        c=mix(c,vec3(.516,.657,.689)+.068*mid.r,1.-smoothstep(nearLine-.003,nearLine+.002,h));
+        float low=.008*ridge.r+.016*rise.a-.021;
+        c=mix(c,vec3(.54,.644,.589)+.055*small.b,(1.-coast)*(1.-smoothstep(low-.002,low+.003,h)));
+        vec3 sea=mix(vec3(.415,.638,.692),vec3(.82,.858,.835),smoothstep(-.22,0.,h));
+        sea+=.06*(texture2D(paper,vec2(dir.y*.16,h*2.6)).b-.5);
+        c=mix(c,sea,coast*(1.-smoothstep(-.011,-.008,h)));
+        return c+.037*(small.x-.5)+.026*(dust.a-.5);
+      }
       uniform vec2 pixel;
       varying vec2 coord;
       vec3 colour(vec2 pos){
@@ -57,6 +95,13 @@ function watercolour(renderer) {
         float depth=texture2D(depthMap,coord).x;
         vec4 visible=toWorld*vec4(vec3(coord,depth)*2.-1.,1.);
         vec3 world=visible.xyz/visible.w;
+        float farFade=smoothstep(eye.w+22.,eye.w+48.,1./visible.w);
+        vec3 sky=vec3(0.);
+        if (farFade>0.) sky=skyline(normalize(world-eye.xyz));
+        if (depth>.999999) {
+          gl_FragColor=vec4(sky,1.);
+          return;
+        }
         vec2 field=(world.xz+world.y*vec2(.71,-.87))/256.;
         vec4 grain=texture2D(paper,field*92.)-.5;
         vec4 fleck=texture2D(paper,field*12.)-.5;
@@ -102,11 +147,13 @@ function watercolour(renderer) {
         // Reserve the colour of the paper for the brightest spots. The
         // camera already provides aerial perspective beyond the subject.
         c=mix(c,vec3(1.,.981,.93),.33*smoothstep(.76,1.,value));
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(mix(c,sky,farFade),1.);
       }`,
   });
   page.add(new T.Mesh(new T.PlaneGeometry(2, 2), material));
-  return (scene, camera) => {
+  return (scene, camera, map, radius) => {
+    material.uniforms.eye.value.set(...camera.position.toArray(),radius);
+    material.uniforms.region.value.set(map.kind,(map.seed%193)/193);
     const { width, height } = renderer.domElement;
     if (target.width !== width || target.height !== height) {
       target.setSize(width, height);
