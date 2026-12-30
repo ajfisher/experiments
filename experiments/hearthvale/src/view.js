@@ -39,11 +39,11 @@ function valleyView(canvas, onPick, onPan) {
   drift.frustumCulled = false;
   scene.add(drift);
   const ramp = (a, b, t) => T.MathUtils.smoothstep(t, a, b);
-  function seasonsEffect(t, clock) {
+  function seasonsEffect(t, clock, cold) {
     const year = t % 60;
     const fall = ramp(34, 41, year) * (1 - ramp(44, 47, year));
-    const snow = ramp(45, 50, year) * (1 - ramp(56, 60, year));
-    const frost = ramp(45, 54, year) * (1 - ramp(57, 60, year));
+    const snow = (0.71+cold*0.29)*ramp(45, 50, year) * (1 - ramp(56, 60, year));
+    const frost = (0.76+cold*0.24)*ramp(45, 54, year) * (1 - ramp(57, 60, year));
     const density = 1 - ramp(36, 47, year) + ramp(56, 60, year);
     const geo = landscape.leaves;
     geo.setDrawRange(0, 6 * Math.floor((geo.index.count * density) / 6));
@@ -150,14 +150,15 @@ function valleyView(canvas, onPick, onPan) {
       const wear = s.type === 'Church' ? V.parish(v) : house ? V.weathering(v, s) : 0;
       const wedding = s.id === 0 && V.weddingPhase(v);
       const details = s.type === 'Church' ? wear : wedding || (house
-        ? [house.keeper, keeper?.trait, house.improved, wear].join(',')
+        ? [house.keeper, keeper?.trait, house.improved, wear, V.vacancy(v,s), !!s.terrace && v.built.includes(v.map.terracePlots[1])].join(',')
         : s.id === 0 ? [v.gathering?.[0], ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave?.id);
       if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
       const g = wedding ? Models.weddingGreen(mat.solid, wedding === 'Wedding supper') : isField
         ? Landscape.field(v.map, s, mat)
-        : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper, v.stock);
+        : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper, v.stock,
+          V.vacancy(v,s), v.built.includes(v.map.terracePlots[1]));
       if (s.id === 0 && v.gathering?.[0] === 'Feasting with') g.add(Models.feast(mat.solid));
       g.userData.site = s.id;
       if (s.type === 'Landmark') {
@@ -410,11 +411,12 @@ function valleyView(canvas, onPick, onPan) {
       .setHex(0xffffff)
       .lerp(new T.Color(0x76ff93), season === 0 ? 1 : season === 1 ? 1 - fraction : 0);
     const transition = changed ? 1 : k * 0.24;
-    seasonsEffect(t, clock);
+    const {warmth,cold}=V.weather(v,t);
+    seasonsEffect(t, clock, cold);
     for (const [i, m] of [mat.ground, mat.leaves, mat.grass, sun].entries())
       m.color.lerp(new T.Color(scheme[i]), transition);
     if (v.map.kind === 1) sun.color.lerp(new T.Color(0xfff5f1), 0.42);
-    sun.intensity += (scheme[4] * (v.map.kind === 1 ? 0.88 : 1) - sun.intensity) * k;
+    sun.intensity += (scheme[4] * (season===1 ? 1+warmth*0.15 : 1) * (v.map.kind === 1 ? 0.88 : 1) - sun.intensity) * k;
     for (const g of buildings.values()) {
       if (g.userData.entrance) g.userData.entrance.hinge.rotation.y = 0;
     }
@@ -424,11 +426,11 @@ function valleyView(canvas, onPick, onPan) {
     horse.visible = !!stable?.userData.bay;
     if (horse.visible) {
       const rider = V.person(v,v.ride?.[0]);
-      const riding = rider && V.mounted(v,rider);
+      const riding = rider && V.saddle(v,rider,t)===1;
       const site = v.map.sites[rider ? rider.to : v.map.stables];
       const point = v.map.points[site.door];
-      const x = rider ? point.x+0.77 : site.x+1.23;
-      const z = rider ? point.z : site.z-0.17;
+      const x = point.x+0.43;
+      const z = point.z;
       horse.position.set(x,v.map.level(x,z),z);
       horse.rotation.y = Math.PI;
       horse.userData.neck.rotation.x = riding ? 0.09*Math.sin(clock*9) : 0.15+0.24*Math.sin(clock);
@@ -479,7 +481,7 @@ function valleyView(canvas, onPick, onPan) {
         pos.x += (stall.x + (p.id % 3 - 1) * 0.43 - pos.x) * mix;
         pos.z += (stall.z + (lot != null ? -0.66 : 0.66) - pos.z) * mix;
       }
-      pos.radius = V.mounted(v,p) ? 0.52 : p.age < 12 ? 0.19 : 0.25;
+      pos.radius = V.mounted(v,p) ? 0.81 : p.age < 12 ? 0.19 : 0.25;
       offsets.set(p.id, pos);
       if (!V.threshold(v,p,t)?.inside && !V.afloat(v,p,t)) crowd.push(pos);
     }
@@ -508,10 +510,14 @@ function valleyView(canvas, onPick, onPan) {
         angle = boat.net * Math.PI/2;
       }
       const mounted = V.mounted(v,p), smithing = V.smithing(v,p);
+      const mount=V.saddle(v,p,t);
       if (mounted) {
         horse.position.set(x,y,z);
-        horse.rotation.y = angle;
-        y += 0.815 - 0.403 * g.userData.height + 0.021*Math.sin(clock*20);
+        const swing=Math.sin(mount*Math.PI);
+        const side=-0.43*(1-mount), aft=-0.06*mount;
+        x+=Math.cos(angle)*side+Math.sin(angle)*aft;
+        z+=-Math.sin(angle)*side+Math.cos(angle)*aft;
+        y+=(0.883-0.412*g.userData.height+0.013*Math.sin(clock*20))*mount+0.102*swing;
       }
       if (smithing) {
         x = stable.position.x - 0.115;
@@ -585,11 +591,12 @@ function valleyView(canvas, onPick, onPan) {
       g.rotation.y +=
         Math.atan2(Math.sin(facing - g.rotation.y), Math.cos(facing - g.rotation.y)) *
         (changed ? 1 : k * 1.13);
+      if (mounted) horse.rotation.y=g.rotation.y;
       const size = p.age < 16 ? 0.54 + p.age * 0.027 : 1;
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
-        boat, picnic, mounted, smithing, basket, vows: gathering && V.vows(v), seated, moving, casting, gathering: gathering && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
+        mount, playing: !!V.playmate(v,p), boat, picnic, mounted, smithing, basket, vows: gathering && V.vows(v), seated, moving: moving && !mounted, casting, gathering: gathering && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
         meal: V.meal(v, p),
         soil: working ? v.map.level(x + Math.sin(angle)*0.31, z + Math.cos(angle)*0.31) + 0.029 : y,

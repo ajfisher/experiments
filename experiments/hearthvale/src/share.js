@@ -23,7 +23,7 @@ const Share = ((land, sim) => {
       v.map.revision,
       sim.homes(v).map(({ id }) => {
         const h = v.houses[id];
-        return [h.built, h.keeper, h.improved, h.changed];
+        return [h.built, h.keeper, h.improved, h.changed, ...(h.vacant==null ? [] : [h.vacant])];
       }),
       [v.stock, v.baskets, v.ride],
     ]);
@@ -94,7 +94,7 @@ const Share = ((land, sim) => {
             (e.length === 3 || (e.length === 5 && (e[3] === null || plot(e[3])) && int(e[4], next - 1))),
         ),
     );
-    check(Array.isArray(rows) && int(rows.length, 40, 1));
+    check(Array.isArray(rows) && int(rows.length, 48, 1));
     const v = { map, tick, rng, next, food, built, project, news, people: [], graves: [], gathering };
     const validFamily = (p) =>
       int(p.partner, next - 1) &&
@@ -103,7 +103,8 @@ const Share = ((land, sim) => {
       p.parents.length <= 2 &&
       p.parents.every((n) => int(n, next - 1, 1) && n !== p.id) &&
       built.includes(p.trade);
-    check(Array.isArray(graves) && graves.length <= 12);
+    check(Array.isArray(graves) && graves.length <= map.gravePlots.length);
+    check([map.annex,...map.gravePlots.slice(12)].every(id=>built.includes(id)===(graves.length>12)));
     for (const row of graves) {
       check(Array.isArray(row) && row.length === memorialKeys.length);
       const g = Object.fromEntries(memorialKeys.map((k, i) => [k, row[i]]));
@@ -183,7 +184,7 @@ const Share = ((land, sim) => {
           built.includes(where) &&
           int(end, tick + (occasion === 'Celebrating the wedding of' ? 42 : 23), tick + 1) &&
           Array.isArray(guests) &&
-          guests.length <= (occasion === 'Celebrating the wedding of' ? 40 : occasion === 'Feasting with' ? 10 : 6) &&
+          guests.length <= (occasion === 'Celebrating the wedding of' ? 48 : occasion === 'Feasting with' ? 10 : 6) &&
           new Set(guests).size === guests.length &&
           guests.every((n) => int(n, next - 1, 1)),
       );
@@ -196,7 +197,7 @@ const Share = ((land, sim) => {
       const history = state[13];
       check(Array.isArray(history) && history.length === homes.length);
       homes.forEach(({ id }, i) => {
-        check(Array.isArray(history[i]) && history[i].length === 4);
+        check(Array.isArray(history[i]) && [4,5].includes(history[i].length));
         const [built, keeper, improved, changed] = history[i];
         check(
           (built === null || int(built, tick)) &&
@@ -205,6 +206,10 @@ const Share = ((land, sim) => {
             (changed === 0 || int(changed, tick, built ?? 0)),
         );
         v.houses[id] = { built, keeper, improved, changed };
+        if (history[i].length===5) {
+          check(int(history[i][4],tick,built??0) && !v.people.some(p=>p.home===id));
+          v.houses[id].vacant=history[i][4];
+        }
       });
     }
     const commerce = state.length >= 15 ? state[14] : [[3, 3], []];

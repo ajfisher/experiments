@@ -1123,7 +1123,34 @@ const Models = (() => {
     group.add(bay);
     group.userData.bay = bay;
   }
-  function site(s, mat, map, progress, house, wear, grave, keeper, stock) {
+  function rowHouse(b,s,group,mat,house,joined) {
+    const color=tunics[(house.keeper||s.id)%tunics.length];
+    b.box(stone,0,0,0,2.49,0.35,2.06);
+    b.box(s.terrace===1?0xe1c7a5:0xbcc2a3,0,1.03,0,2.47,2.08,2);
+    for (const side of [-1,1]) {
+      b.box(0x82513f,0,2.45,side*0.61,2.497,0.19,1.55,0.57*side);
+      for (let i=1;i<=6;i++) b.box(0x654031,0,2.9-i*0.126,side*i*0.201,2.497,0.048,0.074);
+      b.triangle(stone,[side*1.231,2,-1],[side*1.231,2,1],[side*1.231,2.85,0]);
+      b.box(timber,side*1.18,1.036,1.01,0.091,2.116,0.1);
+      windowPane(b,side*0.68,1.64,1,0.44,0,color);
+    }
+    for (const y of [0.19,1.16,2.02]) b.box(timber,0,y,1,2.46,0.083,0.098);
+    if (joined && s.terrace===1) {
+      b.box(stone,1.25,1.19,0,0.144,2.58,2.16);
+      b.box(stone,1.25,2.8,0,0.51,1.24,0.41);
+      b.box(dark,1.25,3.4,0,0.58,0.14,0.47);
+    }
+    windowPane(b,0.66,0.68,1,0.42,0,color);
+    b.box(dark,-0.36,0.52,1.012,0.63,1.04,0.088);
+    const panel=new Batch(mat);
+    panel.box(color,0.272,0.52,0,0.544,0.99,0.051);
+    panel.orb(0xdfb745,0.46,0.52,0.04,0.043);
+    const hinge=panel.mesh();
+    hinge.position.set(-0.632,0,1.08);
+    group.add(hinge);
+    group.userData.entrance={door:-0.36,front:1,hinge};
+  }
+  function site(s, mat, map, progress, house, wear, grave, keeper, stock, vacancy, joined) {
     const group = new T.Group(),
       b = new Batch(mat);
     const roll = Land.random(map.seed + s.id * 7887);
@@ -1136,7 +1163,8 @@ const Models = (() => {
         if (progress > 1)
           for (const j of [-1, 0, 1]) b.beam(lightWood, [0, 2.49, j], [sign * 1.16, 1.5, j], 0.09);
       }
-    } else if (s.type === 'Windmill') {
+    } else if (s.terrace) rowHouse(b,s,group,mat,house,joined);
+    else if (s.type === 'Windmill') {
       group.userData.sails = mill(b, mat);
       group.add(group.userData.sails);
     } else if (s.id === 0) market(b, map, roll, stock);
@@ -1165,6 +1193,18 @@ const Models = (() => {
     else if (s.type === 'Graveyard') graveyard(b, map, s, roll);
     else if (grave) headstone(b, grave);
     else group.userData.chimney = cottage(b, s, roll, house, map.kind, wear, keeper, group);
+    if (vacancy) {
+      delete group.userData.chimney;
+      const {front,door}=group.userData.entrance;
+      if (vacancy==='Boarded up') {
+        for (let i=0;i<3;i++) b.box(i===1?timber:lightWood,door,0.29+i*0.26,front+0.19,0.89,0.148,0.07,0,0,0.16-i*0.14);
+        for (let i=0;i<9;i++) b.orb(0x637039,0.87,0.1+i*0.12,front+0.17,0.24,0.18,0.15);
+      } else if (vacancy==='Grain store') {
+        awning(b,2.26,front,0xa57338);
+        for (let i=0;i<5;i++) b.orb(0xd2ac67,-0.71+i%3*0.41,0.27+Math.floor(i/3)*0.41,front+0.51,0.234,0.29,0.244);
+        barrel(b,0.76,0,front+0.41);
+      }
+    }
     group.add(b.mesh());
     group.rotation.y = s.angle;
     group.userData.site = s.id;
@@ -1555,6 +1595,7 @@ const Models = (() => {
     sickle.visible = work === 2;
     cup.visible = meal === 'drinking';
     loaf.visible = meal === 'eating';
+    if (mode.playing) g.position.y += 0.118*Math.max(0,Math.sin(phase));
     if (dance) g.position.y += 0.064 * Math.abs(sway);
     if (rod) {
       rod.visible = !!casting;
@@ -1617,6 +1658,11 @@ const Models = (() => {
                   ? -0.53
                   : -0.34 - shift - 0.09 * sway;
       elbow.rotation.z = relaxed || moving ? -0.058 * side : 0;
+      if (mode.playing) {
+        shoulder.rotation.z=side*(0.83+0.26*stride);
+        shoulder.rotation.x=-0.38+0.49*swing;
+        knee.rotation.x+=0.42*Math.max(0,swing);
+      }
       if (relaxed && !chatting && !mode.basket && side === (p.trait === 1 ? 1 : -1)) {
         shoulder.rotation.z += side * 0.088;
         elbow.rotation.x -= 0.27 + 0.22 * sin(beat * 0.34);
@@ -1639,11 +1685,16 @@ const Models = (() => {
         ankle.rotation.x = 0.45;
       }
       if (mode.mounted) {
-        hip.rotation.x = -0.62;
-        hip.rotation.z = side*0.79;
-        knee.rotation.x = 1.04;
-        shoulder.rotation.x = -0.59;
-        elbow.rotation.x = -0.95;
+        const lift=mode.mount, swing=sin(PI*lift);
+        hip.rotation.x=-0.76*lift-(side<0?0.75:0.2)*swing;
+        hip.rotation.z=side*(0.81*lift+(side>0?1.16:0.12)*swing);
+        knee.rotation.x=1.07*lift+0.53*swing;
+        ankle.rotation.x=-0.27*lift;
+        ankle.rotation.z=-hip.rotation.z;
+        spine.rotation.x=0.09*lift+0.28*swing;
+        spine.rotation.z=-0.19*swing;
+        shoulder.rotation.x=-0.74*lift-0.78*swing;
+        elbow.rotation.x=-0.74*lift-0.51*swing;
       }
       if (side === -1 && mode.basket) {
         shoulder.rotation.x = -0.48;

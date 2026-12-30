@@ -456,6 +456,13 @@ select {
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
+.directory summary {
+  color: var(--gold);
+  cursor: pointer;
+  font-weight: bold;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
 #body .entry small {
   color: var(--gold);
   margin-bottom: 4px;

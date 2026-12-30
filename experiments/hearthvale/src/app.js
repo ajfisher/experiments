@@ -108,6 +108,8 @@
     $('homes').textContent = V.homes(v).length + ' homes';
     const season = V.seasons[V.seasonAt(v.tick)];
     $('season').textContent = season;
+    const weather = V.weather(v);
+    $('date').title = [weather.summer,weather.winter].join(' · ');
     $('seasonIcon').innerHTML = icon(season.toLowerCase());
     $('year').textContent = 'Year ' + V.yearAt(v.tick);
     const gathering = $('gathering');
@@ -333,6 +335,7 @@
     site(id);
     view.locate(v.map.sites[id]);
   }
+  const collapsed = new Set();
   let reading = false;
   function refresh(force = false) {
     const records = panel === 'news' && reading ? v.news.slice().reverse() : v.news;
@@ -382,8 +385,9 @@
         html =
           `<button class="primary" id="locate">${icon('follow')}View graveyard</button>
         <h3>In remembrance</h3>` +
+          (v.built.includes(v.map.annex) ? placeButton(s.id===v.map.annex?v.map.yard:v.map.annex,'Other burial ground',true) : '') +
           (v.graves
-            .slice()
+            .filter((g,i)=>(i<12)===(s.id===v.map.yard))
             .sort((a, b) => b.died - a.died)
             .map(
               (g) =>
@@ -416,7 +420,7 @@
                 ? 'Built in Year ' + V.yearAt(house.built)
                 : 'Founding cottage';
           const last = house.changed ? ' · Renovated in Year ' + V.yearAt(house.changed) : '';
-          history = `<p>${years}${last}<br>${changes.join(' · ')}</p>`;
+          history = `<p>${V.vacancy(v,s) ? V.vacancy(v,s)+" · " : ""}${years}${last}<br>${changes.join(' · ')}</p>`;
         }
         html =
           `<button class="primary" id="locate">${icon('follow')}View up close</button>${history}
@@ -446,12 +450,13 @@
         const group = home ? 'Homes' : ['Graveyard','Church','Landmark'].includes(s.type) || !s.id
           ? 'Around the parish' : 'Workplaces & fields';
         const n = v.people.filter(p => home ? p.home === s.id : s.id && p.job === s.id).length;
-        const sub = s.id === v.project?.id ? 'Under construction' : home ? n + (n === 1 ? ' resident' : ' residents')
+        const sub = s.id === v.project?.id ? 'Under construction' : home ? V.vacancy(v,s) || n + (n === 1 ? ' resident' : ' residents')
           : n ? n + (n === 1 ? ' worker' : ' workers') : s.type;
         if (!groups.has(group)) groups.set(group, []);
         groups.get(group).push(placeButton(s.id, sub, true));
       }
-      html = [...groups].map(([label, rows]) => '<h3>' + label + '</h3>' + rows.join('')).join('');
+      html = [...groups].map(([label,rows]) =>
+        `<details class="directory" data-group="${label}" ${collapsed.has(label)?'':'open'}><summary>${label} · ${rows.length}</summary>${rows.join('')}</details>`).join('');
     } else if (panel === 'roster') {
       title = 'Villagers · ' + v.people.length;
       html = v.people
@@ -482,7 +487,7 @@
       title = v.map.name;
       html = `<p>${Land.kinds[v.map.kind]} · ${v.map.pattern} · ${v.map.waterside} · Seed ${v.map.seed}</p>
         <div class="status">${V.fields(v).length} fields · ${V.homes(v).length} cottages · ${Math.round(v.food)} food</div>
-        <h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
+        <p>${V.weather(v).summer} · ${V.weather(v).winter}</p><h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
         <h3>New village</h3>
         <label for="kind">Landscape</label><select id="kind">${Land.kinds.map((t, i) => `<option value="${i}" ${i === v.map.kind ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <label for="seed">Seed</label><input id="seed" type="number" min="0" max="4294967295" placeholder="Random">
@@ -491,7 +496,7 @@
     } else if (panel === 'help') {
       title = 'Field guide';
       html = `<h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
-      <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. The graveyard holds twelve stones, renewed as generations pass.</p>
+      <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, the oldest stones are renewed.</p>
       <h3>Look around</h3><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
       <h3>Let time pass</h3><p>One minute is a year at 1×. The village runs while this tab is visible. Food, homes and harvests shape how many people stay. New workshops appear as the village grows.</p>
       <p>${shared ? 'You’re visiting a shared village. Use Share to keep your changes.' : 'This village saves on this device. Choose its name to start another landscape.'}</p>
@@ -565,6 +570,12 @@
     save();
     paint();
   }
+  $('body').addEventListener('toggle', e => {
+    const group = e.target.dataset.group;
+    if (!group || !e.target.isConnected) return;
+    if (e.target.open) collapsed.delete(group);
+    else collapsed.add(group);
+  },true);
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;

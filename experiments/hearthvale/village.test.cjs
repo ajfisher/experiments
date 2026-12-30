@@ -123,7 +123,7 @@ test('geography determines capacity and the local trade', () => {
     v.built = v.map.sites.map((s) => s.id);
     v.project = null;
   }
-  assert.deepEqual(worlds.map(V.capacity), [40, 35, 40]);
+  assert.deepEqual(worlds.map(V.capacity), [48, 39, 44]);
   assert.ok(worlds[2].people.some((p) => V.role(worlds[2], p) === 'Fisher'));
   assert.ok(worlds[0].people.some((p) => V.role(worlds[0], p) === 'Forester'));
 });
@@ -177,8 +177,11 @@ test('families, infants, gatherings and graves survive a shared snapshot', () =>
       }
     }
   }
-  assert.equal(v.graves.length, 12);
-  assert.equal(new Set(v.graves.map((g) => g.id)).size, 12);
+  assert.equal(v.graves.length, 24);
+  assert.equal(new Set(v.graves.map((g) => g.id)).size, 24);
+  assert.ok(v.built.includes(v.map.annex));
+  for (const g of v.graves) assert.equal(V.graveAt(v,V.stone(v,g)),g);
+  assert.ok(v.graves.filter(g=>V.epitaph(v,g).includes('good listener')).length<=2);
   assert.ok(visits && infants);
   for (const kind of ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Feasting with'])
     assert.ok(events.has(kind), kind);
@@ -259,7 +262,7 @@ test('different street plans keep homes, workplaces and all routes above water',
     for (let kind = 0; kind <= 2; kind++) {
       const map = Land.make(seed, kind);
       const styles = map.sites.filter((s) => s.type === 'Cottage').map((s) => s.style);
-      assert.equal(new Set(styles).size, 10);
+      assert.equal(new Set(styles).size, 12);
       assert.ok(styles.every((style, i) => style !== styles[i - 1]));
       patterns.add(map.pattern);
       shores[kind].add(map.waterside);
@@ -549,6 +552,9 @@ test('a farrier works the paddock and riders return the saddle horse after a sha
     if (v.ride && !rider) {
       rider = V.person(v,v.ride[0]);
       assert.ok(V.mounted(v,rider));
+      assert.deepEqual([rider.depart,rider.depart+0.5,rider.depart+1,rider.arrive-0.5,rider.arrive].map(t=>V.saddle(v,rider,t)),[0,0.5,1,0.5,0]);
+      const a=V.position(v,rider,rider.depart), b=V.position(v,rider,rider.depart+1);
+      assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<0.01);
       assert.equal(Share.pack(Share.unpack(Share.pack(v))),Share.pack(v));
     }
     if (rider && !v.ride && rider.to === v.map.stables) returned = true;
@@ -635,4 +641,70 @@ test('fitted plots leave lanes and bridge landings clear and keep walkers outsid
       assert.ok(!Land.overlaps(wall, Land.box(p,0.1,0.1)));
     }
   }
+});
+
+test('weather varies the harvest and cost of winter without altering the save stream', () => {
+  const v=V.create(33,1), years=Array.from({length:60},(_,i)=>V.weather(v,i*60));
+  for (const season of ['summer','winter']) assert.equal(new Set(years.map(w=>w[season])).size,3);
+  const delta=[];
+  for (const tick of [15,30,45]) {
+    const a=V.create(4), b=V.create(4);
+    a.tick=b.tick=tick-1;
+    b.map.seed=12345678;
+    V.step(a); V.step(b);
+    delta.push(Math.sign(a.food-b.food));
+    assert.deepEqual(V.weather(a),V.weather(Share.unpack(Share.pack(a))));
+  }
+  assert.equal(delta[0],delta[1]);
+  assert.ok(delta.every(Boolean));
+});
+
+test('children meet for a game on the green, run in pairs and go home again', () => {
+  const v=V.create();
+  for(let i=0;i<1800;i++){
+    V.step(v);
+    const child=v.people.find(p=>V.playmate(v,p));
+    if (!child) continue;
+    const friend=V.playmate(v,child);
+    assert.match(V.action(v,child),/Playing chase/);
+    const [a,b]=[child,friend].map(p=>V.position(v,p,v.tick+2));
+    assert.ok(a.moving && b.moving && Math.hypot(a.x-b.x,a.z-b.z)>1);
+    assert.ok([child,friend].some(p=>V.words(v,p).includes('Catch')));
+    const id=child.id, copy=Share.unpack(Share.pack(v));
+    assert.equal(V.playmate(copy,V.person(copy,id)).id,friend.id);
+    for(let j=0;j<8;j++) V.step(v);
+    assert.ok(!V.playmate(v,child));
+    return;
+  }
+  assert.fail('No playmates met');
+});
+
+test('prosperity opens a shared row and lost households leave reusable grain stores', () => {
+  const v=V.create(), seen=new Set();
+  let arrivals=0, departures=0, peak=0;
+  for (let i=0;i<12000;i++) {
+    V.step(v);
+    if(v.tick%15) continue;
+    peak=Math.max(peak,v.people.length);
+    for(const s of V.homes(v)) {
+      if (s.earliest) assert.ok(s.earliest<=V.yearAt(v.tick));
+      const state=V.vacancy(v,s);
+      if (state && !seen.has(state)) {
+        seen.add(state);
+        const copy=Share.unpack(Share.pack(v));
+        assert.equal(V.vacancy(copy,s),state);
+      }
+      if(state) assert.ok(!v.people.some(p=>p.home===s.id));
+    }
+    for (const [t,text] of v.news) if(t===v.tick) {
+      arrivals+=Number(text.includes('settled at'));
+      departures+=Number(text.includes('left to find work'));
+    }
+  }
+  assert.ok(arrivals && departures && peak>40);
+  assert.deepEqual([...seen],['Vacant','Boarded up','Grain store']);
+  const [a,b]=v.map.terracePlots.map(id=>v.map.sites[id]);
+  assert.notEqual(a.door,b.door);
+  assert.equal(v.map.level(a.x,a.z),v.map.level(b.x,b.z));
+  assert.ok(v.built.includes(b.id));
 });

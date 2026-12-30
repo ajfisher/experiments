@@ -220,6 +220,9 @@ async function run() {
     assert.ok(await page.locator('#time').evaluate((el) => el.getBoundingClientRect().left >= 0));
     await click('#places');
     assert.ok(await page.locator('#body [data-place]').count() > 12);
+    await click('.directory summary');
+    await page.waitForSelector('.directory:not([open])');
+    await click('.directory:not([open]) summary');
     await click('#body [data-place="0"]');
     assert.ok(await page.locator('#locate').isVisible());
     await click('#back');

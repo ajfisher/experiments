@@ -427,9 +427,35 @@ const Land = (() => {
     const church = sites.length;
     plot('Church',9.31,14,chapelPath,0,Math.PI);
     sites[church].label = 'St Anne’s';
+    // Append the churchyard extension without renumbering older plots.
+    const gravePlots=sites.filter(s=>s.type==='Grave').map(s=>s.id);
+    const annex=sites.length;
+    plot('Graveyard',9,18.76,null,999);
+    sites[annex].label='South churchyard';
+    const southGate=node(6.95,16.81,node(6.4,16.42,chapelPath));
+    sites[annex].door=southGate;
+    for (let row=0;row<3;row++) {
+      const z=17.48+1.15*row, lane=node(7,z+0.61,southGate);
+      for (let col=0;col<4;col++) {
+        const x=7.65+col*0.92;
+        gravePlots.push(sites.length);
+        plot('Grave',x,z,null,999);
+        sites.at(-1).door=node(x,z+0.61,lane);
+      }
+    }
+    // A pair of narrow tenements on a single level plot. Each one
+    // has its own front door, building history and construction date.
+    const rowEnd=node(16.92,16.57,stile);
+    const terracePlots=[];
+    for (let i=0;i<2;i++) {
+      const x=15.52-2.5*i;
+      terracePlots.push(sites.length);
+      plot('Cottage',x,18.67,node(x,16.57,rowEnd),[35,38][i],PI);
+      Object.assign(sites.at(-1), {terrace:i+1, earliest:[24,62][i]});
+    }
     // Reserve public lanes and bridge aprons first. Fit plots to the
     // nearest dry patch with a clear path back to its original junction.
-    const footprints = [], reserved = [box(sites[yard],2.38,2.21),box(sites[stables],2.13,1.86),
+    const footprints = [], reserved = [box(sites[annex],2.38,2.21),box(sites[yard],2.38,2.21),box(sites[stables],2.13,1.86),
       box(sites[church],1.55,1.98),box(sites[0],2.93,3.11)];
     const bridgeLandings = [box({x:bx-0.8,z:bz},1.37,1.09)];
     if (creek) bridgeLandings.push(box({x:0,z:creek(0)},1.07,2.45));
@@ -438,7 +464,11 @@ const Land = (() => {
       if (s.type === 'Field') reserved.push(box(s,1.76,2.17));
       if (s.type === 'Pasture') reserved.push(box(s,1.59,0.91));
     }
-    const lots = sites.filter(s=>['Cottage','The Stag Inn','Bakehouse','Windmill','Smithy','Brewhouse','Weaver'].includes(s.type));
+    for (const id of terracePlots) {
+      const wall=box(sites[id],1.23,1);
+      footprints.push(wall); reserved.push(wall);
+    }
+    const lots = sites.filter(s=>!s.terrace && ['Cottage','The Stag Inn','Bakehouse','Windmill','Smithy','Brewhouse','Weaver'].includes(s.type));
     const doors = new Set(lots.map(s=>s.door));
     const roads = edges.filter(([,b])=>!doors.has(b)).map(([a,b])=>strip(points[a],points[b],0.48));
     const order = s => s.type === 'Brewhouse' ? 0 : s.type === 'The Stag Inn' ? 1 : 2;
@@ -496,11 +526,12 @@ const Land = (() => {
     terrace(tavern, 0, 0, 1.65, 1.6);
     terrace(sites[0], 0, 0, 2.97, 3.26);
     terrace(sites[stables], 0, 0, 2.23, 1.96);
+    terrace({x:14.27,z:18.67,angle:0},0,0,2.8,1.65);
     terrace(sites[church], 0, 0, 1.87, 2.05);
     for (const id of walks) terrace(sites[id],0,0.93,1.37,1.95);
     function level(x,z) {
       const y = reliefAt(x,z);
-      if (y <= 0 || x < -10 || x > 20 || Math.abs(z) > 18) return y;
+      if (y <= 0 || x < -10 || x > 20 || Math.abs(z) > 23) return y;
       let best = 0, height = y;
       for (const t of terraces) {
         const dx = x-t.x, dz = z-t.z;
@@ -559,7 +590,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      stables, stalls, walks, church, footprints, bridgeLandings,
+      terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,
