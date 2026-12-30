@@ -123,6 +123,12 @@ const Land = (() => {
       return weight ? y+0.64*strength*Math.max(-0.64,Math.min(0.64,total/weight-y)) : y;
     };
   }
+  // Through traffic must clear the outer edges of all four stools.
+  // Only a diner following the seating animation enters this space.
+  function innBox(inn) {
+    const {x,z,seat,stool}=innTable;
+    return box(inn,seat+stool,seat+stool,x,z);
+  }
   // Protect the shafts as one unit. The gap between the two handles
   // is too narrow to use as a lane, even for children.
   function marketBox(pos,cart,scale=1) {
@@ -191,7 +197,7 @@ const Land = (() => {
     for (const s of map.sites) {
       if (sizes[s.type]) obstacles.push(box(s,...sizes[s.type]));
       if (s.type==='Cottage') obstacles.push(box(s,1.56,1.47,0,-0.3));
-      if (s.type==='The Stag Inn') obstacles.push(box(s,0.89,0.89,1.02,2));
+      if (s.type==='The Stag Inn') obstacles.push(box(s,0.89,0.89,innTable.x,innTable.z));
       if (s.type==='Bakehouse') obstacles.push(box(s,0.55,0.55,-1.21,0.41));
       if (s.type==='Brewhouse') obstacles.push(box(s,0.51,0.59,0.77,1.61));
       if (s.type==='Landmark') obstacles.push(box(map.points[s.door],1,0.74));
@@ -927,6 +933,6 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, roadGrade, innTable, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
+  return { make, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
 })();
 if (typeof module !== 'undefined') module.exports = Land;

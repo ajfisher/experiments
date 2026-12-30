@@ -1060,3 +1060,29 @@ test('dance figures share a beat but vary gestures, footwork and effort by resid
   assert.deepEqual(copy.people.map(p=>V.danceFigure(p,beat)),figures);
   assert.ok(v.people.every(p=>V.danceFigure(p,beat+Math.PI).sway<0));
 });
+
+test('through traffic clears every stool at both inns while the doorway stays accessible',()=>{
+  const m=Land.make(1729,0), {x,z,stool,seat}=Land.innTable;
+  const inns=m.sites.filter(s=>s.type==='The Stag Inn');
+  assert.equal(inns.length,2);
+  for(const s of inns){
+    const furniture=Land.innBox(s);
+    assert.ok(!Land.overlaps(furniture,Land.box({...m.points[s.door],angle:s.angle},0.22,0.22)));
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2;
+      const at=d=>Land.box(s,0,0,x+Math.sin(a)*seat+d*Math.cos(a),z+Math.cos(a)*seat-d*Math.sin(a));
+      const target=at(1.8);
+      let prev={...at(-1.8),t:0};
+      for(let frame=1;frame<=150;frame++){
+        const p={x:target.x,z:target.z,radius:0.24};
+        Land.detour(p,prev,[furniture]);
+        V.advanceWalk(p,prev,frame/30);
+        Land.keepClear(p,[furniture]);
+        assert.ok(!Land.crosses(prev,p,furniture,0.2));
+        assert.ok(Math.hypot(p.x-at(0).x,p.z-at(0).z)>stool+0.2);
+        prev={...p,t:frame/30};
+      }
+      assert.ok(Math.hypot(prev.x-target.x,prev.z-target.z)<0.02);
+    }
+  }
+});

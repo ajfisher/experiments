@@ -522,9 +522,10 @@ function valleyView(canvas, onPick, onPan) {
     }
     const offsets = new Map(), crowd = [];
     const barriers = v.map.footprints.filter(b=>buildings.has(b.id));
+    const furniture=[];
     for (const b of [...barriers]) {
       const s=v.map.sites[b.id];
-      if (s.type==='The Stag Inn') barriers.push(Land.box(s,0.37,0.37,Land.innTable.x,Land.innTable.z));
+      if (s.type==='The Stag Inn') furniture.push(Land.innBox(s));
       if (s.type==='Bakehouse') barriers.push(Land.box(s,0.51,0.51,-1.21,0.41));
       if (s.type==='Brewhouse') barriers.push(Land.box(s,0.42,0.45,0.77,b.rz+0.45));
       if (v.houses[s.id]?.improved & 2) {
@@ -541,6 +542,7 @@ function valleyView(canvas, onPick, onPan) {
     barriers.push(Land.box({x:-2.96,z:-1.55},0.52,0.49));
     const fixed=v.map.rails.filter(rail=>
       buildings.has(rail.id) || v.map.sites[rail.id].type==='Cottage');
+    fixed.push(...furniture);
     green.stalls.forEach((mesh,i)=>{
       const f=ramp(i*0.16,0.68+i*0.16,layout.market);
       unfold(mesh,f);
@@ -737,7 +739,19 @@ function valleyView(canvas, onPick, onPan) {
       const phase=V.interaction({arrive:6,until:24},age);
       const seated=phase.settle;
       const pos = V.position(v, guest, t);
-      if (age>=6 && age<=24) V.sitAt(pos,guest.inn,3,phase);
+      const prev=traveller.userData.walk;
+      if (age>=6 && age<=24) {
+        Object.assign(pos,v.map.points[guest.inn.door]);
+        V.sitAt(pos,guest.inn,3,phase);
+        traveller.userData.walk=null;
+      } else {
+        Land.keepClear(pos,furniture);
+        if (prev && t>prev.t) Land.detour(pos,prev,furniture);
+        const walk=V.advanceWalk(pos,prev,t);
+        Land.keepClear(pos,furniture);
+        traveller.userData.walk={...walk,x:pos.x,z:pos.z};
+        pos.angle=pos.heading ?? pos.angle;
+      }
       const y = v.map.ground(pos.x, pos.z);
       traveller.position.set(pos.x, y + (v.map.ground(guest.inn.x, guest.inn.z) - y) * seated, pos.z);
       traveller.rotation.y = pos.angle;
