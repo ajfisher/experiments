@@ -510,6 +510,25 @@ h3:first-child {
   .practice li { grid-template-columns: 19px 49px 1fr; padding: 3px 0; }
   .practice span { font-size: 15px; }
 }
+.walk-ties {
+  margin-bottom: 7px;
+  border-block: 1px solid var(--line);
+}
+#body .walk-ties button {
+  width: 100%;
+  margin: 0;
+  padding: 3px 5px;
+  justify-content: flex-start;
+  color: #36533d;
+}
+.walk-ties button + button { border-top: 1px solid var(--line); border-radius: 0; }
+.walk-ties svg { color: var(--gold); }
+.walk-ties svg:last-child { margin-left: auto; width: 16px; }
+@media (max-height: 700px) {
+  .walk-ties { margin-bottom: 1px; }
+  #body .walk-ties button { min-height: 35px; }
+  .walk:has(.walk-ties) #walkExit { min-height: 34px; }
+}
 #resumeGuide {
   flex-shrink: 0;
   border-top: 1px solid #a88956;
@@ -768,6 +787,7 @@ input {
     max-height: 48%;
     width: calc(100% - 22px);
   }
+  #panel:has(.walk-ties) { max-height: 56%; }
   #hud:has(#panel:not([hidden])) :is(#nav, #camera) {
     display: none;
   }

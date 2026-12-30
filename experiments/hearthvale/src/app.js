@@ -122,6 +122,8 @@
     historyStack = [],
     detour = null,
     seen = v.news[0]?.[0] || 0;
+  const lastStop = 4;
+  const walkProgress = step => (step + 1) + ' of ' + (lastStop + 1);
   const tried = new Set();
   function practice(action) {
     if (panel !== 'tour' || selection.step !== 1 || tried.has(action)) return;
@@ -188,7 +190,7 @@
       gathering.onclick = () => goTo(where);
     }
     $('dot').hidden = !v.news.length || v.news[0][0] <= seen;
-    if (panel === 'tour' && selection.person && !V.person(v,selection.person)) walk(3);
+    if (panel === 'tour' && selection.person && !V.person(v,selection.person)) walk(selection.step);
     if (panel === 'person' || panel === 'site' || panel === 'roster' || panel === 'places' || panel === 'news') refresh();
   }
   function dismiss() {
@@ -228,19 +230,28 @@
     const resume = $('resumeGuide');
     resume.hidden = !detour;
     if (detour) resume.innerHTML = icon('back') + (detour.step!=null ?
-      'Return to walk · ' + (detour.step+1) + ' of 4' : 'Return to Field guide');
+      'Return to walk · ' + walkProgress(detour.step) : 'Return to Field guide');
     $('back').hidden = type === 'tour' ? subject.step === 0 : !historyStack.length;
     $('body').scrollTop = 0;
     refresh(true);
   }
   // Use real people and places from the active village, without issuing
   // orders or changing playback. A walk can be left at any point.
+  const isFriend = score => score >= 3;
+  function findGuide() {
+    // Prefer a resident who can introduce both a relative and a friend.
+    const residents = v.people.filter(p => p.age >= 3);
+    const family = residents.filter(p => V.kin(v,p).length);
+    const friend = p => p.links.some(([id, n]) => isFriend(n) && V.person(v,id));
+    return family.find(p => p.job && friend(p)) || family.find(friend) ||
+      family.find(p => p.links.length) || family[0] || residents.find(friend) || residents[0];
+  }
   function walk(step=0,person=null) {
     if (step === 0) tried.clear();
     const subject = { step };
     if (step === 1) subject.site = v.built.includes(v.map.newMill) ? v.map.newMill : v.map.oldMill;
-    if (step === 2) {
-      const guide = (person && V.person(v,person)) || v.people.find(p => p.age>=16 && p.age<60 && p.job) || v.people.find(p => p.age>=3);
+    if (step === 2 || step === 3) {
+      const guide = (person && V.person(v,person)) || findGuide();
       if (guide) subject.person = guide.id;
     }
     open('tour',subject);
@@ -332,6 +343,10 @@
     <button class="primary" id="locate">${icon('follow')}View resting place</button>
     ${web(g)}${placeButton(g.home, 'Former home')}`;
   }
+  function treeButton(p) {
+    return `<button id="depth" class="outline" data-root="${p.id}" aria-haspopup="dialog" aria-expanded="false">
+      ${icon('people')}View family tree ${icon('next')}</button>`;
+  }
   function web(p) {
     const family = V.kin(v, p);
     if (!family.length) return '<h3>Family</h3><small>No family recorded here.</small>';
@@ -341,8 +356,7 @@
         group.map(([q]) => V.name(q)).join(', ') + '</small>' : '';
     };
     return `<div class="web"><h3>Family</h3>${line(['Parent'], 'Parents')}${line(['Partner'], 'Partner')}
-      <button id="depth" class="outline" data-root="${p.id}" aria-haspopup="dialog" aria-expanded="false">
-      ${icon('people')}View family tree ${icon('next')}</button></div>`;
+      ${treeButton(p)}</div>`;
   }
   const tree = $('tree'), branches = $('branches');
   $('treeClose').onclick = () => tree.close();
@@ -495,7 +509,7 @@
     if (panel === 'tour') {
       const {step,person} = selection;
       const guide = person && V.person(v,person);
-      title = 'Village walk · ' + (step+1) + ' of 4';
+      title = 'Village walk · ' + walkProgress(step);
       const [art,heading,description,next] = [
         [seasons[V.seasons[V.seasonAt(v.tick)]], 'Welcome to ' + v.map.name,
           'Watch families grow, tend fields and build homes on their own. At 1× a year takes a minute. Use the clock below to pause or speed up.',
@@ -505,6 +519,10 @@
           'Meet a neighbour'],
         [guide ? face(guide) : icon('people'), guide ? V.name(guide) : 'Village life',
           'Choose someone on a path or in Villagers, then Follow to walk with them. Use Encourage to suggest a fishing trip or a dance. They decide when.',
+          'Meet family and friends'],
+        [guide ? face(guide) : icon('people'), 'Family and friends',
+          guide ? 'Trace ' + V.first[guide.first] + '’s family tree. Look under Neighbours to see who’s a friend and who’s fallen out.'
+            : 'Choose a villager to trace their family tree and meet their neighbours.',
           'Discover the Chronicle'],
         [icon('book'), 'A village remembers',
           'Open Chronicle to read about births, weddings and harvests. Choose an underlined name or place to visit. Find this walk again in the Field guide (?).',
@@ -512,6 +530,10 @@
       ][step];
       html = `<div class="walk"><div class="walk-title">${art}<strong>${heading}</strong></div>
         <p>${description}</p>
+        ${step === 3 && guide ? `<div class="walk-ties">
+          ${V.kin(v,guide).length ? treeButton(guide) : '<small>No relatives recorded yet.</small>'}
+          <button id="walkNeighbours">${icon('house')}See neighbours ${icon('next')}</button>
+        </div>` : ''}
         ${step === 1 ? `<ul class="practice">${[
           ['Look','Drag or use the arrow keys'],
           ['Pan','WASD, Shift-drag or two fingers'],
@@ -519,7 +541,7 @@
           ['Select','Click or tap a roof or villager'],
         ].map(([action,hint]) => `<li><span id="practice-${action}" aria-label="${tried.has(action) ? 'Tried' : 'Try'}">${tried.has(action) ? '✓' : '○'}</span><strong>${action}</strong>${hint}</li>`).join('')}</ul>` : ''}
         <button class="primary" id="walkNext">${next}${icon('next')}</button>
-        <button id="walkExit">${step===3 ? 'Open Chronicle' : 'Skip the walk'}</button></div>`;
+        <button id="walkExit">${step===lastStop ? 'Open Chronicle' : 'Skip the walk'}</button></div>`;
     } else if (panel === 'person') {
       const p = V.person(v, selection.person);
       if (!p) {
@@ -735,7 +757,8 @@
       title = 'Field guide';
       html = `<button id="walkStart" class="primary">${icon('compass')}Take a village walk</button>
       <h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
-      <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, older stones are reused. The local parish register keeps family connections. Use the Chronicle year picker to revisit earlier decades.</p>
+      <h3>Family and friends</h3><p>Open a villager’s details and choose View family tree. Select a relative, then Trace branch to follow their line. Under Neighbours you can see who the villager likes or dislikes. Choose a name to meet them.</p>
+      <h3>Village memories</h3><p>Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, older stones are reused. The local parish register keeps family connections. Use the Chronicle year picker to revisit earlier decades.</p>
       <h3>Look around</h3><p>Drag to orbit. Hold Space and drag to pan, or use right-drag or Shift-drag. Tap Space to pause or resume. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
       <p>Use the camera, press P or choose Take a picture in Share. Preview the view without controls, then download or discard it.</p>
       <h3>Let time pass</h3><p>One minute is a year at 1×. The village runs while this tab is visible. Food, homes and harvests shape how many people stay. New workshops appear as the village grows.</p>
@@ -789,12 +812,12 @@
       web(p) +
       (p.age < 3
         ? ''
-        : '<h3>Neighbours</h3>' +
+        : '<h3 id="neighbours" tabindex="-1">Neighbours</h3>' +
           (p.links
             .map(([id, n]) => {
               const q = V.person(v, id);
               return q
-                ? row(q, n >= 3 ? 'Friend' : n < 0 ? 'Dislikes' : n > 0 ? 'Friendly' : 'Acquaintance')
+                ? row(q, isFriend(n) ? 'Friend' : n < 0 ? 'Dislikes' : n > 0 ? 'Friendly' : 'Acquaintance')
                 : '';
             })
             .join('') || '<small>Still getting to know the village.</small>'))
@@ -892,9 +915,15 @@
     if (!b) return;
     if (b.id === 'takePicture') return takePicture();
     if (b.id === 'walkStart') return walk();
-    if (b.id === 'walkNext') return selection.step===3 ? close() : walk(selection.step+1);
+    if (b.id === 'walkNext') return selection.step===lastStop ? close() : walk(selection.step+1,selection.person);
+    if (b.id === 'walkNeighbours') {
+      inspect(selection.person);
+      $('neighbours').focus({preventScroll:true});
+      $('neighbours').scrollIntoView({block:'start'});
+      return;
+    }
     if (b.id === 'walkExit') {
-      const read = selection.step===3;
+      const read = selection.step===lastStop;
       close();
       if (read) open('news');
       return;
@@ -942,7 +971,7 @@
   };
   for (const id of ['news', 'roster', 'places', 'help', 'share', 'village'])
     $(id).onclick = () => (panel === id ? dismiss() : open(id));
-  $('back').onclick = () => panel === 'tour' ? walk(selection.step-1) : open(...historyStack.pop(), true);
+  $('back').onclick = () => panel === 'tour' ? walk(selection.step-1,selection.person) : open(...historyStack.pop(), true);
   $('close').onclick = $('resumeGuide').onclick = dismiss;
   const print = $('print'), download = $('downloadPicture');
   let developing = false;
