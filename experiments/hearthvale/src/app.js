@@ -173,9 +173,11 @@
       gathering.onclick = () => goTo(where);
     }
     $('dot').hidden = !v.news.length || v.news[0][0] <= seen;
+    if (panel === 'tour' && selection.person && !V.person(v,selection.person)) walk(3);
     if (panel === 'person' || panel === 'site' || panel === 'roster' || panel === 'places' || panel === 'news') refresh();
   }
   function close() {
+    if (panel === 'tour') view.reset();
     selection = null;
     panel = null;
     historyStack = [];
@@ -186,7 +188,7 @@
   }
   function open(type, subject = null, back = false) {
     if (!back) {
-      if (panel && subject) historyStack.push([panel, selection]);
+      if (panel && panel !== 'tour' && subject) historyStack.push([panel, selection]);
       else historyStack = [];
     }
     following = false;
@@ -196,9 +198,26 @@
     if (panel === 'news' && !back) chapter = null;
     for (const id of ['roster', 'places', 'news']) $(id).setAttribute('aria-expanded', String(panel === id));
     $('panel').hidden = false;
-    $('back').hidden = !historyStack.length;
+    $('back').hidden = type === 'tour' ? subject.step === 0 : !historyStack.length;
     $('body').scrollTop = 0;
     refresh(true);
+  }
+  // Use real people and places from the active village, without issuing
+  // orders or changing playback. A walk can be left at any point.
+  function walk(step=0) {
+    const subject = { step };
+    if (step === 1) subject.site = v.built.includes(v.map.newMill) ? v.map.newMill : v.map.oldMill;
+    if (step === 2) {
+      const guide = v.people.find(p => p.age>=16 && p.age<60 && p.job) || v.people.find(p => p.age>=3);
+      if (guide) subject.person = guide.id;
+    }
+    open('tour',subject);
+    if (subject.site != null) view.locate(v.map.sites[subject.site]);
+    else if (subject.person) {
+      following = true;
+      view.follow(subject.person);
+    } else view.reset();
+    $('walkNext').focus({preventScroll:true});
   }
   function inspect(id) {
     open('person', { person: id });
@@ -429,7 +448,29 @@
     let records, entries;
     const pinned = news && reading && scroll > 0 && body.scrollHeight - body.clientHeight - scroll < 3;
     let title, html;
-    if (panel === 'person') {
+    if (panel === 'tour') {
+      const {step,person} = selection;
+      const guide = person && V.person(v,person);
+      title = 'Village walk · ' + (step+1) + ' of 4';
+      const [art,heading,description,next] = [
+        [seasons[V.seasons[V.seasonAt(v.tick)]], 'Welcome to ' + v.map.name,
+          'Watch families grow, tend fields and build homes on their own. At 1× a year takes a minute. Use the clock below to pause or speed up.',
+          'Visit the windmill'],
+        [icon('compass'), 'Look around the mill',
+          'Drag to turn the view. Scroll or pinch to move closer. The compass brings you home. Choose a roof or open Buildings to see who works there.',
+          'Meet a neighbour'],
+        [guide ? face(guide) : icon('people'), guide ? V.name(guide) : 'Village life',
+          'Choose someone on a path or in Villagers, then Follow to walk with them. Use Encourage to suggest a fishing trip or a dance. They decide when.',
+          'Discover the Chronicle'],
+        [icon('book'), 'A village remembers',
+          'Open Chronicle to read about births, weddings and harvests. Choose an underlined name or place to visit. Find this walk again in the Field guide (?).',
+          'Explore on my own'],
+      ][step];
+      html = `<div class="walk"><div class="walk-title">${art}<strong>${heading}</strong></div>
+        <p>${description}</p>
+        <button class="primary" id="walkNext">${next}${icon('next')}</button>
+        <button id="walkExit">${step===3 ? 'Open Chronicle' : 'Skip the walk'}</button></div>`;
+    } else if (panel === 'person') {
       const p = V.person(v, selection.person);
       if (!p) {
         close();
@@ -640,7 +681,8 @@
         <button id="new" class="primary">Start a new village</button>`;
     } else if (panel === 'help') {
       title = 'Field guide';
-      html = `<h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
+      html = `<button id="walkStart" class="primary">${icon('compass')}Take a village walk</button>
+      <h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
       <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, older stones are reused. The local parish register keeps family connections. Use the Chronicle year picker to revisit earlier decades.</p>
       <h3>Look around</h3><p>Drag to orbit. Hold Space and drag to pan, or use right-drag or Shift-drag. Tap Space to pause or resume. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
       <h3>Let time pass</h3><p>One minute is a year at 1×. The village runs while this tab is visible. Food, homes and harvests shape how many people stay. New workshops appear as the village grows.</p>
@@ -726,6 +768,9 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.id === 'walkStart') return walk();
+    if (b.id === 'walkNext') return selection.step===3 ? close() : walk(selection.step+1);
+    if (b.id === 'walkExit') return selection.step===3 ? open('news') : close();
     if (b.dataset.year) return turnTo(Number(b.dataset.year));
     if (b.dataset.edition) {
       reading = b.dataset.edition === 'story';
@@ -773,7 +818,7 @@
   };
   for (const id of ['news', 'roster', 'places', 'help', 'share', 'village'])
     $(id).onclick = () => (panel === id ? close() : open(id));
-  $('back').onclick = () => open(...historyStack.pop(), true);
+  $('back').onclick = () => panel === 'tour' ? walk(selection.step-1) : open(...historyStack.pop(), true);
   $('close').onclick = close;
   $('pause').onclick = () => setPaused(!paused);
   $('reset').onclick = () => {

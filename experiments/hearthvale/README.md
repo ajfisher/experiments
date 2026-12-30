@@ -23,6 +23,10 @@ them, their grave or the former home of someone in the parish register. The cloc
 
 ## Look around
 
+Choose **?** and **Take a village walk** for a four-stop introduction.
+Visit the working windmill and follow a resident of this village. You can
+leave the walk at any time, or repeat it from the Field guide.
+
 Drag to orbit, scroll to zoom and hold Space and drag to pan. Right-drag and Shift-drag also pan. Two fingers
 pan and pinch on touchscreens. The compass returns to the opening view.
 Arrow keys orbit, WASD pans, + and − zoom, C recentres, V opens Villagers, B opens Buildings,

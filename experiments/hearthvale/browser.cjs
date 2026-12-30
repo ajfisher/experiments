@@ -372,6 +372,35 @@ async function run() {
       await show('saddle',null,riding());
       return;
     }
+    if (process.argv.includes('--walk')) {
+      const V = require('./src/village');
+      await visit(origin+'/'+await Share.encode(V.create()));
+      await click('#help');
+      await click('#walkStart');
+      await shot('walk-welcome');
+      await click('#walkNext');
+      await page.waitForTimeout(850);
+      await shot('walk-mill');
+      await page.setViewportSize({ width:320, height:640 });
+      await click('#walkNext');
+      await page.waitForTimeout(900);
+      await shot('walk-person');
+      assert.equal(await page.locator('.walk .face').count(),1);
+      await click('#back');
+      assert.match(await page.innerText('#heading'),/2 of 4/);
+      await click('#walkNext');
+      await click('#walkNext');
+      assert.match(await page.innerText('#heading'),/4 of 4/);
+      await click('#walkExit');
+      assert.equal(await page.innerText('#heading'),'Chronicle');
+      assert.equal(await page.getAttribute('#pause','aria-label'),'Play');
+      await click('#help');
+      await click('#walkStart');
+      await click('#walkExit');
+      assert.ok(await page.locator('#panel').isHidden());
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if (process.argv.includes('--sails')) {
       const V = require('./src/village');
       for (const [seed,kind] of [[18657,1],[36782,1],[46,0],[1729,0]]) {
