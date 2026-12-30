@@ -408,7 +408,7 @@ const Landscape = (() => {
     return group;
   }
   // Foliage cards with upward-biased normals surround real trunks and branches.
-  function forest(map, mat, road, b, rand) {
+  function forest(map, mat, road, b, rand, trunks) {
     const wood = new Batch(mat.bark);
     const broad = new Batch(mat.leaves),
       pines = new Batch(mat.pine),
@@ -534,7 +534,6 @@ const Landscape = (() => {
       map.sites.every(
         (s) => hypot(x - s.x, z - s.z) > (s.type === 'Field' ? 3.68 : s.id === 0 ? 3 : 1.74) + pad,
       );
-    const trunks = [];
     for (let i = 0; i < 1650; i++) {
       const a = rand() * 2 * PI,
         r = 6 + rand() * 36;
@@ -543,8 +542,9 @@ const Landscape = (() => {
       if (map.river(x, z) < 0.98 || road(x, z) < 0.93 || !clearance(x, z, 0.4)) continue;
       if (trunks.some((p) => hypot(x - p.x, z - p.z) < (r > 21 ? 1.78 : 2.07))) continue;
       if (r < 16 && z > 2 && x < 6 && x > -11 && rand() < 0.9) continue;
-      trunks.push({ x, z });
-      tree(x, z, (2.4 + rand() * 3.3) * (r < 12 ? 0.73 : 1));
+      const height=(2.4 + rand() * 3.3) * (r < 12 ? 0.73 : 1);
+      trunks.push({ x, z, height });
+      tree(x, z, height);
     }
     for (let i = 0; i < 2800; i++) {
       const x = rand() * 54 - 27,
@@ -625,7 +625,7 @@ const Landscape = (() => {
     const water = stream(map);
     group.add(terrain(map, mat, road, rand), water);
     bridge(map, b);
-    const woods = forest(map, mat, road, b, rand);
+    const trunks=[], woods = forest(map, mat, road, b, rand,trunks);
     const leaves = woods.find((mesh) => mesh.material === mat.leaves).geometry;
     group.add(...woods);
     for (const s of map.sites) {
@@ -682,7 +682,7 @@ const Landscape = (() => {
       flock.push({ x, z, cow, nod, animal, legs });
     }
     group.add(b.mesh());
-    return { group, water, flock, leaves };
+    return { group, water, flock, leaves, trunks };
   }
   return { materials, scenery, field };
 })();

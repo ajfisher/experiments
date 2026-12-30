@@ -17,7 +17,7 @@ const Share = ((land, sim) => {
       v.built,
       v.project ? [v.project.id, v.project.work] : null,
       v.news,
-      v.people.map(p => keys.map(k => p[k]).concat(p.exit==null ? [] : [p.exit])),
+      v.people.map(p => keys.map(k => p[k]).concat(p.stool!=null ? [p.exit??null,p.stool] : p.exit==null ? [] : [p.exit])),
       v.graves.map((p) => memorialKeys.map((k) => p[k])),
       v.gathering,
       v.map.revision,
@@ -124,9 +124,14 @@ const Share = ((land, sim) => {
     }
     const visible = (i) => built.includes(i) || i === project?.id;
     for (const row of rows) {
-      check(Array.isArray(row) && (legacy ? row.length===keys.length-3 : [keys.length,keys.length+1].includes(row.length)));
+      check(Array.isArray(row) && (legacy ? row.length===keys.length-3 : [keys.length,keys.length+1,keys.length+2].includes(row.length)));
       const p = Object.fromEntries(keys.map((k, i) => [k, row[i]]));
-      if (row.length>keys.length) {
+      if (row.length===keys.length+2) {
+        p.stool=row[keys.length+1];
+        check(int(p.stool,2) && map.sites[p.to]?.type==='The Stag Inn' && p.arrive<=tick &&
+          !v.people.some(q=>q.to===p.to && q.stool===p.stool));
+      }
+      if (row.length>keys.length && row[keys.length]!=null) {
         check(int(row[keys.length],47) && (p.from===0 || p.to===0));
         p.exit=row[keys.length];
       }

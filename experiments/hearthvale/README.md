@@ -15,10 +15,10 @@ relatives and memorials. The clock holds still while you explore the tree.
 
 ## Look around
 
-Drag to orbit, scroll to zoom and right-drag or Shift-drag to pan. Two fingers
+Drag to orbit, scroll to zoom and hold Space and drag to pan. Right-drag and Shift-drag also pan. Two fingers
 pan and pinch on touchscreens. The compass returns to the opening view.
 Arrow keys orbit, WASD pans, + and − zoom, C recentres, V opens Villagers, B opens Buildings,
-J opens the chronicle, Space pauses and Esc closes the panel.
+J opens the chronicle, tapping Space pauses and Esc closes the panel.
 
 Select the village name for the food stores, capacity, seed and landscape
 picker. Starting a new village replaces the local autosave. Keep a share code

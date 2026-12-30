@@ -35,8 +35,15 @@ async function run() {
         errors.push(url);
         return route.abort();
       }
+      const file=path.join(process.env.EXPERIMENT_OUTPUT || 'dist', 'index.html');
+      // Scrub a paused visit at reproducible sub-tick intervals in Chrome.
+      if (process.argv.includes('--inn')) return route.fulfill({
+        body:fs.readFileSync(file,'utf8').replace('v.tick + fraction, dt, clock, selection',
+          'v.tick + (window.sampleAge || 0), dt, clock, selection'),
+        contentType:'text/html',
+      });
       return route.fulfill({
-        path: path.join(process.env.EXPERIMENT_OUTPUT || 'dist', 'index.html'),
+        path: file,
         contentType: 'text/html',
       });
     });
@@ -54,6 +61,28 @@ async function run() {
       await page.evaluate(() => document.fonts.ready);
     };
     const click = (id) => page.locator(id).first().click();
+    if (process.argv.includes('--grab')) {
+      await visit(origin+'/');
+      await page.keyboard.press('Space');
+      assert.equal(await page.getAttribute('#pause','aria-label'),'Play');
+      await page.waitForTimeout(500);
+      const angle=await page.getAttribute('#compass','style');
+      const before=await page.screenshot();
+      await page.keyboard.down('Space');
+      await page.mouse.move(720,450);
+      await page.mouse.down();
+      await page.mouse.move(490,510,{steps:5});
+      await page.mouse.up();
+      await page.keyboard.up('Space');
+      await page.waitForTimeout(600);
+      assert.equal(await page.getAttribute('#compass','style'),angle);
+      assert.equal(await page.getAttribute('#pause','aria-label'),'Play');
+      assert.ok(!before.equals(await page.screenshot()));
+      await page.keyboard.press('Space');
+      assert.equal(await page.getAttribute('#pause','aria-label'),'Pause');
+      await shot('pan');
+      return;
+    }
     if (process.argv.includes('--sky')) {
       const V=require('./src/village');
       for(const kind of [2,1]){
@@ -75,6 +104,47 @@ async function run() {
           await shot('bay');
         }
       }
+      return;
+    }
+    if (process.argv.includes('--inn')) {
+      const V=require('./src/village'),v=V.create();
+      let p;
+      while(!p && v.tick<500) {
+        V.step(v);
+        p=v.people.find(q=>q.stool!=null && q.arrive===v.tick && q.until-v.tick>=4);
+      }
+      assert.ok(p);
+      await visit(origin+'/'+await Share.encode(v));
+      await click('#roster');
+      await click('[data-person="'+p.id+'"]');
+      await click('#follow');
+      await page.waitForTimeout(950);
+      for(const [index,age] of [0.36,0.75,1,1.28,1.53,p.until-v.tick-1.24,p.until-v.tick-0.77].entries()){
+        await page.evaluate(t=>{window.sampleAge=t;},age);
+        await page.waitForTimeout(430);
+        if (process.env.HEARTHVALE_PREVIEWS) {
+          fs.mkdirSync('build',{recursive:true});
+          await page.screenshot({path:'build/seat-'+index+'.jpg',clip:{x:570,y:210,width:620,height:490}});
+        }
+        assert.deepEqual(errors,[]);
+      }
+      await shot('inn');
+      return;
+    }
+    if (process.argv.includes('--boat')) {
+      const V=require('./src/village'),v=V.create(1729,2);
+      let p;
+      while(!p && v.tick<1500) {
+        V.step(v);
+        p=v.people.find(q=>V.afloat(v,q,v.tick)?.net===1);
+      }
+      assert.ok(p);
+      await visit(origin+'/'+await Share.encode(v));
+      await click('#roster');
+      await click('[data-person="'+p.id+'"]');
+      await click('#follow');
+      await page.waitForTimeout(950);
+      await shot('fishing');
       return;
     }
     if (process.argv.includes('--tailor')) {
@@ -121,6 +191,12 @@ async function run() {
       await show('departure',0);
       find(()=>V.vows(v));
       await show('ceremony',0);
+      find(()=>V.weddingPhase(v)==='Wedding dance' && v.gathering[3]-v.tick===20);
+      assert.ok(v.people.filter(p=>V.danceStep(v,p,v.tick)!=null).length>12);
+      await show('dance',0);
+      find(()=>v.ride && V.person(v,v.ride[0]).depart===v.tick && V.mounted(v,V.person(v,v.ride[0])));
+      V.step(v);
+      await show('stirrup',null,V.person(v,v.ride[0]));
       const riding=()=>v.people.find(p=>V.saddle(v,p,v.tick)===1 && p.arrive-v.tick>2);
       find(riding);
       await show('saddle',null,riding());

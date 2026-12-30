@@ -168,17 +168,17 @@
   function face(p) {
     const fill = hex(Models.skin[p.first % 4]);
     const hair = p.age >= 65 ? '#c4bdb1' : hex(Models.hair[p.last % 5]);
-    const { robe, hat, beard, trim } = Models.look(p, p.died != null ? V.trade(v, p) : V.role(v, p),V.clothingSeason(p,v.tick));
+    const { robe, hat, beard, trim, hairStyle } = Models.look(p, p.died != null ? V.trade(v, p) : V.role(v, p),V.clothingSeason(p,v.tick));
     const shirt = hex(robe);
     return `<svg class="face" viewBox="0 0 40 40" aria-hidden="true">
       <path fill="${shirt}" d="M2 42q2-14 18-14t18 14z"/>
       <path fill="#ecdab9" d="M12 29l8 8 8-8z"/>
-      <path fill="${hair}" d="M8 26Q2 5 20 5t12 21z"/>
+      <path fill="${hair}" d="M8 ${[1,2].includes(hairStyle)?34:25}Q2 5 20 5t12 21z"/>
       <ellipse cx="20" cy="18" rx="10" ry="12" fill="${fill}"/>
       <path fill="${hair}" d="M9 17Q6 5 19 5t12 12q-7-1-10-6-5 5-12 6"/>
       <path d="M16 19v1m8-1v1" stroke="#382b1c" stroke-width="2" stroke-linecap="round"/>
       <path d="M18 25q2 1 4 0" fill="none" stroke="#904438"/>
-      ${beard ? `<path fill="${hair}" d="M10 21q10 9 20 0Q27 33 20 33T10 21"/>` : ''}
+      ${beard===1 ? `<path stroke="${hair}" stroke-width="2" d="M15 24q5-3 10 0"/>` : beard ? `<path fill="${hair}" d="M10 21q10 9 20 0Q27 33 20 33T10 21"/>` : ''}
       ${hat === 'linen' || hat === 'cap' || hat === 'hood' ? `<path fill="${hat === 'linen' ? '#f1deba' : hex(trim)}" d="M8 15Q8 3 20 3t12 12q-12-5-24 0"/>` : ''}
       ${hat === 'band' ? `<path d="M9 13Q20 10 31 13" stroke="${hex(trim)}" stroke-width="3" fill="none"/>` : ''}
       ${hat === 'bonnet' ? `<ellipse cx="18" cy="9" rx="15" ry="6" fill="${hex(trim)}"/>` : ''}
@@ -517,7 +517,7 @@
       title = 'Field guide';
       html = `<h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
       <h3>Family and memory</h3><p>Choose a relative to trace a family. Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, the oldest stones are renewed.</p>
-      <h3>Look around</h3><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
+      <h3>Look around</h3><p>Drag to orbit. Hold Space and drag to pan, or use right-drag or Shift-drag. Tap Space to pause or resume. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
       <h3>Let time pass</h3><p>One minute is a year at 1×. The village runs while this tab is visible. Food, homes and harvests shape how many people stay. New workshops appear as the village grows.</p>
       <p>${shared ? 'You’re visiting a shared village. Use Share to keep your changes.' : 'This village saves on this device. Choose its name to start another landscape.'}</p>
       <h3>Shortcuts</h3><p>Space pauses time. Use arrows to orbit, WASD to pan, + and − to zoom, C to reset, V for villagers, J for the chronicle and Esc to close.</p>`;
@@ -662,16 +662,34 @@
     for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(b === e.target));
     setPaused(false);
   };
+  let spaceDown=null;
+  window.addEventListener('blur',()=>{
+    spaceDown=null;
+    view.grab(false);
+  });
+  window.addEventListener('keyup',e=>{
+    if (e.key!==' ' || spaceDown==null) return;
+    const held=performance.now()-spaceDown;
+    spaceDown=null;
+    if (!view.grab(false) && held<350 && !tree.open) setPaused(!paused);
+  });
   window.onkeydown = (e) => {
     if (tree.open) return;
     if (e.key === 'Escape') {
       close();
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input,select')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input,select,textarea,[contenteditable]')) return;
     if (e.key === ' ' && e.target.matches('button:focus-visible')) return;
+    if (e.key===' ') {
+      e.preventDefault();
+      if (!e.repeat && spaceDown==null) {
+        spaceDown=performance.now();
+        view.grab(true);
+      }
+      return;
+    }
     const controls = {
-      ' ': 'pause',
       c: 'reset',
       b: 'places',
       v: 'roster',

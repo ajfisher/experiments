@@ -552,8 +552,11 @@ test('a farrier works the paddock and riders return the saddle horse after a sha
     if (v.ride && !rider) {
       rider = V.person(v,v.ride[0]);
       assert.ok(V.mounted(v,rider));
-      assert.deepEqual([rider.depart,rider.depart+0.5,rider.depart+1,rider.arrive-0.5,rider.arrive].map(t=>V.saddle(v,rider,t)),[0,0.5,1,0.5,0]);
-      const a=V.position(v,rider,rider.depart), b=V.position(v,rider,rider.depart+1);
+      assert.deepEqual([rider.depart,rider.depart+1,rider.depart+2,rider.arrive-1,rider.arrive].map(t=>V.saddle(v,rider,t)),[0,0.5,1,0.5,0]);
+      const a=V.position(v,rider,rider.depart), b=V.position(v,rider,rider.depart+2);
+      assert.ok(V.mountPose(0.3).plant>0.8 && V.mountPose(0.3).rise===0);
+      assert.ok(V.mountPose(0.68).rise===1 && V.mountPose(0.68).swing>0.8);
+      assert.ok(Math.abs(V.mountPose(1).side)<1e-9);
       assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<0.01);
       assert.equal(Share.pack(Share.unpack(Share.pack(v))),Share.pack(v));
     }
@@ -632,6 +635,16 @@ test('the inn table and every stool rest on their terrace in all landscapes', ()
 test('fitted plots leave lanes and bridge landings clear and keep walkers outside walls', () => {
   for (let seed=0;seed<100;seed++) for (let kind=0;kind<3;kind++) {
     const m=Land.make(seed,kind);
+    for (const id of [m.yard,m.annex]) {
+      const yard=Land.box(m.sites[id],2.52,2.35);
+      for (const wall of m.footprints) {
+        const s=m.sites[wall.id];
+        const roof=s.terrace ? wall : Land.box(s,Math.max(wall.rx+0.33,1.61),Math.max(wall.rz+0.42,1.76));
+        assert.ok(!Land.overlaps(roof,yard),[seed,kind,id,s.id].join('/'));
+      }
+      for (const s of m.sites.filter(s=>s.type==='Field'))
+        assert.ok(!Land.overlaps(Land.box(s,2.91,2.64),yard),[seed,kind,id,s.id].join('/'));
+    }
     const lanes=m.edges.map(([a,b])=>Land.strip(m.points[a],m.points[b],0.14));
     for (const wall of m.footprints) {
       for (const b of [...m.footprints,...m.bridgeLandings,...lanes])
@@ -902,4 +915,73 @@ test('settled households still include three generations in a mature village',()
       p.parents.some(id=>V.relative(v,id)?.parents.some(grand=>V.relative(v,grand))))) generations++;
   }
   assert.ok(generations>=5);
+});
+
+test('moving wedding guests keep the dance beat between vows and supper',()=>{
+  const v=V.create();
+  for(let i=0;i<3000;i++){
+    V.step(v);
+    if(V.weddingPhase(v)!=='Wedding dance' || v.gathering[3]-v.tick!==20) continue;
+    const dancers=v.people.filter(p=>V.danceStep(v,p,v.tick)!=null);
+    assert.ok(dancers.length>3);
+    for(const p of dancers){
+      const now=V.position(v,p,v.tick), next=V.position(v,p,v.tick+0.2);
+      V.advanceWalk(next,{...now,t:v.tick},v.tick+0.2);
+      assert.ok(next.moving);
+      assert.ok(Number.isFinite(V.danceStep(v,p,v.tick+0.2)));
+      assert.equal(V.danceStep(v,p,v.tick+5),null);
+    }
+    return;
+  }
+  assert.fail('No dancing guests');
+});
+
+test('footfalls start at rest and advance by distance even on a fast frame',()=>{
+  const start=V.advanceWalk({x:2,z:3},undefined,4);
+  assert.equal(start.travel,0);
+  const next=V.advanceWalk({x:2,z:4},start,4.8);
+  assert.equal(next.travel,1);
+  assert.equal(V.advanceWalk({x:2,z:4},next,4.8).travel,1);
+});
+
+test('walkers anticipate a passing horse and keep the same flank',()=>{
+  let prev=null;
+  for (let i=0;i<=40;i++){
+    const p={x:(i%2?1:-1)*0.002,z:0,radius:0.25};
+    V.yieldToHorse(p,prev,{x:0,z:-2.72+i/10,angle:0});
+    if (prev) assert.ok(Math.abs(p.x-prev.x)<0.17);
+    if(i>15 && i<32) assert.ok(Math.abs(p.x)>0.66);
+    prev=p;
+  }
+});
+
+test('inn guests walk around the table, turn and keep their seats through a reload',()=>{
+  const v=V.create();
+  for(let i=0;i<600;i++) {
+    V.step(v);
+    const p=v.people.find(q=>q.stool!=null && q.until-v.tick>=3);
+    if (!p) continue;
+    const inn=v.map.sites[p.to], seat=V.innSeat(v,p);
+    const saved=Share.unpack(Share.pack(v));
+    assert.equal(V.innSeat(saved,V.person(saved,p.id)),seat);
+    for(const index of [0,1,2,3]) {
+      const {x,z,seat,r,stool}=Land.innTable;
+      const table=Land.box(inn,0,0,x,z);
+      const stools=Array.from({length:4},(_,i)=>Land.box(inn,0,0,x+Math.sin(i*Math.PI/2)*seat,z+Math.cos(i*Math.PI/2)*seat));
+      for(let f=0;f<=30;f++) {
+        const pose={...v.map.points[inn.door]};
+        const phase=V.interaction(p,p.arrive+f*0.05);
+        V.sitAt(pose,inn,index,phase);
+        const distance=Math.hypot(pose.x-table.x,pose.z-table.z);
+        assert.ok(distance>=r+0.1);
+        const forward=(seat-0.426)*phase.settle;
+        const foot={x:pose.x+Math.sin(pose.angle)*forward,z:pose.z+Math.cos(pose.angle)*forward};
+        for(const s of stools) assert.ok(Math.hypot(foot.x-s.x,foot.z-s.z)>stool+0.068,[index,f].join('/'));
+        if(f<=20) assert.equal(phase.settle,0);
+        if(f===30) assert.ok(Math.abs(distance-seat)<1e-6 && phase.settle===1);
+      }
+    }
+    return;
+  }
+  assert.fail('No seated visitor');
 });

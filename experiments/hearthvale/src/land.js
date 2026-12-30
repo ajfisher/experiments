@@ -70,6 +70,8 @@ const Land = (() => {
             : 1.75 + roll() * 0.64;
     return {style,cross,w,d};
   }
+  // Local coordinates shared by the joiner, the diner and the route planner.
+  const innTable={x:1.02,z:2.14,r:0.319,seat:0.656,top:0.225,stool:0.131};
   function box(s, rx, rz, u=0, w=0) {
     const a=sin(s.angle || 0), c=cos(s.angle || 0);
     return {x:s.x+c*u+a*w, z:s.z-a*u+c*w, a,c,rx,rz,id:s.id};
@@ -156,6 +158,29 @@ const Land = (() => {
         if (!clear(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n)) return false;
       return true;
     }
+    // Ease the reins around bends. Try successively tighter curves when
+    // a wall is close, retaining the original corner if none fits.
+    function roundBends(nodes) {
+      const path=[nodes[0]];
+      for (let i=1;i<nodes.length-1;i++) {
+        const a=nodes[i-1], b=nodes[i], c=nodes[i+1];
+        const before=hypot(a.x-b.x,a.z-b.z), after=hypot(c.x-b.x,c.z-b.z);
+        let curve=[b];
+        for (let r=Math.min(1.28,0.44*before,0.44*after);r>0.08;r*=0.5) {
+          const arc=Array.from({length:9},(_,j)=>{
+            const u=r*(1-j/8)**2/before, w=r*(j/8)**2/after;
+            return {x:b.x+(a.x-b.x)*u+(c.x-b.x)*w,z:b.z+(a.z-b.z)*u+(c.z-b.z)*w};
+          });
+          if (arc.every((p,j)=>clear(p.x,p.z) && (!j || visible(arc[j-1],p)))) {
+            curve=arc;
+            break;
+          }
+        }
+        path.push(...curve);
+      }
+      path.push(nodes.at(-1));
+      return path;
+    }
     const routes=new Map();
     for (const s of map.sites) {
       if (!['Field','Pasture','Brewhouse','Landmark'].includes(s.type)) continue;
@@ -169,17 +194,17 @@ const Land = (() => {
       const chain=[];
       for (let i=end;i!==start;i=prev[i]) chain.push(point(i));
       chain.reverse();
-      const path=[point(start)];
-      let length=0;
+      const nodes=[point(start)];
       for (let i=0;i<chain.length;) {
-        const a=path.at(-1);
+        const a=nodes.at(-1);
         let j=chain.length-1;
         while (j>i && !visible(a,chain[j])) j--;
         const b=chain[j];
-        length+=hypot(a.x-b.x,a.z-b.z);
-        path.push(b);
+        nodes.push(b);
         i=j+1;
       }
+      const path=roundBends(nodes);
+      const length=path.reduce((d,b,i)=>i ? d+hypot(b.x-path[i-1].x,b.z-path[i-1].z) : 0,0);
       routes.set(s.id,{out:{path,length},back:{path:[...path].reverse(),length}});
     }
     const result={routes,park:point(start),obstacles};
@@ -512,7 +537,7 @@ const Land = (() => {
     // Keep a continuous lane along the paddock. A jittered outer field
     // fence can otherwise block the gate or cut across the eastern lane.
     for (const s of sites) {
-      if (s.type!=='Field' || s.x<13 || Math.abs(s.z)>6) continue;
+      if (s.type!=='Field' || s.x<12.4 || Math.abs(s.z)>9) continue;
       s.x=16.72;
       s.z=Math.sign(s.z)*3.54;
       s.angle=s.z>0 ? PI : 0;
@@ -565,6 +590,9 @@ const Land = (() => {
     // nearest dry patch with a clear path back to its original junction.
     const footprints = [], reserved = [box(sites[annex],2.38,2.21),box(sites[yard],2.38,2.21),box(sites[stables],2.13,1.86),
       box(sites[church],1.55,1.98),box(sites[0],2.93,3.11)];
+    // Gateposts and coping extend past the cemetery walls. Unlike soft
+    // setbacks beside lanes, never trade away space inside the enclosure.
+    const yards=[yard,annex].map(id=>box(sites[id],2.53,2.36));
     const bridgeLandings = [box({x:bx-0.8,z:bz},1.37,1.09)];
     if (creek) bridgeLandings.push(box({x:0,z:creek(0)},1.07,2.45));
     reserved.push(...bridgeLandings);
@@ -601,6 +629,11 @@ const Land = (() => {
           here.x=near.x+r*sin(i*2.4); here.z=near.z+Math.abs(r*cos(i*2.4));
         }
         if (i>210) here.angle = atan2(near.x-here.x,near.z-here.z);
+        if (here.x>2 && here.z>2) {
+          const roof=box(here,Math.max(rx+0.34,1.62),Math.max(rz+0.43,1.78));
+          if (yards.some(b=>overlaps(roof,b) ||
+              (s.type==='The Stag Inn' && overlaps(box(here,0.93,0.94,1.02,2),b)))) continue;
+        }
         const pad=box(here,tight ? rx : s.type==='Bakehouse'?1.8:rx+0.22,rz+(tight?0:0.15));
         if (bridgeLandings.some(b=>overlaps(pad,b)) || reserved.some(b=>overlaps(pad,b,tight ? -0.12 : 0)) || roads.some(b=>overlaps(pad,b,tight ? -0.21 : 0))) continue;
         if (s.type==='The Stag Inn' && reserved.some(b=>overlaps(box(here,0.87,0.85,1.02,2),b)) && !tight) continue;
@@ -662,7 +695,7 @@ const Land = (() => {
       terraces.push({ x:s.x+c*u+a*w, z:s.z-a*u+c*w, c, a, rx, rz, y:reliefAt(s.x,s.z) });
     }
     const tavern = sites.find(s => s.type === 'The Stag Inn');
-    terrace(tavern, 1.02, 2, 0.91, 0.91);
+    terrace(tavern,innTable.x,innTable.z,1.02,1.02);
     terrace(tavern, 0, 0, 1.65, 1.6);
     terrace(sites[0], 0, 0, 3.48, 3.51);
     terrace(sites[stables], 0, 0, 2.23, 1.96);
@@ -764,6 +797,6 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear };
+  return { make, innTable, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear };
 })();
 if (typeof module !== 'undefined') module.exports = Land;

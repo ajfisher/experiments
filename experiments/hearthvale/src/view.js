@@ -97,13 +97,6 @@ function valleyView(canvas, onPick, onPan) {
     });
   }
   let traveller = null;
-  function seat(pos, inn, chair, blend) {
-    const a = Math.PI * 0.5 * chair;
-    const x = 1.02 + Math.sin(a) * 0.56, z = 2 + Math.cos(a) * 0.56;
-    pos.x += (inn.x + Math.cos(inn.angle) * x + Math.sin(inn.angle) * z - pos.x) * blend;
-    pos.z += (inn.z - Math.sin(inn.angle) * x + Math.cos(inn.angle) * z - pos.z) * blend;
-    pos.angle = inn.angle + a + Math.PI;
-  }
   function sync(v) {
     if (v !== village) {
       if (world) {
@@ -274,11 +267,65 @@ function valleyView(canvas, onPick, onPan) {
       center.copy(target);
     }
   }
+  // Score the centre and shoulders of the shot at jump time only. Include
+  // the windmill's whole sweep so a clear shot stays clear as it turns.
+  function frameSubject(point,subject) {
+    const m=village.map, obstacles=[];
+    const add=(box,top)=>{
+      if (Math.hypot(point.x-box.x,point.z-box.z)>zoom+4) return;
+      obstacles.push({...box,top:top+m.ground(box.x,box.z)});
+    };
+    for (const b of m.footprints) {
+      if (!buildings.has(b.id) || b.id===subject?.id) continue;
+      const s=m.sites[b.id], mill=s.type==='Windmill';
+      add(Land.box(s,b.rx+0.29,b.rz+0.28),mill ? 4.95 : s.type==='The Stag Inn' ? 4.35 : 3.21);
+      if (mill) add(Land.box(s,3.15,0.16,0,1.47),6.64);
+    }
+    if (subject?.id!==m.church) add(Land.box(m.sites[m.church],1.52,1.85),4.6);
+    if (subject?.id!==m.stables && buildings.has(m.stables)) add(Land.box(m.sites[m.stables],2.15,0.96,0,-1),2.53);
+    for (const tree of landscape.trunks) add(Land.box(tree,1,1),tree.height);
+    if (!subject && V.green(village).market>0.5)
+      for (const stall of m.stalls) add(Land.box(stall,0.96,0.53),1.94);
+    const span=subject?.id===0 ? 2.35 : !subject || subject.type==='Grave' ? 0.32 : 1.14;
+    let best=Infinity, heading=yaw, elevation=pitch;
+    for (const tilt of [pitch,Math.min(1.1,pitch+0.24),1.05]) for (let i=0;i<16;i++) {
+      const a=yaw+i*Math.PI/8, c=Math.cos(a), s=Math.sin(a);
+      const reach=zoom*Math.cos(tilt);
+      let cost=Math.abs(tilt-pitch)*1.4+(1-Math.cos(a-yaw))*(subject?.id ? 1.8 : 0.48);
+      for (const edge of [0,-1,1,-0.5,0.5]) {
+        for (let d=0.32;d<=reach;d+=0.24) {
+          const offset=span*edge*(1-d/reach);
+          const x=point.x+s*d+c*offset,z=point.z+c*d-s*offset;
+          const y=point.y-0.27+d*Math.tan(tilt);
+          if (obstacles.some(b=>y<b.top && Math.abs((x-b.x)*b.c-(z-b.z)*b.a)<b.rx &&
+              Math.abs((x-b.x)*b.a+(z-b.z)*b.c)<b.rz) || y<m.ground(x,z)+0.04) {
+            cost+=edge===0 ? 9 : 1.6;
+            break;
+          }
+        }
+      }
+      if (cost<best) { best=cost; heading=a; elevation=tilt; }
+    }
+    yaw=angle+Math.atan2(Math.sin(heading-angle),Math.cos(heading-angle));
+    pitch=elevation;
+  }
   function follow(id) {
     focus = id;
     if (id) {
       pitch = 0.43;
       zoom = 6.4;
+      const who=people.get(id);
+      if (who) {
+        const point=who.position.clone().add(new T.Vector3(0,0.45,0));
+        const diner=V.person(village,id);
+        if (diner?.stool!=null) {
+          const inn=village.map.sites[diner.to];
+          const a=diner.stool*Math.PI/2, table=Land.innTable;
+          const chair=Land.box(inn,0,0,table.x+Math.sin(a)*table.seat,table.z+Math.cos(a)*table.seat);
+          point.set(chair.x,village.map.ground(chair.x,chair.z)+0.38,chair.z);
+        }
+        frameSubject(point);
+      }
     }
   }
   function locate(s) {
@@ -298,6 +345,7 @@ function valleyView(canvas, onPick, onPan) {
       yaw -= 0.21;
       target.y += 0.18;
     }
+    frameSubject(target,s);
   }
   function pan(dx, dz) {
     if (focus) {
@@ -369,18 +417,26 @@ function valleyView(canvas, onPick, onPan) {
     const [a, b] = [...pointers.values()];
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
   };
+  let grabbing=false, grabbed=false;
+  function grab(active) {
+    grabbing=active;
+    if (active) grabbed=false;
+    canvas.style.cursor=pointers.size ? 'grabbing' : 'grab';
+    return grabbed;
+  }
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
-    dragged = pointers.size > 1;
+    dragged = pointers.size > 1 || grabbing;
+    if (grabbing) grabbed=true;
     canvas.style.cursor = 'grabbing';
   };
   canvas.onpointermove = (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) {
       if (!pointers.size && village && e.pointerType === 'mouse')
-        canvas.style.cursor = pick(e.clientX, e.clientY) ? 'pointer' : 'grab';
+        canvas.style.cursor = !grabbing && pick(e.clientX, e.clientY) ? 'pointer' : 'grab';
       return;
     }
     const before = pointers.size === 2 ? pair() : null;
@@ -393,6 +449,9 @@ function valleyView(canvas, onPick, onPan) {
       const after = pair();
       magnify(Math.max(1, before.d) / Math.max(1, after.d));
       pan(before.x - after.x, before.y - after.y);
+    } else if (grabbing || p.grab) {
+      p.grab=grabbed=dragged=true;
+      pan(-dx,-dy);
     } else if (e.buttons !== 1 || e.shiftKey) pan(-dx, -dy);
     else if (dragged) rotate(-dx * 0.006, dy * 0.005);
   };
@@ -465,7 +524,7 @@ function valleyView(canvas, onPick, onPan) {
     const barriers = v.map.footprints.filter(b=>buildings.has(b.id));
     for (const b of [...barriers]) {
       const s=v.map.sites[b.id];
-      if (s.type==='The Stag Inn') barriers.push(Land.box(s,0.41,0.41,1.02,2));
+      if (s.type==='The Stag Inn') barriers.push(Land.box(s,0.37,0.37,Land.innTable.x,Land.innTable.z));
       if (s.type==='Bakehouse') barriers.push(Land.box(s,0.51,0.51,-1.21,0.41));
       if (s.type==='Brewhouse') barriers.push(Land.box(s,0.42,0.45,0.77,b.rz+0.45));
       if (v.houses[s.id]?.improved & 2) {
@@ -514,6 +573,7 @@ function valleyView(canvas, onPick, onPan) {
         pos.z += (stall.z + (lot != null ? -0.66 : 0.66) - pos.z) * mix;
       }
       pos.radius ??= p.age < 12 ? 0.19 : 0.25;
+      pos.previous=people.get(p.id)?.userData.walk;
       offsets.set(p.id, pos);
       if (!V.threshold(v,p,t)?.inside && !V.afloat(v,p,t)) crowd.push(pos);
     }
@@ -521,8 +581,10 @@ function valleyView(canvas, onPick, onPan) {
     // horse reaches them. Keep the same physical space while tethered.
     const mountPos=rider && offsets.get(rider.id);
     const horseBox=horse.visible && (mountPos?.horse
-      ? Land.box(mountPos,0.39,1.22,0,0.48)
+      ? Land.box(mountPos,0.34,0.87,0,0.13)
       : Land.box({x:horse.position.x,z:horse.position.z,angle:horse.rotation.y},0.33,0.87,0,0.13));
+    if (mountPos?.horse) for (const pos of crowd)
+      if (!pos.horse) V.yieldToHorse(pos,pos.previous,mountPos);
     if (horseBox) barriers.push(horseBox);
     const avoid = pos => {
       if (!pos.horse) Land.keepClear(pos,barriers);
@@ -548,29 +610,31 @@ function valleyView(canvas, onPick, onPan) {
         craft.position.set(boat.x,bob,boat.z);
         craft.rotation.z = 0.03*Math.cos(clock*2.1);
         for (const blade of craft.userData.oars)
-          blade.rotation.y = (1-boat.net)*Math.sin(clock*5)*0.61*Math.sign(blade.position.x);
+          blade.rotation.y = (1-boat.net)*Math.sin(clock*5)*0.61*Math.sign(blade.position.x)*boat.board;
         craft.userData.net.visible = boat.net > 0;
-        craft.userData.net.scale.x = Math.max(0.01,boat.net);
-        x += (boat.x-x)*boat.board;
-        z += (boat.z-z)*boat.board;
-        y += (bob+0.151-y)*boat.board;
+        craft.userData.net.scale.x = 0.08+0.92*boat.net;
+        const board=boat.board*boat.board*(3-2*boat.board);
+        x += (boat.x-x)*board;
+        z += (boat.z-z)*board;
+        y += (bob+0.151-y)*board+0.086*Math.sin(board*Math.PI);
         angle = boat.net * Math.PI/2;
       }
       const mounted = V.mounted(v,p), smithing = V.smithing(v,p);
-      const mount=V.saddle(v,p,t);
+      const mount=mounted && V.mountPose(V.saddle(v,p,t));
       if (mounted) {
         horse.position.set(x,y,z);
-        const swing=Math.sin(mount*Math.PI);
-        const side=-0.43*(1-mount), aft=-0.06*mount;
+        const {side,aft,rise,sit,crouch}=mount;
         x+=Math.cos(angle)*side+Math.sin(angle)*aft;
         z+=-Math.sin(angle)*side+Math.cos(angle)*aft;
-        y+=(0.883-0.412*g.userData.height+0.013*Math.sin(clock*20))*mount+0.102*swing;
+        mount.lift=(0.978-0.412*g.userData.height)*rise-crouch-0.095*sit+0.012*Math.sin(clock*20)*sit;
+        y+=mount.lift;
       }
+      const phase=V.interaction(p,t), approach=phase.approach;
       if (smithing) {
-        x = stable.position.x - 0.115;
-        z = stable.position.z - 1.13;
-        angle = -0.64;
-        y = stable.position.y;
+        x+=(stable.position.x-0.115-x)*approach;
+        z+=(stable.position.z-1.13-z)*approach;
+        angle=-0.64;
+        y+=(stable.position.y-y)*approach;
       }
       const picnic = v.map.walks.includes(p.to) && !moving;
       if (picnic) {
@@ -582,13 +646,17 @@ function valleyView(canvas, onPick, onPan) {
         angle = a + Math.PI;
         y = v.map.ground(gate.x,gate.z) - 0.313*g.userData.height*mix;
       }
-      const chair = V.innSeat(v, p);
-      const seated = chair === null ? 0 : Math.max(0, Math.min(1, t - p.arrive, p.until - t));
-      if (seated) {
-        const inn = v.map.sites[p.to], pos = { x, z };
-        seat(pos, inn, chair, seated);
-        ({ x, z, angle } = pos);
-        y += (v.map.ground(inn.x, inn.z) - y) * seated;
+      const chair=V.innSeat(v,p);
+      const seated=chair===null ? 0 : phase.settle;
+      if (chair!==null) {
+        const inn=v.map.sites[p.to], pose={...v.map.points[inn.door]};
+        V.sitAt(pose,inn,chair,phase);
+        const entering=clamp(Math.min(phase.age,phase.left)*5,0,1);
+        x+=(pose.x-x)*entering;
+        z+=(pose.z-z)*entering;
+        ({angle,moving}=pose);
+        y=v.map.ground(x,z);
+        y+=(v.map.ground(inn.x,inn.z)-y)*phase.approach;
       }
       const crossing = V.threshold(v, p, t);
       const home = buildings.get(p.home);
@@ -622,10 +690,12 @@ function valleyView(canvas, onPick, onPan) {
             : null);
       const working = work != null;
       const wedding = gathering && V.weddingPhase(v);
+      const dance=V.danceStep(v,p,t);
+      if (dance!=null) moving=false;
       g.position.set(x, y, z);
       const casting = !boat && g.userData.rod && !moving && p.to === v.map.fishing && !partner;
 
-      const facing = boat || picnic || smithing ? angle : gathering && layout.dining ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
+      const facing = dance!=null ? Math.atan2(-x,-z)+0.24*Math.sin(dance) : boat || picnic || smithing || chair!==null ? angle : gathering && layout.dining ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
         : seated || working ? angle : casting
         ? v.map.kind === 2
           ? -Math.PI / 2
@@ -635,30 +705,35 @@ function valleyView(canvas, onPick, onPan) {
           : look
             ? Math.atan2(look.x - x, look.z - z)
             : p.id * 2.4 + Math.PI;
-      const onFoot=!boat && !picnic && !smithing && !crossing && !seated && !working;
+      const onFoot=dance==null && !boat && !picnic && !smithing && !crossing && chair===null && !working;
       g.rotation.y=V.walkFacing(onFoot?pos:{},g.rotation.y,facing,changed?1:Math.min(1,k*1.13));
-      if (mounted) horse.rotation.y=g.rotation.y;
+      if (mounted) {
+        horse.rotation.y=angle;
+        g.rotation.y=angle+mount.turn;
+      }
       const size = p.age < 16 ? 0.54 + p.age * 0.027 : 1;
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
-        mount, playing: !!V.playmate(v,p), boat, picnic, mounted, smithing, basket, vows: gathering && V.vows(v), seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
+        dance, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
+        playing: !!V.playmate(v,p), boat, picnic, mounted, smithing:smithing && approach>0.8, basket, vows: gathering && V.vows(v), seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
-        meal: moving ? null : V.meal(v, p),
+        meal: moving || (chair!==null && seated<0.95) ? null : V.meal(v, p),
         soil: working ? v.map.level(x + Math.sin(angle)*0.31, z + Math.cos(angle)*0.31) + 0.029 : y,
       });
     }
     if (traveller) {
       const guest = V.visitor(v);
       const age = guest.tick + t - v.tick;
-      const seated = clamp(Math.min(age - 6, 24 - age), 0, 1);
+      const phase=V.interaction({arrive:6,until:24},age);
+      const seated=phase.settle;
       const pos = V.position(v, guest, t);
-      if (seated) seat(pos, guest.inn, 3, seated);
+      if (age>=6 && age<=24) V.sitAt(pos,guest.inn,3,phase);
       const y = v.map.ground(pos.x, pos.z);
       traveller.position.set(pos.x, y + (v.map.ground(guest.inn.x, guest.inn.z) - y) * seated, pos.z);
       traveller.rotation.y = pos.angle;
       Models.animate(traveller, guest, clock, {
-        moving: !seated, seated, meal: seated && (age % 5 < 3 ? 'eating' : 'drinking'),
+        moving: age>24 || pos.moving, seated, meal: seated===1 && (age % 5 < 3 ? 'eating' : 'drinking'),
       });
     }
     const who = people.get(focus);
@@ -748,5 +823,5 @@ function valleyView(canvas, onPick, onPan) {
     paint(scene, camera, v.map, radius);
     return angle;
   }
-  return { render, follow, locate, tag, reset, magnify, rotate, pan };
+  return { render, grab, follow, locate, tag, reset, magnify, rotate, pan };
 }

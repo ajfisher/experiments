@@ -319,11 +319,41 @@ const Village = ((land) => {
     };
     return p;
   }
-  function innSeat(v, p) {
-    if (p.arrive > v.tick || place(v, p).type !== 'The Stag Inn' || p.job === p.to) return null;
-    const customers = v.people.filter(q => q.to === p.to && q.arrive <= v.tick && q.job !== p.to);
-    const i = customers.indexOf(p);
-    return i >= 0 && i < 3 ? i : null;
+  // Reserve one stool for the traveller. A customer's stool stays theirs
+  // for the full visit even as other groups arrive and depart.
+  function innSeat(v,p) {
+    return p.arrive<=v.tick && place(v,p).type==='The Stag Inn' ? p.stool ?? null : null;
+  }
+  function interaction(p,t) {
+    const age=t-p.arrive, left=p.until-t;
+    const step=(start,duration)=>{
+      const f=ease((Math.min(age,left)-start)/duration);
+      return f*f*(3-2*f);
+    };
+    return {age,left,approach:step(0,0.73),turn:step(0.63,0.4),settle:step(1.03,0.44),
+      enter:step(0.5,0.32),align:step(0.79,0.24)};
+  }
+  function sitAt(pos,inn,index,phase) {
+    // Walk around the outside, step between the stools, then face the
+    // table. Only the pelvis moves back over the stool as the knees bend.
+    const {approach,settle,turn,enter,align,age,left}=phase;
+    const table=land.innTable;
+    const c=Math.cos(inn.angle), s=Math.sin(inn.angle);
+    const dx=pos.x-inn.x, dz=pos.z-inn.z;
+    const u=c*dx-s*dz-table.x, w=s*dx+c*dz-table.z;
+    const end=[0,Math.PI/2,-Math.PI,-Math.PI/2][index];
+    const start=Math.min(-0.81,Math.max(-2.19,Math.atan2(u,w)));
+    const gap=end+(index<2 ? -1 : 1)*Math.PI/4;
+    const around=start+(gap-start)*Math.min(1,approach*1.2);
+    const a=around+(end-around)*align;
+    const ring=Math.max(0.98,Math.hypot(u,w))*(1-approach)+1.02*approach;
+    const radius=ring+(0.426-ring)*enter+(table.seat-0.426)*settle;
+    const x=table.x+Math.sin(a)*radius, z=table.z+Math.cos(a)*radius;
+    pos.x=inn.x+c*x+s*z;
+    pos.z=inn.z-s*x+c*z;
+    const tangent=Math.sign(gap-start)*(age<left ? 1 : -1)*Math.PI/2;
+    pos.angle=inn.angle+a+turnTo(tangent,Math.PI,turn);
+    pos.moving=turn<0.92;
   }
   const meal = (v, p) => {
     if (attending(v, p) && green(v).dining)
@@ -417,6 +447,16 @@ const Village = ((land) => {
     const left = v.gathering[3] - v.tick;
     return left > 29 ? 'Procession' : left > 22 ? 'Wedding vows' : left > 15 ? 'Wedding dance' : 'Wedding supper';
   }
+  // Moving around the circle is part of the dance. Crowd steering can
+  // change a dancer's velocity without turning that step into a walk.
+  function danceStep(v,p,t) {
+    if (!attending(v,p) || t-p.arrive<1.2 || p.exit!=null) return null;
+    const left=v.gathering[3]-t;
+    const start=wedding(v) ? 22 : 23;
+    if (wedding(v) ? left>start || left<=17 : v.gathering[0]!=='Dancing with') return null;
+    const index=v.gathering[4].indexOf(p.id);
+    return (start-left)*Math.PI*1.65 + (index%2)*Math.PI;
+  }
   const vows = (v) => weddingPhase(v) === 'Wedding vows';
   function weddingSpot(v, p, t) {
     const ids = v.gathering[4], index = ids.indexOf(p.id);
@@ -448,10 +488,23 @@ const Village = ((land) => {
     return cottages >= 10 && v.built.includes(v.map.stables) ? 2 : cottages >= 8 ? 1 : 0;
   };
   const mounted = (v,p) => v.ride?.[0] === p.id && p.arrive > v.tick;
+  const mountingTime=p=>Math.max(0,Math.min(2,Math.floor((p.arrive-p.depart-1)/2)));
+  function mountPose(progress) {
+    // Grasp the pommel, put one boot in the iron, push off the ground,
+    // clear the cantle with the trailing leg and settle into the seat.
+    const stage=(a,b)=>{
+      const u=ease((progress-a)/(b-a));
+      return u*u*(3-2*u);
+    };
+    const grip=stage(0,0.19), plant=stage(0.09,0.34), rise=stage(0.3,0.61);
+    const cross=stage(0.52,0.9), sit=stage(0.81,1);
+    return {grip,plant,rise,cross,sit, swing:Math.sin(Math.PI*cross),
+      turn:1.07*(1-stage(0.36,0.73)),side:-0.45+0.12*grip+0.11*rise+0.22*cross,
+      aft:-0.18+0.12*plant, crouch:0.047*plant*(1-rise)};
+  }
   function saddle(v,p,t) {
     if (!mounted(v,p)) return 0;
-    const f=Math.max(0,Math.min(1,t-p.depart,p.arrive-t));
-    return f*f*(3-2*f);
+    return ease(Math.min(t-p.depart,p.arrive-t)/(mountingTime(p)||1));
   }
   const smithing = (v,p) => p.to === v.map.stables && p.job === p.to && p.arrive <= v.tick;
   function playmate(v,p) {
@@ -462,9 +515,11 @@ const Village = ((land) => {
   const action = (v, p) => {
     const other = person(v, p.withId);
     if (playmate(v,p)) return 'Playing chase with '+first[other.first];
-    if (mounted(v,p)) return v.tick===p.depart ? 'Mounting the horse' :
-      v.tick===p.arrive-1 ? 'Dismounting' : 'Riding to ' + place(v,p).label;
+    if (mounted(v,p)) return v.tick-p.depart<mountingTime(p) ? 'Mounting the horse' :
+      p.arrive-v.tick<=mountingTime(p) ? 'Dismounting' : 'Riding to ' + place(v,p).label;
     if (p.age < 3) return 'Being cared for at home';
+    if (p.stool!=null && v.tick-p.arrive<1) return 'Finding a seat at the inn';
+    if (p.stool!=null && p.until-v.tick<=1) return 'Leaving the table';
     const grave = graveAt(v, p.to);
     if (!attending(v, p) && !other) {
       const lot = delivery(v, p), order = v.baskets.find(([id]) => id === p.id);
@@ -477,6 +532,7 @@ const Village = ((land) => {
       const stage=green(v).label;
       if (stage) return stage;
       if (weddingPhase(v) === 'Procession') return 'Joining the wedding procession';
+      if (danceStep(v,p,v.tick)!=null && wedding(v)) return 'Dancing at the wedding';
       if (weddingPhase(v) === 'Wedding supper') return 'Sharing the wedding supper';
       if (vows(v)) return newlywed(v, p) ? 'Exchanging vows' : 'Witnessing the marriage';
       if (v.gathering[0] === 'Dancing with' && v.gathering[1] === p.id)
@@ -880,6 +936,7 @@ const Village = ((land) => {
     }
   }
   function leave(v, p) {
+    delete p.stool;
     if (p.to!==0) delete p.exit;
     const other = person(v, p.withId);
     if (other?.withId === p.id) other.withId = 0;
@@ -936,7 +993,7 @@ const Village = ((land) => {
     }
     p.depart = v.tick;
     const riding=v.ride?.[0]===p.id;
-    p.arrive = v.tick + (riding?2:0) + Math.max(1, Math.ceil(journey(v,p).length / (riding ? 2.15 : 1.65)));
+    p.arrive = v.tick + (riding?4:0) + Math.max(1, Math.ceil(journey(v,p).length / (riding ? 2.15 : 1.65)));
     p.until = p.arrive + 3 + Math.floor(roll(v) * 5);
     if (p.to === v.map.fishing && p.job === p.to && (p.arrive+p.id)%3 !== 0) p.until += 10;
     if (place(v,p).type === 'Landmark') p.until += 4;
@@ -1160,6 +1217,10 @@ const Village = ((land) => {
       if (p.until <= v.tick) leave(v, p);
       else if (p.arrive === v.tick) {
         if (v.ride?.[0] === p.id && p.to === v.map.stables) v.ride = null;
+        if (place(v,p).type==='The Stag Inn' && p.job!==p.to) {
+          const free=[0,1,2].find(i=>!v.people.some(q=>q.to===p.to && q.stool===i));
+          if (free!=null) p.stool=free;
+        }
         exchange(v, p);
         if (!p.withId) meet(v, p);
       }
@@ -1224,7 +1285,25 @@ const Village = ((land) => {
         pos.moving=previous.moving;
       }
     }
-    return {x:pos.x,z:pos.z,t,heading:pos.heading,moving:pos.moving};
+    const travel=(previous?.travel || 0)+(previous && elapsed>0 ?
+      Math.hypot(pos.x-previous.x,pos.z-previous.z) : 0);
+    return {x:pos.x,z:pos.z,t,heading:pos.heading,moving:pos.moving,travel};
+  }
+  // Sidestep gradually along the approaching horse's flank. Use the
+  // previous side at a close crossing so the walker does not swap sides.
+  function yieldToHorse(pos,prev,horse) {
+    const c=Math.cos(horse.angle), s=Math.sin(horse.angle);
+    const ahead=(pos.x-horse.x)*s+(pos.z-horse.z)*c;
+    const side=p=>(p.x-horse.x)*c-(p.z-horse.z)*s;
+    const across=side(pos);
+    if (ahead< -1.35 || ahead>2.74 || Math.abs(across)>0.98) return;
+    const prevSide=prev && side(prev);
+    const sign=Math.sign(((Math.abs(across)<0.12 || ahead<1.7) && Math.abs(prevSide)>0.036 && prevSide) || across || 1);
+    const f=Math.min(1,(2.74-ahead)/1.55,(ahead+1.35)/0.75);
+    const margin=0.47+pos.radius;
+    const shift=sign*Math.max(0,margin-across*sign)*f*f*(3-2*f);
+    pos.x+=c*shift;
+    pos.z-=s*shift;
   }
   function separate(crowd, constrain) {
     for (let pass = 0; pass < 16; pass++) {
@@ -1253,7 +1332,7 @@ const Village = ((land) => {
   function position(v, p, t) {
     const route = journey(v,p);
     const horse = mounted(v,p);
-    const pause = horse && p.arrive-p.depart>2 ? 1 : 0;
+    const pause = horse ? mountingTime(p) : 0;
     const progress = Math.max(0, Math.min(1, (t - p.depart - pause) / (p.arrive - p.depart - pause*2 || 1)));
     let left = route.length * progress;
     let a = route.path[0],
@@ -1269,7 +1348,7 @@ const Village = ((land) => {
     const radius = spread(p.from) * (1 - progress) + spread(p.to) * progress;
     let x = a.x + Math.sin(angle) * left;
     let z = a.z + Math.cos(angle) * left;
-    if (horse) return { x, z, y:v.map.ground(x,z), angle, moving, horse:true, radius:0.97 };
+    if (horse) return { x, z, y:v.map.ground(x,z), angle, moving, horse:true, radius:0.51 };
     const end = graveAt(v, p.to) && v.map.sites[p.to];
     const start = graveAt(v, p.from) && v.map.sites[p.from];
     const inAisle = (stone) => stone && x >= 7 && Math.abs(z - stone.z - 0.61) < 0.001;
@@ -1426,10 +1505,10 @@ const Village = ((land) => {
     hasRod,
     catches, afloat,
     meal,
-    visitor, parish, mounted, saddle, smithing,
+    visitor, parish, mounted, saddle, mountPose, smithing,
     delivery, marketTask,
-    innSeat,
-    vows, weddingPhase, weddingSpot, green, chairAt,
+    innSeat, sitAt, interaction,
+    danceStep, vows, weddingPhase, weddingSpot, green, chairAt,
     newlywed,
     seasons,
     weather, seasonAt,
@@ -1444,7 +1523,7 @@ const Village = ((land) => {
     stone,
     graveAt, epitaph,
     attending,
-    threshold, separate, advanceWalk, walkFacing, playmate, journey,
+    threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
     step,
     position,
     person,
