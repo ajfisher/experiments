@@ -115,7 +115,7 @@ function valleyView(canvas, onPick, onPan) {
       }
       village = v;
       const high = v.map.kind === 1;
-      scene.fog.color.setHex(high ? 0xb0c3ce : 0xd7e4dd);
+      scene.fog.color.setHex(high ? 0xb0c3ce : v.map.kind===2 ? 0x87abb8 : 0xd7e4dd);
       scene.background.setHex(high ? 0x9eb9cd : 0xc6e0e9);
       sky.color.setHex(high ? 0xd6e9ff : 0xfff9f1);
       sails = null;
@@ -130,12 +130,12 @@ function valleyView(canvas, onPick, onPan) {
       reset(true);
     }
     const guest = V.visitor(v);
-    if (traveller && traveller.userData.person !== guest?.id) {
+    if (traveller && (traveller.userData.person !== guest?.id || traveller.userData.season!==V.clothingSeason(guest,v.tick))) {
       remove(traveller);
       traveller = null;
     }
     if (guest && !traveller) {
-      traveller = Models.citizen(guest, mat.faces, 'Traveller');
+      traveller = Models.citizen(guest, mat.faces, 'Traveller',false,V.clothingSeason(guest,v.tick));
       world.add(traveller);
     }
     for (const s of v.map.sites) {
@@ -194,6 +194,7 @@ function valleyView(canvas, onPick, onPan) {
       buildings.set(s.id, g);
       world.add(g);
     }
+    const changing=new Map();
     for (const [id, g] of people) {
       const p = V.person(v, id);
       if (
@@ -201,15 +202,22 @@ function valleyView(canvas, onPick, onPan) {
         g.userData.job !== p.job ||
         g.userData.wedding !== V.newlywed(v, p) ||
         !!g.userData.rod !== V.hasRod(v, p) ||
-        g.userData.stage !== Models.lifeStage(p)
+        g.userData.stage !== Models.lifeStage(p) ||
+        g.userData.season !== V.clothingSeason(p,v.tick)
       ) {
+        changing.set(id,g);
         remove(g);
         people.delete(id);
       }
     }
     for (const p of v.people)
       if (p.age >= 3 && !people.has(p.id)) {
-        const g = Models.citizen(p, mat.faces, V.role(v, p), V.newlywed(v, p));
+        const g = Models.citizen(p, mat.faces, V.role(v, p), V.newlywed(v, p),V.clothingSeason(p,v.tick));
+        const old=changing.get(p.id);
+        if (old) {
+          g.userData.walk=old.userData.walk;
+          g.rotation.y=old.rotation.y;
+        }
         g.userData.job = p.job;
         if (V.hasRod(v, p)) {
           const pole = new Models.Batch(mat.faces);
@@ -677,7 +685,7 @@ function valleyView(canvas, onPick, onPan) {
     // Keep the subject and the road behind it clear, even from overhead.
     // Only the more distant slopes recede into the sky colour.
     scene.fog.near = radius + 5;
-    scene.fog.far = radius + 48;
+    scene.fog.far = radius + (v.map.kind===2 ? 63 : 48);
     landscape.water.userData.time.value = clock;
     sails.rotation.z = 0.43 + clock * 0.38;
     landscape.flock.forEach(({ x, z, cow, nod, animal, legs }, i) => {

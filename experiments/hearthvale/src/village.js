@@ -25,6 +25,26 @@ const Village = ((land) => {
     const collar = Math.floor(draw() * 4);
     return { cut, swatch, lining, sleeve, headwear, collar: p.age < 18 && collar === 3 ? 0 : collar };
   }
+  // Stagger changes so the whole market does not change clothes at once.
+  function clothingSeason(p,t) {
+    const season=seasonAt(Math.max(0,t-Math.abs(p.id)%5));
+    return season===2 ? 0 : season;
+  }
+  function outfit(p,season) {
+    const dress=wardrobe(p);
+    const preference=land.random(Math.imul(p.id,837729)+p.last*31);
+    const coat=season===3;
+    const summer=season===1;
+    if (coat) {
+      dress.sleeve=0;
+      dress.collar=1;
+    } else if (summer) {
+      // Short sleeves, rolled linen or a sleeveless over-tunic.
+      dress.sleeve=2+Math.floor(preference()*3);
+      dress.collar=p.age>=18 ? [0,2,3,4,5][Math.floor(preference()*5)] : 0;
+    }
+    return {...dress,coat,summer};
+  }
   const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
   const trades = {
     'The Stag Inn': ['Innkeeper', 'Serving supper'],
@@ -150,6 +170,12 @@ const Village = ((land) => {
   }
   function ancestors(v, p) {
     return [...p.parents, ...p.parents.flatMap((id) => relative(v, id)?.parents || [])];
+  }
+  function marry(v,a,b) {
+    a.partner = b.id;
+    b.partner = a.id;
+    note(v, name(a) + ' and ' + name(b) + ' wed at the Market green.', a.id, 0, b.id);
+    gather(v, 'Celebrating the wedding of', a, 0);
   }
   function canMarry(v, a, b) {
     if (
@@ -798,10 +824,7 @@ const Village = ((land) => {
       canMarry(v, a, b) &&
       roll(v) < 0.65
     ) {
-      a.partner = b.id;
-      b.partner = a.id;
-      note(v, name(a) + ' and ' + name(b) + ' wed at the Market green.', a.id, 0, b.id);
-      gather(v, 'Celebrating the wedding of', a, 0);
+      marry(v,a,b);
       return;
     }
     if ((affinity === 3 || affinity === -3 || affinity === -4) && roll(v) < 0.28)
@@ -1012,6 +1035,19 @@ const Village = ((land) => {
       );
       if (mover) depart(v, mover, ' moved away after a poor harvest.');
     }
+    // A second encounter often happens during someone else's celebration.
+    // Give established friends a chance to marry when the green is free.
+    if (season===1 && !v.gathering) {
+      for (const p of v.people) {
+        if (p.age<20 || p.age>40 || p.partner || !p.parents.length) continue;
+        const match=p.links.find(([id,bond])=>{
+          const q=person(v,id);
+          return bond>=2 && q && q.age>=20 && q.age<=43 && canMarry(v,p,q) &&
+            q.links.some(([other,feeling])=>other===p.id && feeling>=2);
+        });
+        if (match) { marry(v,p,person(v,match[0])); break; }
+      }
+    }
     const poor = season===2 && harvest<supply*1.14;
     const bounty = season===2 && harvest>supply*1.55;
     const occupancy=h=>v.people.filter(p=>p.home===h.id).length;
@@ -1022,6 +1058,7 @@ const Village = ((land) => {
       const independent=p=>p.age>=18 && p.age<55 && !p.partner && p.id!==v.ride?.[0] &&
         !v.people.some(q=>q.age<16 && q.parents.includes(p.id));
       const emigrants=v.people.filter(independent).sort((a,b)=>
+        Number(!!a.parents.length)-Number(!!b.parents.length) ||
         occupancy(v.map.sites[a.home])-occupancy(v.map.sites[b.home]));
       if (emigrants.length) {
         const home=emigrants[0].home;
@@ -1041,7 +1078,9 @@ const Village = ((land) => {
       return vacant==null || v.tick-vacant>=240;
     });
     if (bounty && v.food>45 && yearAt(v.tick)>8) {
-      for (let i=0;i<2 && v.people.length<capacity(v);i++) {
+      // Keep a spare bed for a young household when possible.
+      const reserve=v.people.some(p=>p.partner && p.age>=20 && p.age<=40) ? 1 : 0;
+      for (let i=0;i<2 && v.people.length<capacity(v)-reserve;i++) {
         const h=habitable().sort((a,b)=>occupancy(a)-occupancy(b))[0];
         if (!h) break;
         const newcomer=add(v,19+Math.floor(roll(v)*16),h.id,Math.floor(roll(v)*last.length));
@@ -1061,9 +1100,7 @@ const Village = ((land) => {
       const canMove = (q) =>
         q.age >= 18 && !q.partner && !v.people.some((c) => c.age < 16 && c.parents.includes(q.id));
       const lodger = (p) => v.people.find((q) => q.home === p.home && canMove(q));
-      const parent = pick(
-        v,
-        v.people.filter((p) => {
+      const candidates = v.people.filter((p) => {
           const q = person(v, p.partner);
           return (
             q &&
@@ -1075,9 +1112,12 @@ const Village = ((land) => {
               (child) => child.age < 2 && child.parents.some((id) => id === p.id || id === q.id),
             )
           );
-        }),
-      );
-      const birth = parent && roll(v) < 0.82 && v.people.length >= 16;
+        });
+      // An extended family can share the care of a new child. Give those
+      // households a second chance at a spare bed before taking a lodger.
+      const supported=candidates.filter(p=>p.parents.some(id=>person(v,id)));
+      const parent=pick(v,candidates.concat(supported));
+      const birth = parent && roll(v) < 0.91 && v.people.length >= 16;
       if (birth && !available.some((h) => h.id === parent.home)) {
         lodger(parent).home = pick(v, available).id;
       }
@@ -1382,7 +1422,7 @@ const Village = ((land) => {
     traits,
     wishes,
     story,
-    wardrobe,
+    wardrobe, outfit, clothingSeason,
     hasRod,
     catches, afloat,
     meal,

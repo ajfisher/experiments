@@ -248,6 +248,13 @@ const Land = (() => {
         const bend = split * (3.7 + 1.45 * sin(z * 0.39 + phase));
         d = Math.min(d, Math.abs(x - far + bend - 0.84) - 1.38);
       }
+      if (coast && x < -25) {
+        // A broken outer headland gives the bay a visible waterline even
+        // when the true horizon is above the top of the camera frame.
+        const u=z+4*sin(phase);
+        d=Math.max(d,4.2-hypot((x+35+sin(u*0.37))*1.18,(u-9)*0.38),
+          2.65-hypot(x+31.5,(u+12)*0.52), 2-hypot(x+39,(u+3)*0.69));
+      }
       if (coast && (shore === 2 || shore === 3)) {
         // A pair of offshore islets, beyond the end of the pier.
         d = Math.max(d, 2.7 - hypot((x + 18.5) * 1.17, (z - island) * 0.69),
@@ -282,6 +289,8 @@ const Land = (() => {
         Math.min(1, Math.max(0, (d - 19) * 0.07)) *
           (high ? 6 : 2.4) *
           (1 + sin(z * 0.14 + phase) * cos(x * 0.19));
+      if (coast && x < -25) return -0.48+(0.82+Math.max(0,r)*(0.38+relief*0.12))*
+        Math.min(1,Math.max(0,(r+1)*0.55));
       const lowBank = Math.min(1, Math.max(0, (r - 1.4) / 3));
       if (high && varied && x < bank(z) - width(z)) {
         const quarry = sites[wild];

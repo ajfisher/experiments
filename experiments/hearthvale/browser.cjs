@@ -66,6 +66,29 @@ async function run() {
         await page.mouse.up();
         await page.waitForTimeout(950);
         await shot('sky-'+kind);
+        if (kind===2) {
+          await page.mouse.move(720,420);
+          await page.mouse.down();
+          await page.mouse.move(720,508,{steps:5});
+          await page.mouse.up();
+          await page.waitForTimeout(850);
+          await shot('bay');
+        }
+      }
+      return;
+    }
+    if (process.argv.includes('--tailor')) {
+      const V=require('./src/village'), v=V.create();
+      for(const [tick,name] of [[22,'linen'],[51,'wool']]){
+        while (v.tick<tick) V.step(v);
+        const p=v.people.find(p=>p.age>=18 && p.arrive>tick && V.outfit(p,1).sleeve>=3);
+        assert.ok(p);
+        await visit(origin+'/'+await Share.encode(v));
+        await click('#roster');
+        await click('[data-person="'+p.id+'"]');
+        await click('#follow');
+        await page.waitForTimeout(950);
+        await shot(name);
       }
       return;
     }
@@ -364,6 +387,9 @@ async function run() {
     await click('#fitTree');
     await shot('generations');
     await click('.kin');
+    assert.ok(await page.locator('#tree[open]').isVisible());
+    assert.ok((await page.locator('.kin[aria-pressed=true] span').innerText()).startsWith(await page.innerText('#relativeCard strong')));
+    await click('#visitKin');
     assert.equal(await page.locator('#tree').isVisible(), false);
     await page.waitForTimeout(650);
     await shot('family');

@@ -18,6 +18,7 @@
     close: 'M5 5l14 14M5 19 19 5',
     pause: 'M8 5v14m8 0V5',
     play: 'M6 4l13 8-13 8z',
+    compass: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M16.6 7.4l-3 6.2-6.2 3 3-6.2z',
     follow: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 1v6m0 10v6M1 12h6m10 0h6',
     spring: 'M12 22V11Q11 3 2 3q0 9 10 9m0 4Q12 7 22 7q0 9-10 9',
     summer:
@@ -167,7 +168,7 @@
   function face(p) {
     const fill = hex(Models.skin[p.first % 4]);
     const hair = p.age >= 65 ? '#c4bdb1' : hex(Models.hair[p.last % 5]);
-    const { robe, hat, beard, trim } = Models.look(p, p.died != null ? V.trade(v, p) : V.role(v, p));
+    const { robe, hat, beard, trim } = Models.look(p, p.died != null ? V.trade(v, p) : V.role(v, p),V.clothingSeason(p,v.tick));
     const shirt = hex(robe);
     return `<svg class="face" viewBox="0 0 40 40" aria-hidden="true">
       <path fill="${shirt}" d="M2 42q2-14 18-14t18 14z"/>
@@ -247,11 +248,23 @@
   const tree = $('tree'), branches = $('branches');
   $('treeClose').onclick = () => tree.close();
   tree.onclose = () => $('depth')?.setAttribute('aria-expanded', 'false');
+  function selectRelative(button) {
+    const q=V.relative(v,Number(button.dataset.jump));
+    const memorial=q.died!=null;
+    const description=memorial ? V.trade(v,q)+' · Aged '+q.age+' · '+deathDate(q) :
+      V.role(v,q)+' · Age '+q.age+' · '+V.traits[q.trait];
+    const where=memorial ? v.map.sites[V.stone(v,q)].label : V.action(v,q);
+    const action=memorial ? 'Visit grave' : q.age<3 ? 'Visit home' : 'Find villager';
+    for (const el of $('pedigree').querySelectorAll('button'))
+      el.setAttribute('aria-pressed',String(el===button));
+    $('relativeCard').innerHTML=face(q)+'<div><strong>'+V.name(q)+'</strong><small>'+description+
+      '</small><small>'+where+'</small></div><button id="visitKin" aria-label="'+action+'">'+
+      icon('compass')+'<span>'+action+'</span></button>';
+    $('visitKin').onclick=()=>{ tree.close(); jump(q.id); };
+  }
   $('pedigree').onclick = (e) => {
     const button = e.target.closest('[data-jump]');
-    if (!button) return;
-    tree.close();
-    jump(Number(button.dataset.jump));
+    if (button) selectRelative(button);
   };
   function showTree(p) {
     const rows = V.familyTree(v, p);
@@ -305,6 +318,7 @@
     $('familyTitle').textContent = V.name(p) + ' · Family tree';
     $('pedigree').innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${width} ${height}">${links.join('')}</svg>` + cards;
     $('depth').setAttribute('aria-expanded', 'true');
+    selectRelative($('pedigree').querySelector('.root'));
     tree.showModal();
     let scale = 1;
     function resizeTree(next, fit = false) {

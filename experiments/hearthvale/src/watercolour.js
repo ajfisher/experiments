@@ -73,9 +73,15 @@ function watercolour(renderer) {
         c=mix(c,vec3(.516,.657,.689)+.068*mid.r,1.-smoothstep(nearLine-.003,nearLine+.002,h));
         float low=.008*ridge.r+.016*rise.a-.021;
         c=mix(c,vec3(.54,.644,.589)+.055*small.b,(1.-coast)*(1.-smoothstep(low-.002,low+.003,h)));
-        vec3 sea=mix(vec3(.415,.638,.692),vec3(.82,.858,.835),smoothstep(-.22,0.,h));
-        sea+=.06*(texture2D(paper,vec2(dir.y*.16,h*2.6)).b-.5);
-        c=mix(c,sea,coast*(1.-smoothstep(-.011,-.008,h)));
+        // Continue the horizontal water plane beyond the scene. Depth fog
+        // otherwise paints a curved white stripe in the middle of the sea.
+        float reach=eye.y/max(.0001,-h);
+        vec2 water=eye.xz+ray.xz*reach;
+        float farSea=smoothstep(22.,96.,-water.x);
+        vec3 sea=mix(vec3(.42,.686,.705),vec3(.77,.839,.837),farSea);
+        vec2 waves=water*vec2(.013,.002);
+        sea+=(.083*(texture2D(paper,waves).b-.5)+.036*(texture2D(paper,waves*3.1).r-.5))*(1.-farSea);
+        c=mix(c,sea,coast*(1.-smoothstep(-.005,0.,h)));
         return c+.037*(small.x-.5)+.026*(dust.a-.5);
       }
       uniform vec2 pixel;
@@ -96,6 +102,13 @@ function watercolour(renderer) {
         vec4 visible=toWorld*vec4(vec3(coord,depth)*2.-1.,1.);
         vec3 world=visible.xyz/visible.w;
         float farFade=smoothstep(eye.w+22.,eye.w+48.,1./visible.w);
+        if (region.x==2. && world.x< -15. && depth<.999999) {
+          farFade=smoothstep(eye.w+34.,eye.w+55.,1./visible.w);
+        }
+        if (region.x==2. && abs(world.y)<.025 && world.x< -15.) {
+          float offshore=smoothstep(15.,37.,-world.x);
+          farFade=max(farFade,offshore*smoothstep(.80,.85,normalize(eye.xz-world.xz).x));
+        }
         vec3 sky=vec3(0.);
         if (farFade>0.) sky=skyline(normalize(world-eye.xyz));
         if (depth>.999999) {

@@ -876,3 +876,30 @@ test('bridleways clear fences, yards, crowds and water on both legs of a ride', 
     for (const p of crowd) if (p!==horse) assert.ok(Math.hypot(p.x-2,p.z-3)>1.20);
   }
 });
+
+test('seasonal tailoring retains each outfit and keeps adult cuts age appropriate',()=>{
+  const v=V.create(), sleeves=new Set(), necks=new Set();
+  for (const p of v.people) {
+    const summer=V.outfit({...p,age:20},1), winter=V.outfit(p,3);
+    assert.equal(summer.swatch,winter.swatch);
+    assert.ok(winter.coat && winter.sleeve===0);
+    sleeves.add(summer.sleeve);
+    necks.add(summer.collar);
+    assert.ok(V.outfit({...p,age:17},1).collar<3);
+    assert.equal(V.clothingSeason(p,49),3);
+    assert.equal(V.clothingSeason(p,20),1);
+  }
+  assert.equal(sleeves.size,3);
+  assert.equal(necks.size,5);
+});
+
+test('settled households still include three generations in a mature village',()=>{
+  const v=V.create();
+  let generations=0;
+  while(v.tick<12000) {
+    V.step(v);
+    if(v.tick>=6000 && v.tick%600===0 && v.people.some(p=>
+      p.parents.some(id=>V.relative(v,id)?.parents.some(grand=>V.relative(v,grand))))) generations++;
+  }
+  assert.ok(generations>=5);
+});

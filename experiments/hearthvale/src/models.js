@@ -1217,12 +1217,15 @@ const Models = (() => {
     group.userData.site = s.id;
     return group;
   }
-  function look(p, role) {
+  function look(p, role, season=0) {
     const roll = Land.random(Math.imul(p.id, 191311) + p.first * 475831);
     const height = 0.91 + roll() * 0.19,
       width = 0.78 + roll() * 0.21;
-    const dress = Village.wardrobe(p);
-    const robe = dyes[dress.swatch], trim = dyes[dress.lining];
+    const dress = Village.outfit(p,season);
+    const fabric = new T.Color(dyes[dress.swatch]);
+    if (dress.summer) fabric.lerp(new T.Color(0xf0dfb5),0.28);
+    if (dress.coat) fabric.multiplyScalar(0.63);
+    const robe = fabric.getHex(), trim = dyes[dress.lining];
     const hat = role === 'Baker' ? 'linen' : role === 'Smith' ? 'bare' :
       role === 'Forester' ? 'hood' : role === 'Farmer' && roll() < 0.4 ? 'straw' :
         ['cap', 'hood', 'bare', 'linen', 'bare', 'band', 'bonnet'][dress.headwear];
@@ -1279,8 +1282,8 @@ const Models = (() => {
     }
   }
   const lifeStage = (p) => p.age >= 65 ? 4 : p.age >= 20 ? 3 : p.age >= 18 ? 2 : p.age >= 16 ? 1 : 0;
-  function citizen(p, mat, role, wedding = false) {
-    const clothes = look(p, role);
+  function citizen(p, mat, role, wedding = false, season=0) {
+    const clothes = look(p, role, season);
     if (wedding) Object.assign(clothes, {
       hat: 'wreath', apron: 0, collar: 1, sleeve: 0, trim: 0xd6ae55,
       robe: p.id < p.partner ? 0x963446 : 0xf2e4bb,
@@ -1311,12 +1314,32 @@ const Models = (() => {
     ];
     cloth(chest, robe, chestline, 24);
     const linen = 0xebdcbb, brass = 0xd7ad60;
-    if (collar === 1 || hat === 'hood') {
+    if (clothes.coat) {
+      // Wool mantle with a fur edge, pinned collar and brass toggles.
+      const wool=p.id%2 ? 0xd4bb97 : 0x826349;
+      cloth(chest, robe, [[0.096,shoulders+0.038,0.108,0.086,0,0.034],
+        [0.185,shoulders+0.036,0.096,0.04],[0.226,shoulders+0.022,0.079,0,0,0.023],
+        [0.249,0.052,0.055]],24);
+      cloth(chest, wool, [[0.212,shoulders+0.02,0.083,0.06,0,0.012],
+        [0.241,0.09,0.066],[0.26,0.048,0.048]]);
+      for (let i=0;i<3;i++) chest.beam(brass,[-0.02,0.12+i*0.035,0.111-i*0.005],[0.02,0.12+i*0.035,0.111-i*0.005],0.008);
+    } else if (collar === 1 || (hat === 'hood' && !clothes.summer)) {
       // A short, pleated shoulder cape, pinned on one side.
       cloth(chest, trim, [[0.157, shoulders + 0.028, 0.088, 0.068, 0, 0.025],
         [0.181, shoulders + 0.024, 0.086, 0.035, 0, 0.019],
         [0.224, shoulders + 0.013, 0.069, 0.015, 0, 0.021], [0.249, 0.039, 0.044]]);
       chest.orb(brass, 0.042, 0.183, 0.082, 0.012);
+    } else if (collar>=4 && !apron) {
+      // Gathered scoop and square necks. Sew the braid along the opening.
+      const throat=[0,0.247,0.046];
+      const edge=Array.from({length:15},(_,i)=>{
+        const u=i/7-1;
+        return [0.069*u,0.238-(collar===4 ? 0.073*(1-u*u) : 0.055*(1-u**8)),0.09-0.035*u*u];
+      });
+      for (let i=1;i<edge.length;i++) {
+        chest.triangle(face,throat,edge[i-1],edge[i]);
+        chest.beam(trim,edge[i-1],edge[i],0.008);
+      }
     } else if (collar === 3 && !apron) {
       // Open neck with crossed braid. Adults only.
       chest.triangle(face, [-0.066, 0.239, 0.063], [0, 0.151, 0.087], [0.066, 0.239, 0.063]);
@@ -1331,7 +1354,7 @@ const Models = (() => {
     }
     cloth(chest, face, [[0.218, 0.051, 0.038], [0.257, 0.033, 0.034, 0, 0.006],
       [0.305, 0.034, 0.034, 0, 0.014]]);
-    const hem = [0.321, 0.286, 0.216, 0.186, 0.114, 0.067][cut];
+    const hem = (clothes.coat ? [0.226,0.198,0.176,0.145,0.097,0.064] : [0.321,0.286,0.216,0.186,0.114,0.067])[cut];
     const radius = [0.115, 0.121, 0.128, 0.139, 0.156, 0.169][cut];
     const depth = radius * 0.72;
     const drape = [
@@ -1467,17 +1490,24 @@ const Models = (() => {
         [-0.016, 0.034, 0.056, 0, 0.017], [0.014, 0.032, 0.036], [0.03, 0.029, 0.034],
       ], 16);
       shoe.orb(dark, 0, -0.044, 0.029, 0.041, 0.008, 0.073, true);
-      const puff = sleeves === 1 ? 0.046 : 0.037;
+      const puff = sleeves === 1 || clothes.coat ? 0.046 : 0.037;
+      if (sleeves>=3) {
+        cloth(sleeve,face,[[-0.175,0.023,0.024],[-0.141,0.026,0.027],[-0.071,0.034,0.032],
+          [-0.022,0.035,0.036],[0.013,0.032,0.036],[0.031,0.013,0.016]]);
+        const edge=sleeves===3 ? -0.084 : 0.004;
+        cloth(sleeve,sleeves===3?linen:trim,[[edge,0.041,0.043,0.04],
+          [edge+0.015,0.043,0.046],[0.026,0.034,0.036],[0.036,0.011,0.015]]);
+      } else
       cloth(sleeve, fabric, [
         [-0.175, 0.023, 0.024], [-0.151, 0.03, 0.031], [-0.1, 0.035, 0.036],
         [-0.073, puff, puff, 0.07], [-0.026, puff * 1.04, puff, 0.032],
         [0.006, 0.037, 0.043, 0, 0, 0.004], [0.029, 0.027, 0.024], [0.035, 0.008, 0.008],
       ], 12);
-      cloth(cuff, sleeves === 2 ? face : fabric, [
+      cloth(cuff, sleeves >= 2 ? face : fabric, [
         [-0.125, 0.019, 0.019], [-0.092, 0.022, 0.024],
         [-0.042, 0.029, 0.03], [0.011, 0.028, 0.029], [0.025, 0.024, 0.027],
       ], 12);
-      cuff.pole(trim, 0, sleeves === 2 ? -0.006 : -0.102, 0, sleeves === 2 ? 0.032 : 0.024, 0.016);
+      if (sleeves<3) cuff.pole(trim, 0, sleeves === 2 ? -0.006 : -0.102, 0, sleeves === 2 ? 0.032 : 0.024, 0.016);
       cuff.orb(face, 0, -0.14, 0.005, 0.024, 0.034, 0.029, true);
       cuff.orb(face, -side * 0.022, -0.139, 0.018, 0.011, 0.023, 0.012);
       for (let k = 0; k < 3; k++)
@@ -1545,7 +1575,7 @@ const Models = (() => {
       skirt,
       person: p.id,
       wedding,
-      stage: lifeStage(p),
+      stage: lifeStage(p), season,
     };
     return g;
   }
