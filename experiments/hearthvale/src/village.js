@@ -457,6 +457,24 @@ const Village = ((land) => {
     const index=v.gathering[4].indexOf(p.id);
     return (start-left)*Math.PI*1.65 + (index%2)*Math.PI;
   }
+  // A common pulse, with an individual accent over each four-beat phrase.
+  // Partners need no simulation state to repeat the figure after a reload.
+  function danceFigure(p,beat) {
+    const key=Math.imul(p.id,137)+p.last*19;
+    const style=Math.abs(key)%5;
+    const lead=key%2 ? 1 : -1;
+    const pulse=beat+0.13*Math.sin(key);
+    const accent=(1+Math.cos(beat/2+key))/2;
+    const energy=(p.age>=65 ? 0.6 : p.age<16 ? 1.12 : 0.97-p.trait*0.09)*(0.78+0.36*accent);
+    const sway=Math.sin(pulse)*energy;
+    const turn=style===2 ? 0.96*lead*Math.sin(pulse/2)*accent : 0.16*sway;
+    // Side steps, heel flicks, half turns, skips and a quieter rocking step.
+    return {style,lead,sway,turn,accent,energy,
+      step:(style===0 ? 0.34 : 0.12)*sway,
+      lift:(style===1 ? 0.82 : style===4 ? 0.21 : 0.46)*energy,
+      bounce:(style===3 ? 0.09 : style===4 ? 0.008 : 0.028)*energy*Math.sin(pulse)**2,
+    };
+  }
   const vows = (v) => weddingPhase(v) === 'Wedding vows';
   function weddingSpot(v, p, t) {
     const ids = v.gathering[4], index = ids.indexOf(p.id);
@@ -1555,7 +1573,7 @@ const Village = ((land) => {
     visitor, parish, mounted, saddle, mountPose, smithing,
     delivery, marketTask,
     innSeat, sitAt, interaction,
-    danceStep, vows, weddingPhase, weddingSpot, green, chairAt,
+    danceStep, danceFigure, vows, weddingPhase, weddingSpot, green, chairAt,
     newlywed,
     seasons,
     weather, seasonAt,

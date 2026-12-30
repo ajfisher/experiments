@@ -699,11 +699,12 @@ function valleyView(canvas, onPick, onPan) {
       const working = work != null;
       const wedding = gathering && V.weddingPhase(v);
       const dance=V.danceStep(v,p,t);
-      if (dance!=null) moving=false;
+      const figure=dance!=null ? V.danceFigure(p,dance) : null;
+      if (figure) moving=false;
       g.position.set(x, y, z);
       const casting = !boat && g.userData.rod && !moving && p.to === v.map.fishing && !partner;
 
-      const facing = dance!=null ? Math.atan2(-x,-z)+0.24*Math.sin(dance) : boat || picnic || smithing || chair!==null ? angle : gathering && layout.dining ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
+      const facing = figure ? Math.atan2(-x,-z)+figure.turn : boat || picnic || smithing || chair!==null ? angle : gathering && layout.dining ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
         : seated || working ? angle : casting
         ? v.map.kind === 2
           ? -Math.PI / 2
@@ -723,7 +724,7 @@ function valleyView(canvas, onPick, onPan) {
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
-        dance, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
+        dance, figure, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
         playing: !!V.playmate(v,p), boat, picnic, mounted, smithing:smithing && approach>0.8, basket, vows: gathering && V.vows(v), seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
         meal: moving || (chair!==null && seated<0.95) ? null : V.meal(v, p),

@@ -1652,7 +1652,8 @@ const Models = (() => {
     const travel=g.userData.walk?.travel;
     const phase = (moving && travel!=null ? travel * cadence/(1.42*height) : time * cadence) + p.id * 1.7,
       beat = mode.dance ?? (time * 5 + p.id);
-    const sway = sin(beat),
+    const figure=mode.figure;
+    const sway = figure?.sway ?? sin(beat),
       stride = sin(phase),
       pull = (1 + sin(time * 3.2 + p.id)) * 0.5;
     const { hammer, scatter } = g.userData;
@@ -1669,8 +1670,8 @@ const Models = (() => {
     if (moving) g.position.y -= stride * stride * (skirt ? 0.01 : 0.027) * g.scale.y;
     const relaxed = !(moving || seated || dance || working || mourning || casting || mode.vows || meal);
     const lean = relaxed ? (p.id % 2 ? 1 : -1) * (0.045 + 0.03 * sin(beat * 0.19)) : 0;
-    spine.position.x = moving ? 0.016*cos(phase) : lean * 0.14;
-    g.userData.garment.rotation.y=moving ? -0.079*stride : 0;
+    spine.position.x = figure ? 0.032*sway : moving ? 0.016*cos(phase) : lean * 0.14;
+    g.userData.garment.rotation.y=figure ? -0.18*figure.turn : moving ? -0.079*stride : 0;
     spine.rotation.x = bend + 0.017 * sin(beat * 0.47);
     if (p.age >= 65) spine.rotation.x += 0.061;
     spine.scale.y = 1 + 0.011 * sin(time * 2.7 + p.id);
@@ -1696,7 +1697,7 @@ const Models = (() => {
     cup.visible = meal === 'drinking';
     loaf.visible = meal === 'eating';
     if (mode.playing) g.position.y += 0.118*Math.max(0,Math.sin(phase));
-    if (dance) g.position.y += 0.064 * Math.abs(sway);
+    if (dance) g.position.y += (figure?.bounce ?? (0.064 * Math.abs(sway))) * g.scale.y;
     if (rod) {
       rod.visible = !!casting;
       rod.scale.set(1 / width, 1 / height, 1 / width);
@@ -1758,6 +1759,21 @@ const Models = (() => {
                   ? -0.53
                   : -0.34 - shift - 0.09 * sway;
       elbow.rotation.z = relaxed || moving ? -0.058 * side : 0;
+      if (figure) {
+        const {style,accent,energy,lead}=figure;
+        const lift=Math.max(0,side*sin(beat))*figure.lift;
+        knee.rotation.x=0.09+lift;
+        hip.rotation.x=-0.06-(style===1 ? 0.22 : 0.8)*lift;
+        hip.rotation.z=side*0.105+figure.step;
+        // Some spread both arms, others raise one hand, keep their hands
+        // low or swing opposite the lifted knee. Ease back between accents.
+        const high=style===2 && side===lead;
+        const open=style===0 || style===3;
+        shoulder.rotation.z=side*(0.19+energy*(open ? 0.79 : 0.17)+0.14*side*sway);
+        shoulder.rotation.x=high ? -1.4-0.83*accent : -0.32+0.45*side*sway;
+        elbow.rotation.x=style===4 ? -1.25+0.28*accent : high ? -0.47 : -0.64-0.41*accent;
+        elbow.rotation.z=style===4 ? -0.48*side : 0;
+      }
       if (mode.playing) {
         shoulder.rotation.z=side*(0.83+0.26*stride);
         shoulder.rotation.x=-0.38+0.49*swing;

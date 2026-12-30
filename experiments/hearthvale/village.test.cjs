@@ -1049,3 +1049,14 @@ test('crossing walkers step aside early and resume their lanes without a skip',(
     }
   }
 });
+
+test('dance figures share a beat but vary gestures, footwork and effort by resident',()=>{
+  const v=V.create(), beat=Math.PI/2;
+  const figures=v.people.map(p=>V.danceFigure(p,beat));
+  assert.equal(new Set(figures.map(f=>f.style)).size,5);
+  assert.ok(new Set(figures.map(f=>f.step.toFixed(2))).size>=5);
+  assert.ok(figures.every(f=>f.sway>0 && f.bounce>0));
+  const copy=Share.unpack(Share.pack(v));
+  assert.deepEqual(copy.people.map(p=>V.danceFigure(p,beat)),figures);
+  assert.ok(v.people.every(p=>V.danceFigure(p,beat+Math.PI).sway<0));
+});

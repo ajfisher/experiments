@@ -11,7 +11,8 @@ or choose a place to fly to its residents, workers and visitors. **Chronicle**
 keeps the last 24 events. **Facts** shows the latest news first. **Story**
 starts with the oldest record. Select a linked name or place in either view.
 **View family tree** opens a larger view with pan, zoom and links to
-relatives and memorials. The clock holds still while you explore the tree.
+relatives and memorials. Select a relative for details, then use the compass
+on their card to visit. The clock holds still while you explore the tree.
 
 ## Look around
 
@@ -36,12 +37,15 @@ to the stores. Building sites need actual visits from working-age villagers.
 Farmers sow, weed, harvest and repair fences. They bring grain and vegetables
 to the green. Click a stall to see what remains for sale. Shoppers take their
 purchases home. Fishers cast a line or row out to set a net. A farrier tends the horses.
-Riders follow clear bridleways between fences and buildings. Walkers give the
+Riders follow clear bridleways between fences and buildings. Through-roads
+ease over hills and widen between junctions. Walkers keep left, step aside
+as their paths cross and use gates to reach the fields. They give the
 horse room on the lane and at its hitching spot. Residents can also share a
 picnic at a landmark. Look for the
 brewer’s copper vat and the shepherd’s trough as new workplaces open.
 Travellers call at the Stag Inn and sit outside with villagers. They leave
-again without using a cottage bed.
+again without using a cottage bed. Diners take individual stools. Residents
+change into lighter clothes in summer and wool mantles in winter.
 
 Cottages keep their shape as families come and go. Each home has an adult
 keeper who chooses the garden and shutter colours. A successor may add a
@@ -56,7 +60,8 @@ of one another. Couples wait at least two years between births. A single
 adult without dependants may move to make room. Expand the tree to see
 grandparents and grandchildren where those records exist. Up to six people
 can gather for a birth or funeral. Children sometimes play chase on the green.
-Weddings have a procession, vows, dancing and a supper. Every third autumn,
+Weddings have a procession, vows, dancing and a supper. Watch the dance
+circle for side steps, skips, turns and heel flicks. Every third autumn,
 if stores permit and the green is free, neighbours hold a harvest feast.
 The green can seat up to 48. Descendants sometimes visit an ancestor’s
 grave. The parish opens a second churchyard after twelve burials, then
