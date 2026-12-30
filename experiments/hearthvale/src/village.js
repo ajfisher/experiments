@@ -1400,7 +1400,8 @@ const Village = ((land) => {
     if (horse) return { x, z, y:v.map.ground(x,z), angle, moving, horse:true, radius:0.51 };
     const end = graveAt(v, p.to) && v.map.sites[p.to];
     const start = graveAt(v, p.from) && v.map.sites[p.from];
-    const inAisle = (stone) => stone && x >= 7 && Math.abs(z - stone.z - 0.61) < 0.001;
+    const yard=land.churchyard;
+    const inAisle = (stone) => stone && x >= yard.aisle && Math.abs(z - stone.z - yard.offset) < 0.001;
     const arriving = inAisle(end);
     if (arriving || inAisle(start)) {
       // Line up along the aisle, leaving the flowers clear. Spread the group
@@ -1409,11 +1410,11 @@ const Village = ((land) => {
       const guests = v.people.filter((q) =>
         arriving ? q.to === p.to : q.from === p.from && q.depart === p.depart,
       );
-      const gap = Math.min(0.47, 3.67 / Math.max(1, guests.length - 1));
+      const gap = Math.min(0.52, (yard.right-yard.left) / Math.max(1, guests.length - 1));
       const width = (guests.length - 1) * gap;
-      const left = Math.max(7.19, Math.min(10.86 - width, marker.x - width / 2));
+      const left = Math.max(yard.left, Math.min(yard.right - width, marker.x - width / 2));
       const spot = left + guests.indexOf(p) * gap;
-      x = 7 + ((x - 7) * (spot - 7)) / (marker.x - 7);
+      x = yard.aisle + ((x - yard.aisle) * (spot - yard.aisle)) / (marker.x - yard.aisle);
     } else {
       // Fade out the ordinary walking offset near the gate. Every walk through
       // the yard follows the crossing path or the clear strip between rows.

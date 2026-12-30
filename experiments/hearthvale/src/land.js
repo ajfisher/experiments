@@ -72,6 +72,14 @@ const Land = (() => {
   }
   // Local coordinates shared by the joiner, the diner and the route planner.
   const innTable={x:1.02,z:2.14,r:0.319,seat:0.656,top:0.225,stool:0.131};
+  // Both churchyards have a clear west aisle. Keep the yews at the far
+  // side of the rows, beyond the standing room for a party of six.
+  const churchyard={
+    aisle:7.21, first:7.96, spacing:0.79, row:1.15, offset:0.61,
+    left:7.48, right:10.35,
+    posts:[[-2.3,-1.2],[-1.28,-2.12]],
+    trees:[[1.93,-1.74],[1.93,1.73]], crown:0.29,
+  };
   function box(s, rx, rz, u=0, w=0) {
     const a=sin(s.angle || 0), c=cos(s.angle || 0);
     return {x:s.x+c*u+a*w, z:s.z-a*u+c*w, a,c,rx,rz,id:s.id};
@@ -592,25 +600,32 @@ const Land = (() => {
     );
     edges.push([fork, ring[5]]);
     const laneEnd = plan === 1 ? node(4.24, 7.35, fork) : plan === 2 ? node(7.35, 4.24, fork) : fork;
-    const gate = node(6.95, 7.05, laneEnd);
+    const junctionWest=node(5.86,7.05,laneEnd);
+    const gate = node(churchyard.aisle,7.05,junctionWest);
     sites[yard].door = gate;
-    const roadCount = edges.length;
-    for (let row = 0; row < 3; row++) {
-      const z = 7.72 + 1.15 * row,
-        lane = node(7, z + 0.61, gate);
-      for (let col = 0; col < 4; col++) {
-        const x = 7.65 + col * 0.92;
-        plot('Grave', x, z, null);
-        sites.at(-1).door = node(x, z + 0.61, lane);
+    const gravePlots=[], aisles=new Set();
+    function layRows(site,required) {
+      const {aisle,first,spacing,row,offset}=churchyard;
+      for (let i=0;i<3;i++) {
+        const z=site.z-1.28+row*i;
+        const lane=node(aisle,z+offset,site.door);
+        aisles.add(lane);
+        for (let col=0;col<4;col++) {
+          const x=first+col*spacing;
+          gravePlots.push(sites.length);
+          plot('Grave',x,z,null,required);
+          sites.at(-1).door=node(x,z+offset,lane);
+          aisles.add(sites.at(-1).door);
+        }
       }
     }
+    layRows(sites[yard],0);
     if (!coast) {
       plot('Fishing pier', middle, bz + 1.35, null);
       sites.at(-1).door = node(middle, bz + 1.35, landing);
     }
     const fishing = coast ? wild : sites.length - 1;
     // Keep new trades at the end, including on coasts with no extra pier.
-    const tradeRoad = edges.length;
     const junction = node(8.58, 0, ring[3]);
     const approachLane = node(8.58, -3.35, junction);
     const lane = node(9.79, -5.05, approachLane);
@@ -652,26 +667,16 @@ const Land = (() => {
       plot('Landmark',x,z,near,0,angle);
       sites.at(-1).label = ['The old oak','Standing stones','The abbey ruins','The wishing well'][(kind+seed+2*i)%4];
     }
-    const chapelPath = node(6.47,11.96,gate);
+    const chapelPath = node(5.86,11.96,junctionWest);
     const church = sites.length;
     plot('Church',9.31,14,chapelPath,0,Math.PI);
     sites[church].label = 'St Anne’s';
     // Append the churchyard extension without renumbering older plots.
-    const gravePlots=sites.filter(s=>s.type==='Grave').map(s=>s.id);
     const annex=sites.length;
     plot('Graveyard',9,18.76,null,999);
     sites[annex].label='South churchyard';
-    const southGate=node(6.95,16.81,node(6.4,16.42,chapelPath));
-    sites[annex].door=southGate;
-    for (let row=0;row<3;row++) {
-      const z=17.48+1.15*row, lane=node(7,z+0.61,southGate);
-      for (let col=0;col<4;col++) {
-        const x=7.65+col*0.92;
-        gravePlots.push(sites.length);
-        plot('Grave',x,z,null,999);
-        sites.at(-1).door=node(x,z+0.61,lane);
-      }
-    }
+    sites[annex].door=node(churchyard.aisle,16.81,node(5.86,16.81,chapelPath));
+    layRows(sites[annex],999);
     // A pair of narrow tenements on a single level plot. Each one
     // has its own front door, building history and construction date.
     const rowEnd=node(16.92,16.57,stile);
@@ -785,6 +790,15 @@ const Land = (() => {
         sites.at(-1).earliest=64;
       }
     }
+    const memorials=[];
+    for (const id of [yard,annex]) {
+      const s=sites[id];
+      memorials.push(box(s,0.11,1.84,-2.3,0.46),box(s,0.11,2.3,2.3,0),
+        box(s,1.84,0.11,0.46,-2.12),box(s,2.3,0.11,0,2.12));
+      for(const [x,z] of churchyard.posts) memorials.push(box(s,0.18,0.18,x,z));
+      for(const [x,z] of churchyard.trees) memorials.push(box(s,churchyard.crown,churchyard.crown,x,z));
+    }
+    for(const id of gravePlots) memorials.push(box(sites[id],0.28,0.19,0,0.03));
     // Rails have actual gaps for workers entering fields and the paddock.
     // The renderer uses the same endpoints to build the visible fences.
     const rails=[];
@@ -837,7 +851,7 @@ const Land = (() => {
     // Main roads have room for two walkers and a passing neighbour.
     // The last few steps to a cottage or gate stay a narrower footpath.
     const privateEnds=new Set(sites.map(s=>s.door));
-    const streets=edges.slice(0,roadCount).concat(edges.slice(tradeRoad)).map(([a,b])=>
+    const streets=edges.filter(([,b])=>!aisles.has(b)).map(([a,b])=>
       [a,b,privateEnds.has(b) ? 0.55 : a===0 ? 0.9 : 0.76]);
     const gradeRoad=roadGrade(points,streets,hillside);
     function level(x,z) {
@@ -909,7 +923,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
+      memorials, rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,
@@ -933,6 +947,6 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
+  return { make, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
 })();
 if (typeof module !== 'undefined') module.exports = Land;

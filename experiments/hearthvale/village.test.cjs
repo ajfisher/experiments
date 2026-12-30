@@ -1086,3 +1086,25 @@ test('through traffic clears every stool at both inns while the doorway stays ac
     }
   }
 });
+
+test('every burial row has a clear route past the gate, walls, headstones and yews',()=>{
+  const v=V.create(), m=v.map;
+  v.graves=m.gravePlots.map((_,i)=>({id:1000+i}));
+  for (const to of m.gravePlots) {
+    const p=v.people[0];
+    for (const q of v.people.slice(0,6)) Object.assign(q,{from:0,to,arrive:20,depart:0});
+    for (let i=0;i<=240;i++) {
+      const pos=V.position(v,p,i/12);
+      assert.ok(m.memorials.every(b=>!Land.overlaps(b,Land.box(pos,0.25,0.25))),[to,i,pos.x,pos.z].join('/'));
+    }
+    for(const q of v.people.slice(0,6)){
+      const pos=V.position(v,q,20);
+      assert.ok(m.memorials.every(b=>!Land.overlaps(b,Land.box(pos,0.25,0.25))));
+    }
+  }
+  for(const dest of [m.church,m.annex]){
+    const path=m.routes[0][dest].path;
+    for(let i=1;i<path.length;i++)
+      assert.ok(m.memorials.every(b=>!Land.overlaps(b,Land.strip(path[i-1],path[i],0.3))));
+  }
+});

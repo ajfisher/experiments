@@ -526,6 +526,10 @@ const Landscape = (() => {
     }
     const trails = [...Land.bridleways(map).routes.values()].map(r=>r.out.path);
     const clearance = (x, z, pad) =>
+      [map.yard,map.annex].every(id=>{
+        const yard=map.sites[id];
+        return Math.abs(x-yard.x)>2.62+pad || Math.abs(z-yard.z)>2.51+pad;
+      }) &&
       !trails.some(path=>path.some((a,i)=>i && distance(x,z,path[i-1],a)<0.87+pad)) &&
       hypot(x - 10, z + 9.3) > 3.13 + pad &&
       map.sites.every(

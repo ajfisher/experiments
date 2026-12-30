@@ -542,7 +542,11 @@ function valleyView(canvas, onPick, onPan) {
     barriers.push(Land.box({x:-2.96,z:-1.55},0.52,0.49));
     const fixed=v.map.rails.filter(rail=>
       buildings.has(rail.id) || v.map.sites[rail.id].type==='Cottage');
-    fixed.push(...furniture);
+    fixed.push(...furniture,...v.map.memorials.filter(b=>buildings.has(b.id)));
+    for (const id of v.map.walks) {
+      const s=v.map.sites[id];
+      if (s.label==='The old oak') fixed.push(Land.box(s,0.52,0.52));
+    }
     green.stalls.forEach((mesh,i)=>{
       const f=ramp(i*0.16,0.68+i*0.16,layout.market);
       unfold(mesh,f);

@@ -903,18 +903,14 @@ const Models = (() => {
           b.box(0xbfb298, x, y + 0.37 + roll() * 0.035, z, east ? 0.22 : 0.45, 0.09, east ? 0.45 : 0.22);
           if (roll() < 0.45) b.orb(0x56723e, x, y + 0.32, z, 0.21, 0.24, 0.2);
         }
-    for (const [x, z] of [
-      [-2.3, -1.2],
-      [-1.38, -2.12],
-    ]) {
+    for (const [x, z] of Land.churchyard.posts) {
       const y = height(x, z);
       b.box(stone, x, y + 0.41, z, 0.28, 0.9, 0.28);
       b.box(0xc7bb9f, x, y + 0.89, z, 0.37, 0.12, 0.37);
       b.orb(0xd6c8a9, x, y + 1.05, z, 0.14);
     }
-    for (const x of [-1.88, 1.84]) {
-      const z = 1.78,
-        y = height(x, z);
+    for (const [x,z] of Land.churchyard.trees) {
+      const y = height(x, z);
       b.pole(timber, x, y + 0.52, z, 0.12, 1.17, 0.07);
       for (let j = 0; j < 5; j++)
         b.orb(
@@ -922,9 +918,9 @@ const Models = (() => {
           x,
           y + 0.85 + j * 0.35,
           z,
-          0.43 - 0.056 * j,
+          Land.churchyard.crown - 0.039 * j,
           0.9,
-          0.43 - 0.056 * j,
+          Land.churchyard.crown - 0.039 * j,
           true,
         );
     }
