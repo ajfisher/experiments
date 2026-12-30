@@ -1108,3 +1108,41 @@ test('every burial row has a clear route past the gate, walls, headstones and ye
       assert.ok(m.memorials.every(b=>!Land.overlaps(b,Land.strip(path[i-1],path[i],0.3))));
   }
 });
+
+test('Founding Day invites the whole village once every 50 years and survives sharing',()=>{
+  const v=V.create(), years=[];
+  let largest=0;
+  for(let i=0;i<12045;i++){
+    V.step(v);
+    if(!V.founding(v)) continue;
+    const stage=V.green(v);
+    if(stage.age===0){
+      years.push(V.yearAt(v.tick));
+      assert.ok(v.news.some(([t,line,,site])=>t===v.tick && line.includes('Founding Day') && site===0));
+      assert.ok(v.gathering[4].every(id=>!V.person(v,id) || V.person(v,id).age>=3));
+    }
+    if(stage.age===28){
+      assert.equal(stage.market,0);
+      const guests=v.people.filter(p=>V.attending(v,p));
+      largest=Math.max(largest,guests.length);
+      assert.ok(guests.some(p=>V.danceStep(v,p,v.tick)!=null));
+      const copy=Share.unpack(Share.pack(v));
+      for(let j=0;j<17;j++){V.step(copy);V.step(v);i++;}
+      assert.equal(Share.pack(copy),Share.pack(v));
+    }
+  }
+  assert.deepEqual(years,[50,100,150,200]);
+  assert.ok(largest>48);
+});
+
+test('Founding Day waits for an earlier gathering across a reload',()=>{
+  const v=V.create();
+  while(v.tick<2939) V.step(v);
+  v.gathering=['Remembering',v.graves[0].id,v.map.gravePlots[0],2946,[]];
+  V.step(v);
+  assert.equal(v.gathering[0],'Remembering');
+  const copy=Share.unpack(Share.pack(v));
+  while(copy.tick<2946) V.step(copy);
+  assert.ok(V.founding(copy));
+  assert.equal(V.green(copy).age,0);
+});

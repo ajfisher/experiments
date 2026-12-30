@@ -118,12 +118,12 @@
     if (v.gathering) {
       const [occasion, id, where] = v.gathering;
       const p = V.relative(v, id);
-      const spouse = V.relative(v, p.partner);
-      const label =
+      const spouse = p && V.relative(v, p.partner);
+      const label = V.green(v).label || (
         occasion === 'Celebrating the wedding of' && spouse
           ? V.first[p.first] + ' & ' + V.first[spouse.first] + ' · ' + V.weddingPhase(v)
-          : occasion + ' ' + V.name(p);
-      gathering.innerHTML = icon('people') + (V.green(v).label || label) + icon('next');
+          : occasion + ' ' + V.name(p));
+      gathering.innerHTML = icon('people') + label + icon('next');
       gathering.onclick = () => goTo(where);
     }
     $('dot').hidden = !v.news.length || v.news[0][0] <= seen;
@@ -422,7 +422,7 @@
           '</h3><p>St Anne’s grew with the parish beside the old burial ground.</p>';
         if (s.id === 0) history = '<h3>On the stalls</h3><p>' + v.stock[0] + ' grain · ' +
           v.stock[1] + ' vegetables · ' + v.map.stalls[2].product + '<br>' + v.baskets.length + ' baskets sold and on their way home</p>';
-        if (s.id===0 && V.green(v).tables.length) {
+        if (s.id===0 && (V.founding(v) || V.green(v).tables.length)) {
           const layout=V.green(v);
           const guests=v.people.filter(p=>V.attending(v,p)).length;
           history='<h3>'+(layout.label || V.weddingPhase(v) || 'Harvest feast')+'</h3><p>'+

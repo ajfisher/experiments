@@ -63,7 +63,9 @@ can gather for a birth or funeral. Children sometimes play chase on the green.
 Weddings have a procession, vows, dancing and a supper. Watch the dance
 circle for side steps, skips, turns and heel flicks. Every third autumn,
 if stores permit and the green is free, neighbours hold a harvest feast.
-The green can seat up to 48. Descendants sometimes visit an ancestor’s
+The green can seat up to 48. In Years 50, 100 and every 50 years after,
+the whole village is invited to dance around a ribboned maypole for
+Founding Day. Any gathering underway finishes first. Descendants sometimes visit an ancestor’s
 grave. The parish opens a second churchyard after twelve burials, then
 reuses older plots once both yards hold 24 memorials between them. Each records a name, age, last trade, home,
 temperament and year of death. New villages have two ancestral stones.

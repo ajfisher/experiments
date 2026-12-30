@@ -153,8 +153,8 @@ function valleyView(canvas, onPick, onPan) {
         : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper, v.stock,
           V.vacancy(v,s), v.built.includes(v.map.terracePlots[1]));
       if (layout) {
-        if (V.weddingPhase(v)) {
-          g.userData.arch=Models.weddingGreen(mat.solid);
+        if (V.founding(v) || V.weddingPhase(v)) {
+          g.userData.arch=V.founding(v) ? Models.maypole(mat.solid) : Models.weddingGreen(mat.solid);
           g.add(g.userData.arch);
         }
         g.userData.tables=layout.tables.map(z=>{
@@ -553,6 +553,7 @@ function valleyView(canvas, onPick, onPan) {
       if (i===0) mesh.position.z=v.map.stalls[2].z+(1-f)*1.41;
       if (f>0.1) fixed.push(Land.marketBox(mesh.position,i===0,mesh.scale.x));
     });
+    if (V.founding(v) && layout.arch>0.1) fixed.push(Land.box(v.map.sites[0],0.11,0.11));
     barriers.push(...fixed);
     if (green.arch) unfold(green.arch,layout.arch);
     green.tables.forEach((mesh,i)=>{

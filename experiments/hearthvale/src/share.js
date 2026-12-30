@@ -25,7 +25,7 @@ const Share = ((land, sim) => {
         const h = v.houses[id];
         return [h.built, h.keeper, h.improved, h.changed, ...(h.vacant==null ? [] : [h.vacant])];
       }),
-      [v.stock, v.baskets, v.ride],
+      [v.stock, v.baskets, v.ride, ...(v.foundingDue ? [1] : [])],
     ]);
   }
   function check(ok) {
@@ -187,13 +187,15 @@ const Share = ((land, sim) => {
     if (gathering !== null) {
       check(Array.isArray(gathering) && gathering.length === 5);
       const [occasion, id, where, end, guests] = gathering;
+      const festival=sim.founding(v);
       check(
-        ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Dancing with', 'Feasting with'].includes(occasion) &&
-          sim.relative(v, id) &&
+        (festival ? id===0 && where===0 :
+          ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Dancing with', 'Feasting with'].includes(occasion) &&
+          sim.relative(v, id)) &&
           built.includes(where) &&
-          int(end, tick + (occasion === 'Celebrating the wedding of' ? 50 : occasion === 'Feasting with' ? 34 : 23), tick + 1) &&
+          int(end, tick + (festival ? sim.festivalLength : occasion === 'Celebrating the wedding of' ? 50 : occasion === 'Feasting with' ? 34 : 23), tick + 1) &&
           Array.isArray(guests) &&
-          guests.length <= (occasion === 'Celebrating the wedding of' ? 48 : occasion === 'Feasting with' ? 48 : 6) &&
+          guests.length <= (festival ? 100 : occasion === 'Celebrating the wedding of' ? 48 : occasion === 'Feasting with' ? 48 : 6) &&
           new Set(guests).size === guests.length &&
           guests.every((n) => int(n, next - 1, 1)),
       );
@@ -222,7 +224,11 @@ const Share = ((land, sim) => {
       });
     }
     const commerce = state.length >= 15 ? state[14] : [[3, 3], []];
-    check(Array.isArray(commerce) && [2, 3].includes(commerce.length));
+    check(Array.isArray(commerce) && [2, 3, 4].includes(commerce.length));
+    if (commerce.length===4) {
+      check(commerce[3]===1 && sim.yearAt(tick)%50===0 && !sim.founding(v));
+      v.foundingDue=true;
+    }
     [v.stock, v.baskets, v.ride = null] = commerce;
     if (v.ride !== null) {
       check(Array.isArray(v.ride) && v.ride.length === 2 && built.includes(map.stables));

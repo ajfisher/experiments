@@ -845,6 +845,32 @@ const Models = (() => {
       store(b,x,z);
     }
   }
+  function maypole(mat) {
+    const b=new Batch(mat), ribbons=[0xb54135,0xf4d081,0x357981,0xf8ead5,0xb66886,0x607f43];
+    b.pole(timber,0,1.42,0,0.063,2.84,0.046);
+    b.orb(0xf0c565,0,2.87,0,0.102);
+    for (let i=0;i<24;i++) {
+      const a=i*PI/12;
+      b.orb(0x4f6f43,0.42*cos(a),2.61,0.42*sin(a),0.083);
+      b.orb(ribbons[i%6],0.46*cos(a),2.65,0.46*sin(a),0.055);
+    }
+    for(let i=0;i<12;i++){
+      const a=i*PI/6;
+      const edge=(t,w)=>{
+        const r=0.4+1.82*t, angle=a+0.46*t+w/r;
+        return [r*cos(angle),2.62-t*0.87-0.21*sin(PI*t)+0.06*sin(8*t+a),r*sin(angle)];
+      };
+      b.beam(timber,[0,2.84,0],edge(0,0),0.02);
+      for(let k=0;k<16;k++){
+        const start=k/16,end=(k+1)/16;
+        const l=edge(start,-0.043),r=edge(start,0.043);
+        const m=edge(end,-0.043),n=edge(end,0.043);
+        b.triangle(ribbons[i%6],l,r,m);
+        b.triangle(ribbons[i%6],r,n,m);
+      }
+    }
+    return b.mesh();
+  }
   function weddingGreen(mat) {
     const group = new T.Group(), b = new Batch(mat);
     const flowers = [0xf0ce8a, 0xc65a63, 0xf2ebd4];
@@ -1934,5 +1960,5 @@ const Models = (() => {
     }
     clothPosition.needsUpdate = true;
   }
-  return { Batch, fishingBoat, picnic, horse, fence, feast, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
+  return { Batch, fishingBoat, picnic, horse, fence, feast, maypole, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();

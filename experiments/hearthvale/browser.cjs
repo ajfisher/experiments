@@ -171,6 +171,21 @@ async function run() {
       }
       return;
     }
+    if (process.argv.includes('--founding')) {
+      const V=require('./src/village'), v=V.create();
+      for(let i=0;i<9050;i++){
+        V.step(v);
+        if(V.founding(v) && V.yearAt(v.tick)===150 && V.green(v).age===27) break;
+      }
+      assert.ok(V.founding(v));
+      await visit(origin+'/'+await Share.encode(v));
+      assert.match(await page.innerText('#gathering'),/Founding Day · Year 150/);
+      await click('#gathering');
+      await page.waitForTimeout(1050);
+      assert.match(await page.innerText('#body'),/guests on the green/);
+      await shot('founding');
+      return;
+    }
     if (process.argv.includes('--town')) {
       const V=require('./src/village'), v=V.create();
       for (let i=0;i<10000;i++) V.step(v);
