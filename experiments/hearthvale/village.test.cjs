@@ -840,3 +840,39 @@ test('motion in repeated weddings and feasts faces forward without two post-supp
   }
   assert.ok(steps>1000 && weddings>=2 && feasts>=2 && mostInLine<10);
 });
+
+test('bridleways clear fences, yards, crowds and water on both legs of a ride', () => {
+  for (const kind of [0,1,2]) for (const seed of [0,33,1729,Land.firstSeed]) {
+    const v=V.create(seed,kind), map=v.map;
+    const {routes,park,obstacles}=Land.bridleways(map);
+    assert.ok(routes.size>=2);
+    const rider=v.people[0];
+    for (const [id,{out,back}] of routes) {
+      assert.deepEqual(out.path[0],park);
+      assert.deepEqual(back.path,[...out.path].reverse());
+      const gate=map.points[map.sites[id].door], end=out.path.at(-1);
+      assert.ok(Math.hypot(end.x-gate.x,end.z-gate.z)<2.75);
+      v.ride=[rider.id,id];
+      for (const route of [out,back]) {
+        const forward=route===out;
+        Object.assign(rider,{from:forward?map.stables:id,to:forward?id:map.stables,
+          depart:0,arrive:2+Math.ceil(route.length/2.15)});
+        assert.equal(V.journey(v,rider),route);
+        for (let i=0;i<=rider.arrive*10;i++) {
+          const pos=V.position(v,rider,i/10);
+          assert.ok(map.river(pos.x,pos.z)>0.33);
+          const body=Land.box(pos,0.27,0.75,0,0.08);
+          assert.ok(!obstacles.some(b=>Land.overlaps(b,body)),[kind,seed,id,i].join('/'));
+        }
+      }
+    }
+  }
+  for (const index of [0,1,2]) {
+    const horse={horse:true,radius:0.97,x:2,z:3,moving:true};
+    const crowd=[{x:2,z:3},{x:2.1,z:3}];
+    crowd.splice(index,0,horse);
+    V.separate(crowd);
+    assert.deepEqual([horse.x,horse.z],[2,3]);
+    for (const p of crowd) if (p!==horse) assert.ok(Math.hypot(p.x-2,p.z-3)>1.20);
+  }
+});

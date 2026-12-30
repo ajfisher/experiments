@@ -828,6 +828,11 @@ const Village = ((land) => {
     return {x:radius*Math.sin(a), z:radius*Math.cos(a),lane};
   }
   function journey(v,p) {
+    if (v.ride?.[0]===p.id) {
+      const trip=land.bridleways(v.map).routes.get(v.ride[1]);
+      // Older snapshots may contain an outing to a now inaccessible gate.
+      if (trip) return p.to===v.map.stables ? trip.back : trip.out;
+    }
     if (p.exit==null || p.from!==0 || p.to===0) return v.map.routes[p.from][p.to];
     const start=wayOut(v,p.exit);
     const route=v.map.exits[start.lane][p.to];
@@ -899,8 +904,12 @@ const Village = ((land) => {
       p.to = v.map.stables;
     } else if (!v.ride && p.from === v.map.stables && v.built.includes(p.from) &&
         p.age >= 16 && p.job !== p.from && !invited(v,p) && !v.baskets.some(([id]) => id === p.id)) {
-      p.to = pick(v, buildings(v).filter(s => ['Field','Pasture','Brewhouse','Landmark'].includes(s.type))).id;
-      v.ride = [p.id, p.to];
+      const routes=land.bridleways(v.map).routes;
+      const stops=buildings(v).filter(s => routes.has(s.id));
+      if (stops.length) {
+        p.to = pick(v,stops).id;
+        v.ride = [p.id, p.to];
+      }
     }
     p.depart = v.tick;
     const riding=v.ride?.[0]===p.id;
@@ -1190,7 +1199,7 @@ const Village = ((land) => {
           const d = Math.hypot(dx,dz);
           const u = d ? dx/d : Math.cos(i*2.4+j);
           const w = d ? dz/d : Math.sin(i*2.4+j);
-          const f = pass >= 4 || a.moving === b.moving ? 0.5 : a.moving ? 0.83 : 0.17;
+          const f = a.horse ? 0 : b.horse ? 1 : pass >= 4 || a.moving === b.moving ? 0.5 : a.moving ? 0.83 : 0.17;
           const push = gap-d+0.002;
           a.x += u*push*f; a.z += w*push*f;
           b.x -= u*push*(1-f); b.z -= w*push*(1-f);
@@ -1211,7 +1220,7 @@ const Village = ((land) => {
       b = a;
     for (b of route.path.slice(1)) {
       const d = Math.hypot(b.x - a.x, b.z - a.z);
-      if (left <= d && d > 0) break;
+      if ((left <= d || b===route.path.at(-1)) && d > 0) break;
       left -= d;
       a = b;
     }
@@ -1220,6 +1229,7 @@ const Village = ((land) => {
     const radius = spread(p.from) * (1 - progress) + spread(p.to) * progress;
     let x = a.x + Math.sin(angle) * left;
     let z = a.z + Math.cos(angle) * left;
+    if (horse) return { x, z, y:v.map.ground(x,z), angle, moving, horse:true, radius:0.97 };
     const end = graveAt(v, p.to) && v.map.sites[p.to];
     const start = graveAt(v, p.from) && v.map.sites[p.from];
     const inAisle = (stone) => stone && x >= 7 && Math.abs(z - stone.z - 0.61) < 0.001;
@@ -1241,16 +1251,11 @@ const Village = ((land) => {
       // the yard follows the crossing path or the clear strip between rows.
       const distance = Math.max(0, Math.min(1, 7 - Math.min(x, z)));
       // Keep left on lanes. Blend back into a personal spot at either end.
-      const lane = horse ? 0 : Math.min(1, route.length * Math.min(progress, 1-progress) / 2.3);
-      if (horse) {
-        const wait = Math.max(0,1-route.length*Math.min(progress,1-progress)/1.34);
-        x += 0.43*wait;
-      } else {
-        const width=p.exit!=null && p.from===0 ? radius*progress : radius;
-        const offset=0.26+(p.id%7)*0.017;
-        x += (Math.sin(p.id*2.4)*width*(1-lane)+Math.cos(angle)*offset*lane)*distance;
-        z += (Math.cos(p.id*2.4)*width*(1-lane)-Math.sin(angle)*offset*lane)*distance;
-      }
+      const lane = Math.min(1, route.length * Math.min(progress, 1-progress) / 2.3);
+      const width=p.exit!=null && p.from===0 ? radius*progress : radius;
+      const offset=0.26+(p.id%7)*0.017;
+      x += (Math.sin(p.id*2.4)*width*(1-lane)+Math.cos(angle)*offset*lane)*distance;
+      z += (Math.cos(p.id*2.4)*width*(1-lane)-Math.sin(angle)*offset*lane)*distance;
     }
     const friend=playmate(v,p);
     if (friend) {

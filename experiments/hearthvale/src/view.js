@@ -435,15 +435,14 @@ function valleyView(canvas, onPick, onPan) {
     const stable = buildings.get(v.map.stables);
     const horse = landscape.horse;
     horse.visible = !!stable?.userData.bay;
+    const rider = V.person(v,v.ride?.[0]);
     if (horse.visible) {
-      const rider = V.person(v,v.ride?.[0]);
       const riding = rider && V.saddle(v,rider,t)===1;
-      const site = v.map.sites[rider ? rider.to : v.map.stables];
-      const point = v.map.points[site.door];
-      const x = point.x+0.43;
-      const z = point.z;
+      const {park,routes}=Land.bridleways(v.map);
+      const path=rider && routes.get(rider.to)?.out.path;
+      const {x,z}=path ? path.at(-1) : park;
       horse.position.set(x,v.map.level(x,z),z);
-      horse.rotation.y = Math.PI;
+      horse.rotation.y = path ? Math.atan2(x-path.at(-2).x,z-path.at(-2).z) : Math.PI;
       horse.userData.neck.rotation.x = riding ? 0.09*Math.sin(clock*9) : 0.15+0.24*Math.sin(clock);
       const shoeing = v.people.some(p => V.smithing(v,p));
       for (const {foot, side, end} of horse.userData.legs)
@@ -506,18 +505,31 @@ function valleyView(canvas, onPick, onPan) {
         pos.x += (stall.x + (p.id % 3 - 1) * 0.43 - pos.x) * mix;
         pos.z += (stall.z + (lot != null ? -0.66 : 0.66) - pos.z) * mix;
       }
-      pos.radius = V.mounted(v,p) ? 0.81 : p.age < 12 ? 0.19 : 0.25;
+      pos.radius ??= p.age < 12 ? 0.19 : 0.25;
       offsets.set(p.id, pos);
       if (!V.threshold(v,p,t)?.inside && !V.afloat(v,p,t)) crowd.push(pos);
     }
-    const avoid = pos => Land.keepClear(pos,barriers);
+    // Give the nose a little lead so pedestrians step aside before the
+    // horse reaches them. Keep the same physical space while tethered.
+    const mountPos=rider && offsets.get(rider.id);
+    const horseBox=horse.visible && (mountPos?.horse
+      ? Land.box(mountPos,0.39,1.22,0,0.48)
+      : Land.box({x:horse.position.x,z:horse.position.z,angle:horse.rotation.y},0.33,0.87,0,0.13));
+    if (horseBox) barriers.push(horseBox);
+    const avoid = pos => {
+      if (!pos.horse) Land.keepClear(pos,barriers);
+    };
     crowd.forEach(avoid);
     V.separate(crowd,avoid);
     for (const p of v.people) {
       const g = people.get(p.id);
       if (!g) continue;
       const pos=offsets.get(p.id);
-      g.userData.walk=V.advanceWalk(pos,g.userData.walk,t);
+      // A smoothed step must not cut a corner of the bridleway or
+      // interpolate a pedestrian back through the moving horse.
+      const walk=V.advanceWalk(pos,pos.horse ? null : g.userData.walk,t);
+      if (horseBox && !pos.horse) Land.keepClear(pos,[horseBox]);
+      g.userData.walk={...walk,x:pos.x,z:pos.z};
       let { x, z, angle, moving, work, stall, basket } = pos;
       let y = v.map.ground(x, z);
       const boat = V.afloat(v,p,t);

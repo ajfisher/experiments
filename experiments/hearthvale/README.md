@@ -36,7 +36,9 @@ to the stores. Building sites need actual visits from working-age villagers.
 Farmers sow, weed, harvest and repair fences. They bring grain and vegetables
 to the green. Click a stall to see what remains for sale. Shoppers take their
 purchases home. Fishers cast a line or row out to set a net. A farrier tends the horses.
-Residents can ride out to a field or share a picnic at a landmark. Look for the
+Riders follow clear bridleways between fences and buildings. Walkers give the
+horse room on the lane and at its hitching spot. Residents can also share a
+picnic at a landmark. Look for the
 brewer’s copper vat and the shepherd’s trough as new workplaces open.
 Travellers call at the Stag Inn and sit outside with villagers. They leave
 again without using a cottage bed.

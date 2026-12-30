@@ -100,6 +100,92 @@ const Land = (() => {
       p.z+=dw*b.c-du*b.a;
     }
   }
+  // The horse needs more room than a walker. Reserve full plots (including
+  // future construction) so a return trip is still safe after the town grows.
+  const trails = new WeakMap();
+  function bridleways(map) {
+    if (trails.has(map)) return trails.get(map);
+    const obstacles = [...map.footprints];
+    const sizes = {
+      Field:[2.91,2.64], Pasture:[1.62,1], Graveyard:[2.4,2.23],
+      Stables:[2.07,1.51], Church:[1.52,1.93], Landmark:[1.16,1.16],
+      'Market green':[3.55,3.56],
+    };
+    for (const s of map.sites) {
+      if (sizes[s.type]) obstacles.push(box(s,...sizes[s.type]));
+      if (s.type==='Cottage') obstacles.push(box(s,1.56,1.47,0,-0.3));
+      if (s.type==='The Stag Inn') obstacles.push(box(s,0.89,0.89,1.02,2));
+      if (s.type==='Bakehouse') obstacles.push(box(s,0.55,0.55,-1.21,0.41));
+      if (s.type==='Brewhouse') obstacles.push(box(s,0.51,0.59,0.77,1.61));
+      if (s.type==='Landmark') obstacles.push(box(map.points[s.door],1,0.74));
+    }
+    // The flock grazes beyond the pasture and the brewery.
+    obstacles.push(box({x:10.83,z:-10.49},3.96,3.14));
+    const clear = (x,z) => map.river(x,z)>0.56 && !obstacles.some(b=>{
+      const dx=x-b.x, dz=z-b.z;
+      return Math.abs(dx*b.c-dz*b.a)<b.rx+0.87 && Math.abs(dx*b.a+dz*b.c)<b.rz+0.87;
+    });
+
+    // Flood once from the stable. Keep predecessors for every reachable
+    // gate, then remove intermediate bends with a clear line of sight.
+    const width=111, height=129, prev=new Int32Array(width*height).fill(-1);
+    const point=i=>({x:(i%width-24)*0.4,z:(Math.floor(i/width)-68)*0.4});
+    const gate=map.points[map.sites[map.stables].door];
+    let start, nearest=Infinity;
+    for (let i=width;i<prev.length-width;i++) {
+      if (i%width===0 || i%width===width-1) continue;
+      const {x,z}=point(i);
+      if (!clear(x,z)) continue;
+      prev[i]=-2;
+      const d=(gate.x+0.46-x)**2+(gate.z-z)**2;
+      if (d<nearest) { start=i; nearest=d; }
+    }
+    const queue=[start];
+    prev[start]=start;
+    for (let i=0;i<queue.length;i++) {
+      const a=queue[i];
+      for (const b of [a-1,a+1,a-width,a+width]) {
+        if (prev[b]!==-2) continue;
+        prev[b]=a;
+        queue.push(b);
+      }
+    }
+    function visible(a,b) {
+      const n=Math.ceil(hypot(b.x-a.x,b.z-a.z)/0.12);
+      for (let i=1;i<n;i++)
+        if (!clear(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n)) return false;
+      return true;
+    }
+    const routes=new Map();
+    for (const s of map.sites) {
+      if (!['Field','Pasture','Brewhouse','Landmark'].includes(s.type)) continue;
+      const door=map.points[s.door];
+      let end, best=2.75**2;
+      for (const i of queue) {
+        const {x,z}=point(i), d=(x-door.x)**2+(z-door.z)**2;
+        if (d<best) { best=d; end=i; }
+      }
+      if (end==null || end===start) continue;
+      const chain=[];
+      for (let i=end;i!==start;i=prev[i]) chain.push(point(i));
+      chain.reverse();
+      const path=[point(start)];
+      let length=0;
+      for (let i=0;i<chain.length;) {
+        const a=path.at(-1);
+        let j=chain.length-1;
+        while (j>i && !visible(a,chain[j])) j--;
+        const b=chain[j];
+        length+=hypot(a.x-b.x,a.z-b.z);
+        path.push(b);
+        i=j+1;
+      }
+      routes.set(s.id,{out:{path,length},back:{path:[...path].reverse(),length}});
+    }
+    const result={routes,park:point(start),obstacles};
+    trails.set(map,result);
+    return result;
+  }
   function make(seed, kind, revision = 2) {
     const roll = random(seed),
       jitter = (v) => (2 * roll() - 1) * v;
@@ -414,11 +500,20 @@ const Land = (() => {
     plot('Brewhouse', 9.62, -7.19, lane, 24, 0.1);
     const meadow = node(11.45, -4.83, lane);
     plot('Pasture', 12.15, -7.45, meadow, 26, -0.14);
-    const easternLane = node(11.84, 5.46, node(8.58,5.46,junction));
-    const stableGate = node(14.28, 6.35, easternLane);
+    // Keep a continuous lane along the paddock. A jittered outer field
+    // fence can otherwise block the gate or cut across the eastern lane.
+    for (const s of sites) {
+      if (s.type!=='Field' || s.x<13 || Math.abs(s.z)>6) continue;
+      s.x=16.72;
+      s.z=Math.sign(s.z)*3.54;
+      s.angle=s.z>0 ? PI : 0;
+      Object.assign(points[s.door], {x:s.x, z:Math.sign(s.z)*0.89});
+    }
+    const easternLane = node(11.84, 6.17, node(8.58,5.46,junction));
+    const stableGate = node(14.28, 7.16, easternLane);
     const stables = sites.length;
-    plot('Stables', 14.42, 8.88, stableGate, 28, Math.PI);
-    const trail = node(16.94, 6.44, stableGate);
+    plot('Stables', 14.42, 9.69, stableGate, 28, Math.PI);
+    const trail = node(17.38, 7.16, stableGate);
     const stile = node(16.91, 11.65, trail);
     const walks = [];
     for (const [x,z,near,angle] of [[14.25,14.15,stile,Math.PI],[16.6,-8.47,meadow,-0.29]]) {
@@ -541,7 +636,9 @@ const Land = (() => {
       }
     }
     for (let i=0;i<2;i++) {
-      const x=22.68+5.95*i;
+      // A crossing between the two groups of fields avoids riding
+      // all the way round the harvest to reach the next gate.
+      const x=24.68+5.95*i;
       eastEnd=node(x,0,eastEnd);
       for (const side of [-1,1]) {
         plot('Field',x,side*3.54,eastEnd,39+i*24+(side>0?12:0),side===1?PI:0);
@@ -658,6 +755,6 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear };
+  return { make, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear };
 })();
 if (typeof module !== 'undefined') module.exports = Land;
