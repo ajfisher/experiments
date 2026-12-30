@@ -449,10 +449,11 @@ async function run() {
     await visit(origin + '/');
     await checkIcon();
     await shot('village');
-    if (process.argv.includes('--poses')) {
+    const menswear=process.argv.includes('--menswear');
+    if (process.argv.includes('--poses') || menswear) {
       fs.mkdirSync('build', { recursive: true });
       await click('#pause');
-      await page.evaluate(() => {
+      await page.evaluate((menswear) => {
         const scene = new THREE.Scene();
         const camera = new THREE.OrthographicCamera(-1.55, 1.55, 0.67, -0.67, 0.1, 24);
         const render = new THREE.WebGLRenderer({ antialias: true });
@@ -467,9 +468,20 @@ async function run() {
         scene.add(light, new THREE.HemisphereLight(0xfffaff, 0xd9c4a9, 1.75));
         const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
         const v = Village.create();
-        for (const [i, index] of [9, 2, 18, 0, 11, 15].entries()) {
-          const p = v.people[index];
-          const g = Models.citizen(p, mat, Village.role(v, p));
+        const sample = menswear ? ['Leo','Giles','Henry','Tom','Jasper','John'].map((name,cut) => ({
+          ...v.people.find(p=>Village.wardrobe(p).cut===cut),
+          first:Village.first.indexOf(name), age:cut===0 ? 68 : 30,
+        })) : [9, 2, 18, 0, 11, 15].map(i=>v.people[i]);
+        for (const [i, p] of sample.entries()) {
+          const g = menswear
+            ? Models.citizen(p,mat,i===3 ? 'Baker' : 'Farmer',i===2,[1,1,0,0,3,3][i],i===5)
+            : Models.citizen(p, mat, Village.role(v, p));
+          if (menswear) {
+            const {skirt,drapeRest,limbs}=g.userData;
+            const knee=limbs[0].hip.parent.position.y+limbs[0].knee.position.y;
+            if (!p.id || skirt || drapeRest.some((v,i)=>i%3===1 && v<=knee))
+              throw Error('Hem below the knee on wardrobe cut '+i);
+          }
           const { height, width } = g.userData;
           const size = p.age < 16 ? 0.54 + p.age * 0.027 : 1;
           g.scale.set(size * width, size * height, size * width);
@@ -493,8 +505,8 @@ async function run() {
           scene.add(g);
         }
         render.render(scene, camera);
-      });
-      await page.screenshot({path: 'build/poses.jpg', quality: 94, clip: { x: 0, y: 0, width: 1320, height: 575 }});
+      },menswear);
+      await page.screenshot({path: menswear ? 'build/menswear.jpg' : 'build/poses.jpg', quality: 94, clip: { x: 0, y: 0, width: 1320, height: 575 }});
       assert.deepEqual(errors, []);
       return;
     }

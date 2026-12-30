@@ -1440,11 +1440,14 @@ const Models = (() => {
     const features=Land.random(Math.imul(35419,p.id+47));
     const beard = masculine && p.age >= 20 ? Math.floor(features()*5) : 0;
     const hairStyle=Math.floor(features()*6);
-    // Long kirtles, working-length gowns and split tunics use different
-    // cuts. Keep the existing swatches, wardrobe seed and occupation.
-    const grown=p.age>=18;
-    const cut=mayor ? 4 : !grown ? dress.cut : masculine
-      ? [0,1,2,2,3,5][dress.cut] : [3,4,5,4,5,3][dress.cut];
+    // Keep the six original wardrobe rolls in saves. Give men a short
+    // doublet, pleated wrap or belted tunic, including on ceremonial days.
+    const cut=masculine ? (mayor ? 2 : dress.cut%3)
+      : mayor ? 4 : p.age<18 ? dress.cut : [3,4,5,4,5,3][dress.cut];
+    if (masculine) {
+      dress.collar=Math.min(2,dress.collar);
+      if (dress.sleeve===4) dress.sleeve=3;
+    }
     return {
       ...dress, cut,
       height: height * (masculine ? 1.05 : 0.97),
@@ -1575,6 +1578,23 @@ const Models = (() => {
         const z=0.111-i*0.005+fullness*0.54;
         chest.beam(brass,[-0.02,0.12+i*0.035,z],[0.02,0.12+i*0.035,z],0.008);
       }
+    } else if (mayor && !wedding) {
+      const mantle=cloth(chest,0x66253a,[[0.135,shoulders+0.045,0.112,0.02],
+        [0.213,shoulders+0.042,0.099],[0.235,shoulders+0.004,0.079],
+        [0.247,0.048,0.054]],32);
+      cloth(chest,trim,[[0.235,0.092,0.083],[0.249,0.05,0.056]]);
+      // Follow the curve of the mantle even on very broad shoulders.
+      let prev;
+      for(let i=-5;i<=5;i++) {
+        const a=mantle[0][16+i], b=mantle[1][16+i];
+        const point=a.map((x,j)=>x+(b[j]-x)*(0.18+0.032*i*i));
+        point[2]+=0.005;
+        if (prev) chest.beam(brass,prev,point,0.006);
+        chest.orb(brass,...point,0.01);
+        prev=point;
+      }
+      chest.orb(brass,0,0.13,0.118,0.027,0.029,0.007);
+      chest.orb(0x367177,0,0.13,0.126,0.011);
     } else if (collar === 1 || (hat === 'hood' && !clothes.summer)) {
       // A short, pleated shoulder cape, pinned on one side.
       cloth(chest, trim, [[0.157, shoulders + 0.028, 0.088+fullness, 0.068, 0, 0.025],
@@ -1588,21 +1608,16 @@ const Models = (() => {
       if (collar===2 && !fitted && !apron)
         for (let i=3;i<=6;i++) chest.orb(brass,...seamPoint(i),0.006);
     }
-    if (mayor && !wedding) {
-      cloth(chest,0x66253a,[[0.135,shoulders+0.041,0.105,0.05],
-        [0.195,shoulders+0.031,0.093],[0.232,0.071,0.062]]);
-      for(let i=-6;i<=6;i++) {
-        const u=i/6;
-        chest.orb(brass,u*0.098,0.152+0.06*u*u,0.11-0.049*u*u,0.009);
-      }
-      chest.orb(brass,0,0.13,0.112,0.027,0.029,0.007);
-      chest.orb(0x367177,0,0.13,0.12,0.011);
-    }
     cloth(chest, face, [[0.218, 0.051, 0.038], [0.257, 0.033, 0.034, 0, 0.006],
       [0.305, 0.034, 0.034, 0, 0.014]]);
-    const hem = (clothes.coat ? [0.226,0.198,0.176,0.145,0.097,0.064] : [0.321,0.286,0.216,0.186,0.114,0.067])[cut];
-    const radius = Math.max(hipWidth+0.004,[0.11,0.114,0.122,0.134,0.151,0.166][cut]);
-    const depth = Math.max(0.09,radius*0.74);
+    // Even the winter wrap clears the knee (0.219). The other two
+    // cuts fit straighter across the hips to leave the breeches visible.
+    const hem = masculine ? [0.321,0.267,0.299][cut] - (clothes.coat ? 0.021 : 0)
+      : (clothes.coat ? [0.226,0.198,0.176,0.145,0.097,0.064] : [0.321,0.286,0.216,0.186,0.114,0.067])[cut];
+    const wrap=masculine && cut===1;
+    const radius = masculine ? hipWidth+(wrap ? 0.023 : 0.016)
+      : Math.max(hipWidth+0.004,[0.11,0.114,0.122,0.134,0.151,0.166][cut]);
+    const depth = masculine ? 0.105 : Math.max(0.09,radius*0.74);
     const drape = [
       [hem, radius, depth, 0.109],
       [hem + 0.012, radius, depth, 0.103],
@@ -1612,6 +1627,15 @@ const Models = (() => {
       [0.413,waist*0.42+hipWidth*0.58,belly*0.55+0.043,0.022,-0.004],
       [0.448,waist+0.002,belly+0.003,0.031],
     ];
+    if (wrap) {
+      // Carry the folds through a second woven stripe near the selvedge.
+      const band=drape[1].slice();
+      band[0]=hem+0.02;
+      const edge=band.slice();
+      edge[0]+=0.006;
+      drape.splice(2,0,band,edge);
+      cloth(lower,robe,[band,edge].map(([y,w,d,f])=>[y,w+0.002,d+0.002,f]),32);
+    }
     cloth(lower, cut === 3 || cut === 1 ? trim : robe, drape, 32);
     cloth(lower, cut === 3 ? robe : cut === 1 ? linen : trim, [
       [hem - 0.002, radius + 0.002, depth + 0.002, 0.109],
@@ -1747,6 +1771,18 @@ const Models = (() => {
         boot = new Batch(mat);
       const fabric = sleeves === 1 ? linen : sleeves === 2 ? trim : robe;
       const hose = cut === 0 ? trim : cut === 2 ? 0x444c55 : 0x574537;
+      if (masculine && !wrap) {
+        const wool=[0x513c33,0x3d4950,0x464732,0x533239][p.id%4];
+        // Gather the breeches above each knee. The cuffs and folds turn
+        // with the thighs, independently of the tunic and the stockings.
+        cloth(leg,wool,[
+          [-0.183,0.037,0.042],[-0.161,0.041,0.046],
+          [-0.145,0.047,0.052,0.047],[-0.119,0.046,0.051,0.034],
+          [-0.073,0.044,0.048,0.025],[-0.032,0.03,0.031],
+        ],16);
+        cloth(leg,timber,[[-0.183,0.039,0.044],[-0.169,0.042,0.047]],16);
+        leg.orb(brass,side*0.04,-0.175,0.007,0.005);
+      }
       // Individual contours at the thigh, knee, calf and ankle. The joins
       // overlap inside the sleeve or boot so a bent limb has no open seam.
       // Taper the concealed section of the hose into the garment.

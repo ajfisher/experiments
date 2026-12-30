@@ -48,6 +48,8 @@ Travellers call at the Stag Inn and sit outside with villagers. They leave
 again without using a cottage bed. Diners take individual stools. Residents
 change into lighter clothes in summer and wool mantles in winter. Sleeves
 and bodices follow each villager’s build as they turn, reach and walk.
+Look for belted doublets over knee breeches, short pleated wraps with
+woven borders and long kirtles laced up the front.
 
 Look for swallows gliding over the rooftops and rabbits, deer or a fox
 moving between the trees. A bear visits the woodland more rarely. Wildlife
