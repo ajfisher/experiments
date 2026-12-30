@@ -54,6 +54,38 @@ async function run() {
       await page.evaluate(() => document.fonts.ready);
     };
     const click = (id) => page.locator(id).first().click();
+    if (process.argv.includes('--town')) {
+      const V=require('./src/village'), v=V.create();
+      for (let i=0;i<10000;i++) V.step(v);
+      const show=async(name,site,person)=>{
+        await visit(origin+'/'+await Share.encode(v));
+        assert.equal(await page.innerText('#count'),v.people.length+' villagers');
+        if (person) {
+          await click('#roster');
+          await click('[data-person="'+person.id+'"]');
+          await click('#follow');
+        } else {
+          await click('#places');
+          await click('#body [data-place="'+site+'"]');
+        }
+        await page.waitForTimeout(950);
+        await shot(name);
+      };
+      await show('high-street',v.map.sites.find(s=>s.label==='The White Hart').id);
+      await show('terrace',v.map.terracePlots[0]);
+      const find=fn=>{
+        for (let i=0;i<6000;i++) {V.step(v); if (fn()) return;}
+        assert.fail('Missing scene '+fn);
+      };
+      find(()=>v.gathering?.[0]==='Feasting with' && v.gathering[3]-v.tick===10);
+      await show('harvest',0);
+      find(()=>V.vows(v));
+      await show('ceremony',0);
+      const riding=()=>v.people.find(p=>V.saddle(v,p,v.tick)===1 && p.arrive-v.tick>2);
+      find(riding);
+      await show('saddle',null,riding());
+      return;
+    }
     if (process.argv.includes('--reading')) {
       const V = require('./src/village');
       const v = V.create();

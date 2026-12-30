@@ -130,14 +130,39 @@ const Landscape = (() => {
           '#include <begin_vertex>\ntransformed.y-=blade*(1.0-growth);',
         );
     };
+    // Fade only wood and foliage between the lens and its focal point.
+    // View coordinates keep the opening centred even with an inspector
+    // beside the scene. Dithering retains depth and the original shadows.
+    const sight={value:0}, bark=rough(), needles=foliage(pine);
+    for (const m of [bark,leaves,needles]) {
+      const prepare=m.onBeforeCompile;
+      m.customProgramCacheKey=()=> 'sight-'+m.id;
+      m.onBeforeCompile=shader=>{
+        prepare(shader);
+        shader.uniforms.focusDepth=sight;
+        shader.fragmentShader='uniform float focusDepth;\n'+shader.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          `#include <clipping_planes_fragment>
+           float depth=vViewPosition.z;
+           if (depth<focusDepth && focusDepth<19.0) {
+             float r=length(vViewPosition.xy)/max(0.01,depth);
+             float nearLens=1.0-smoothstep(.45,3.0,depth);
+             float occlusion=(1.0-smoothstep(.23+nearLens*.42,.48+nearLens*.36,r))
+               *smoothstep(0.0,.56,focusDepth-depth)*(1.0-smoothstep(12.,19.,focusDepth));
+             float grainMask=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+             if (grainMask<occlusion) discard;
+           }`);
+      };
+    }
     return {
+      sight,bark,
       growth,
       crop,
       solid: rough(),
       ground: rough(),
       leaves,
       canopy,
-      pine: foliage(pine),
+      pine: needles,
       grass: new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
       faces: new T.MeshLambertMaterial({ vertexColors: true }),
     };
@@ -151,7 +176,7 @@ const Landscape = (() => {
   function roadMap(map) {
     const lines = map.edges.map(([a, b]) => [map.points[a], map.points[b], a === 0 ? 0.72 : 0.51]);
     return (x, z) => {
-      if (abs(x) > 21 || abs(z) > 18) return 9;
+      if (abs(x) > 33 || abs(z) > 27) return 9;
       let d = hypot(x, z) - 2.86;
       for (const [a, b, w] of lines) {
         if (
@@ -384,6 +409,7 @@ const Landscape = (() => {
   }
   // Foliage cards with upward-biased normals surround real trunks and branches.
   function forest(map, mat, road, b, rand) {
+    const wood = new Batch(mat.bark);
     const broad = new Batch(mat.leaves),
       pines = new Batch(mat.pine),
       grass = new Batch(mat.grass);
@@ -432,6 +458,7 @@ const Landscape = (() => {
       }
     }
     function tree(x, z, h) {
+      const b=wood;
       const y = map.level(x, z) - 0.12;
       const evergreen = rand() < (map.kind === 1 ? 0.78 : 0.23);
       const far = hypot(x, z) > 24;
@@ -565,7 +592,7 @@ const Landscape = (() => {
       if (rand() < 0.068)
         b.orb([0xf9d05c, 0xf9e9c2, 0xc64728][i % 3], x, y + h * 0.7, z, 0.047, 0.035, 0.047);
     }
-    const trees = [grass.mesh(false)];
+    const trees = [grass.mesh(false),wood.mesh()];
     for (const batch of [broad, pines]) {
       const mesh = batch.mesh();
       mesh.geometry.setAttribute('uv', new T.Float32BufferAttribute(batch.uv, 2));
@@ -600,7 +627,7 @@ const Landscape = (() => {
     const leaves = woods.find((mesh) => mesh.material === mat.leaves).geometry;
     group.add(...woods);
     for (const s of map.sites) {
-      if (s.type !== 'Cottage') continue;
+      if (s.type !== 'Cottage' || s.id>=map.outskirts || s.terrace) continue;
       const corner = (u, v) => {
         const x = s.x + cos(s.angle) * u + sin(s.angle) * v,
           z = s.z - sin(s.angle) * u + cos(s.angle) * v;

@@ -212,6 +212,7 @@ const Land = (() => {
     const designRoll = random(Math.imul(seed ^ (kind + 17), 31847));
     const styles = Array.from({ length: 18 }, (_, i) => i);
     function houseStyle() {
+      if (!styles.length) styles.push(...Array.from({length:18},(_,i)=>i));
       return styles.splice(Math.floor(designRoll() * styles.length), 1)[0];
     }
     function node(x, z, from) {
@@ -240,10 +241,11 @@ const Land = (() => {
               'Plum',
               'Mallow',
               'Fern',
-              'Oak',
+              'Oak','Briar','Yew','Pippin','Hazel','Crabapple','Clover',
+              'Larch','Downs','Sloe','Robin','Thorn',
             ][sites.filter((s) => s.type === type).length] + ' Cottage'
           : type === 'Field'
-            ? ['West', 'North', 'East', 'South', 'Lower', 'Upper', 'Far'][
+            ? ['West', 'North', 'East', 'South', 'Lower', 'Upper', 'Far','Orchard','Hollow'][
                 sites.filter((s) => s.type === type).length
               ] + ' Field'
             : type;
@@ -313,7 +315,7 @@ const Land = (() => {
     edges.push([ring[11], ring[0]]);
     // Streets grow out from the green. A plot faces its street, including on
     // the far side of a bend. All walks end outside the front door.
-    let southernLane;
+    let southernLane, northernLane, eastEnd;
     for (const [spoke, rows] of [
       [
         3,
@@ -349,6 +351,8 @@ const Land = (() => {
           pz = z * r - x * kink;
         near = node(px, pz, near);
         if (spoke===6) southernLane=near;
+        if (spoke===0) northernLane=near;
+        if (spoke===3) eastEnd=near;
         for (const side of [-1, 1]) {
           const [t, req] = row.slice(side < 0 ? 0 : 2);
           const w = (t === 'Field' ? 3.45 : 2.5) + jitter(0.2);
@@ -514,6 +518,36 @@ const Land = (() => {
       if (s.type==='The Stag Inn') reserved.push(box(s,0.84,0.83,1.02,2));
       roads.push(strip(near,door,0.32));
     }
+    // Reserve a gently rising high street beyond the northern fields.
+    // Append every plot so a share from a seven-house village still loads.
+    const outskirts=sites.length;
+    let street=node(0.36,-21.32,northernLane);
+    let cottages=0;
+    for(let i=0;i<8;i++) {
+      const x=2.28+i*3.54;
+      street=node(x,-21.32,street);
+      for (const side of i===0 ? [-1] : [-1,1]) {
+        const inn=i===3 && side<0, bakery=i===4 && side>0;
+        const type=inn?'The Stag Inn':bakery?'Bakehouse':'Cottage';
+        const req=inn?54:bakery?64:43+cottages*4;
+        plot(type,x,-21.32+side*(2.45+jitter(0.18)),street,req,side===1?PI:0);
+        const s=sites.at(-1);
+        if (inn) s.label='The White Hart';
+        else if (bakery) s.label='North Bakehouse';
+        else cottages++;
+        s.earliest=65+cottages*4;
+        const {w,d}=dimensions(s,random(seed+s.id*7887));
+        footprints.push(box(s,w/2,d/2));
+      }
+    }
+    for (let i=0;i<2;i++) {
+      const x=22.68+5.95*i;
+      eastEnd=node(x,0,eastEnd);
+      for (const side of [-1,1]) {
+        plot('Field',x,side*3.54,eastEnd,39+i*24+(side>0?12:0),side===1?PI:0);
+        sites.at(-1).earliest=64;
+      }
+    }
     // Grade a small terrace for furniture and its users. Match the actual
     // terrain mesh and foot heights, feathering the edge into the hillside.
     const terraces = [];
@@ -524,14 +558,19 @@ const Land = (() => {
     const tavern = sites.find(s => s.type === 'The Stag Inn');
     terrace(tavern, 1.02, 2, 0.91, 0.91);
     terrace(tavern, 0, 0, 1.65, 1.6);
-    terrace(sites[0], 0, 0, 2.97, 3.26);
+    terrace(sites[0], 0, 0, 3.48, 3.51);
     terrace(sites[stables], 0, 0, 2.23, 1.96);
     terrace({x:14.27,z:18.67,angle:0},0,0,2.8,1.65);
     terrace(sites[church], 0, 0, 1.87, 2.05);
     for (const id of walks) terrace(sites[id],0,0.93,1.37,1.95);
     function level(x,z) {
-      const y = reliefAt(x,z);
-      if (y <= 0 || x < -10 || x > 20 || Math.abs(z) > 23) return y;
+      const natural = reliefAt(x,z);
+      if (natural<=0 || x< -10 || x>40 || Math.abs(z)>35) return natural;
+      const highStreet = Math.max(0,Math.min(1,(x+6)/6,(-z-15.4)/1.9,(36+z)/10,(38-x)/8));
+      const meadows = Math.max(0,Math.min(1,(x-17)/4,(40-x)/8,(13-Math.abs(z))/6));
+      const grade = highStreet>0 ? 1.46+(high?1.74:0.4) : 1.25+0.18*sin(x*0.55+z*0.4);
+      const y=natural+(grade-natural)*Math.max(highStreet,meadows);
+      if (z < -16.4 || x>20) return y;
       let best = 0, height = y;
       for (const t of terraces) {
         const dx = x-t.x, dz = z-t.z;
@@ -564,7 +603,7 @@ const Land = (() => {
       dist[a][b] = dist[b][a] = hypot(points[a].x - points[b].x, points[a].z - points[b].z);
     for (let k = 0; k < N; k++)
       for (let i = 0; i < N; i++)
-        for (let j = 0; j < N; j++) {
+        if (Number.isFinite(dist[i][k])) for (let j = 0; j < N; j++) {
           const d = dist[i][k] + dist[k][j];
           if (d < dist[i][j]) {
             dist[i][j] = d;
@@ -590,7 +629,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
+      outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,

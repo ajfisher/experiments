@@ -1,6 +1,6 @@
 const Village = ((land) => {
   const first =
-    'Ada Agnes Alice Ansel Alys Auden Basil Bea Bram Brigid Cedric Clara Cora Edric Edwin Elsie Elwin Emmet Ewan Felix Finn Flora Freya Giles Gwen Hal Hazel Hugh Ida Ivo Joan Kit Leo Lila Linna Lotte Maud Merry Mina Nell Ned Oren Oswin Otto Pip Poppy Robin Rosa Rowan Rue Sage Silas Tilda Tom Willa Winn'.split(
+    'Ada Agnes Alice Ansel Alys Auden Basil Bea Bram Brigid Cedric Clara Cora Edric Edwin Elsie Elwin Emmet Ewan Felix Finn Flora Freya Giles Gwen Hal Hazel Hugh Ida Ivo Joan Kit Leo Lila Linna Lotte Maud Merry Mina Nell Ned Oren Oswin Otto Pip Poppy Robin Rosa Rowan Rue Sage Silas Tilda Tom Willa Winn Abigail Aldith Alfred Alwin Ann Anne Arthur Audrey Beata Benedict Ben Bess Blanche Clem Colin Constance Daisy David Edith Edmund Eleanor Eliza Ellen Esther Evelyn Ferne Geoffrey George Gilbert Godric Grace Guy Hilda Henry Isabel Jane Jasper John Julian Lucy Hughie Mabel Margery Martha Matthew Matilda Miles Nicholas Olive Peter Philip Ralph Robert Roger Simon Walter William Winifred'.split(
       ' ',
     );
   const last =
@@ -243,10 +243,10 @@ const Village = ((land) => {
   function yieldOf(v) {
     const farms = fields(v).length;
     return (
-      8 + v.map.terracePlots.filter(id=>v.built.includes(id)).length*2 + Math.min(3, farms) * [9, 7, 8][v.map.kind] + Math.max(0, farms - 3) * [5, 3, 4][v.map.kind]
+      8 + v.map.terracePlots.filter(id=>v.built.includes(id)).length*2 + Math.min(3, farms) * [9, 7, 8][v.map.kind] + Math.min(2,Math.max(0, farms - 3)) * [5, 3, 4][v.map.kind] + Math.max(0,farms-5)*[14,12,13][v.map.kind]
     );
   }
-  const capacity = (v) => Math.min(homes(v).length * 4, yieldOf(v));
+  const capacity = (v) => Math.min(100, homes(v).length * 4, yieldOf(v));
   const name = (p) => first[p.first] + ' ' + last[p.last];
   const role = (v, p) =>
     p.age < 3
@@ -300,7 +300,7 @@ const Village = ((land) => {
     return i >= 0 && i < 3 ? i : null;
   }
   const meal = (v, p) => {
-    if (attending(v, p) && (v.gathering[0] === 'Feasting with' || weddingPhase(v) === 'Wedding supper'))
+    if (attending(v, p) && green(v).dining)
       return (p.id + Math.floor(v.tick / 3)) % 2 ? 'drinking' : 'eating';
     if (p.arrive > v.tick || p.job === p.to || p.age < 3) return '';
     const type = place(v, p).type;
@@ -311,7 +311,7 @@ const Village = ((land) => {
   };
   const goods = (v, i) => ['grain', 'vegetables', v.map.stalls[2].product][i];
   function marketTask(v, p) {
-    if (p.to !== 0 || p.age < 16 || p.arrive > v.tick || attending(v,p)) return '';
+    if (feast(v) || wedding(v) || p.to !== 0 || p.age < 16 || p.arrive > v.tick || attending(v,p)) return '';
     const product = goods(v, 2);
     const seller = {fish:'Fisher', wool:'Shepherd', bread:'Baker', pottery:'Quarry worker', herbs:'Forester'};
     if (role(v,p) === seller[product]) return 'Selling ' + product;
@@ -329,7 +329,7 @@ const Village = ((land) => {
       v.food = Math.min(150, v.food + 0.5);
       v.baskets.splice(v.baskets.indexOf(order), 1);
     }
-    if (p.to !== 0 || p.age < 16 || invited(v, p) || order) return;
+    if (feast(v) || wedding(v) || p.to !== 0 || p.age < 16 || invited(v, p) || order) return;
     const lot = delivery(v, p);
     if (lot != null) {
       v.stock[lot] = Math.min(12, v.stock[lot] + 3);
@@ -343,10 +343,53 @@ const Village = ((land) => {
     }
   }
   const wedding = (v) => v.gathering?.[0] === 'Celebrating the wedding of';
+  const feast = v=>v.gathering?.[0]==='Feasting with';
+  const ease = x=>Math.min(1, Math.max(0,x));
+  // Derive each transition from the shared event clock. The market
+  // folds first, then the tables are laid. Reverse that order at dusk.
+  function green(v,t=v.tick) {
+    const marriage=wedding(v);
+    if (!marriage && !feast(v)) return {market:1, tables:[], cover:0};
+    const left=v.gathering[3]-t;
+    const age=(marriage?50:34)-left;
+    const count=Math.ceil(v.gathering[4].length/12);
+    const market=1-ease(Math.min(age,left)/2.6);
+    const cover=ease(Math.min(marriage?15-left:age-3,left-3)/2);
+    const tables=Array.from({length:count},(_,i)=>(i-(count-1)/2)*1.81);
+    const dining=cover===1 && left>=7 && (!marriage || left<=11);
+    const label=age<3?'Clearing the market':left<3?'Opening the market':
+      left<7?'Clearing the tables':cover>0&&!dining?'Laying the tables':'';
+    return {market,tables,cover,dining,label,left,age,
+      arch:marriage?ease(Math.min(age-3,left-15)/2):0};
+  }
+  function chairAt(layout,index) {
+    const x=(Math.floor((index%12)/2)-2.5)*0.55;
+    return {x,z:layout.tables[Math.floor(index/12)]+(index%2?0.62:-0.62)};
+  }
+  function bearing(p) { return Math.atan2(p.x,p.z); }
+  function turnTo(a,b,f) { return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*f; }
+  // Fill the closest unused place first, starting with the earliest
+  // arrivals. Store the resulting order in the ordinary guest list.
+  function arrange(v,party) {
+    const ids=v.gathering[4], start=wedding(v)?2:0, open=[];
+    const layout=green(v);
+    for (let i=start;i<ids.length;i++) {
+      const slot=wedding(v) ? weddingSpot(v,party[i],v.tick+9) :
+        feast(v) ? chairAt(layout,i) : {x:Math.sin(i*2*Math.PI/ids.length),z:Math.cos(i*2*Math.PI/ids.length)};
+      open.push({i,angle:bearing(slot)});
+    }
+    const lane=p=>v.map.routes[p.to || p.from][0].path;
+    const order=party.slice(start).sort((a,b)=>a.arrive-b.arrive);
+    for (const p of order) {
+      const a=bearing(lane(p).at(-2) || v.map.sites[p.home]);
+      open.sort((b,c)=>Math.cos(c.angle-a)-Math.cos(b.angle-a));
+      ids[open.shift().i]=p.id;
+    }
+  }
   function weddingPhase(v) {
     if (!wedding(v)) return '';
     const left = v.gathering[3] - v.tick;
-    return left > 21 ? 'Procession' : left > 14 ? 'Wedding vows' : left > 7 ? 'Wedding dance' : 'Wedding supper';
+    return left > 29 ? 'Procession' : left > 22 ? 'Wedding vows' : left > 15 ? 'Wedding dance' : 'Wedding supper';
   }
   const vows = (v) => weddingPhase(v) === 'Wedding vows';
   function weddingSpot(v, p, t) {
@@ -359,21 +402,16 @@ const Village = ((land) => {
     const a = 2 * Math.PI * (j%12) / Math.min(12, n-row*12);
     const r = 1.12 + row*0.47;
     const left = v.gathering[3] - t;
-    const mix = Math.max(0, Math.min(1, (left-21) / 5));
-    const walk = (a + mix * 1.85);
+    const mix = Math.max(0, Math.min(1, (left-29) / 5));
+    const walk = a + mix * 0.74;
     let x = couple ? side*0.31 : r*Math.sin(walk);
     let z = couple ? 0.22+mix*2.13 : r*Math.cos(walk);
-    if (left <= 14) {
-      const turn = (14 - Math.max(7,left)) * 0.71;
+    if (left <= 22) {
+      const turn = (22 - Math.max(17,left)) * 0.63;
       const dance = (couple ? side * Math.PI/2 : a) + (row % 2 ? -turn : turn);
       const radius = couple ? 0.45 : r;
       x = radius*Math.sin(dance);
       z = radius*Math.cos(dance);
-    }
-    if (left < 7) {
-      const f = Math.min(1,(7-left)*0.61);
-      x += ((Math.floor(index%10/2)-2)*0.55 - x)*f;
-      z += ((Math.floor(index/10) - 1.5)*1.59 + (index % 2 ? 0.51 : -0.51) - z)*f;
     }
     return {x, z};
   }
@@ -410,6 +448,8 @@ const Village = ((land) => {
     }
     if (p.arrive > v.tick) return 'Walking to ' + (grave ? 'the graveyard' : place(v, p).label);
     if (attending(v, p)) {
+      const stage=green(v).label;
+      if (stage) return stage;
       if (weddingPhase(v) === 'Procession') return 'Joining the wedding procession';
       if (weddingPhase(v) === 'Wedding supper') return 'Sharing the wedding supper';
       if (vows(v)) return newlywed(v, p) ? 'Exchanging vows' : 'Witnessing the marriage';
@@ -606,7 +646,7 @@ const Village = ((land) => {
   }
   function add(v, age, home, family) {
     const id = v.next++;
-    let f = Math.floor(roll(v) * first.length);
+    let f = Math.floor(roll(v) * (v.people.length<43 ? first.indexOf('Abigail') : first.length));
     while (v.people.some((p) => p.first === f)) f = (f + 1) % first.length;
     const p = {
       id,
@@ -696,17 +736,20 @@ const Village = ((land) => {
         priority(b) - priority(a) || v.map.routes[a.to][site].length - v.map.routes[b.to][site].length,
     );
     const marriage = kind === 'Celebrating the wedding of';
-    const party = marriage ? guests : guests.slice(0, kind === 'Feasting with' ? 10 : 6);
-    const finish = v.tick + (marriage ? 42 : 23);
+    const harvest=kind==='Feasting with';
+    const party = marriage ? guests.slice(0,48) : guests.slice(0, harvest ?
+      Math.min(48,guests.length,Math.max(12,Math.floor(v.food*0.67))) : 6);
+    const finish = v.tick + (marriage ? 50 : harvest ? 34 : 23);
     const ids = party.map((p) => p.id);
     v.gathering = [kind, subject.id, site, finish, ids];
+    if (site===0) arrange(v,party);
     for (const p of party) {
       if (p.arrive <= v.tick) {
         const q = person(v, p.withId);
         if (q) q.withId = 0;
         p.withId = 0;
         p.until = p.to === site ? finish : v.tick + 1;
-      } else p.until = p.to === site ? finish : p.arrive + 1;
+      } else p.until = p.to === site ? Math.max(finish,p.arrive+1) : p.arrive + 1;
     }
   }
   function meet(v, a) {
@@ -797,8 +840,11 @@ const Village = ((land) => {
     else if (preference === 4) choices.push(v.map.fishing, v.map.fishing, v.map.fishing);
     else if (preference === 5) choices.push(0, 0, 0);
     else choices.push(p.home, p.home, v.map.wild);
-    if (p.age >= 18 && preference !== 3 && p.job !== v.map.sites.find(s => s.type === 'The Stag Inn').id)
-      choices.push(v.map.sites.find(s => s.type === 'The Stag Inn').id);
+    if (p.age>=18 && preference!==3) {
+      const nearest=buildings(v).filter(s=>s.type==='The Stag Inn').sort((a,b)=>
+        v.map.routes[p.home][a.id].length-v.map.routes[p.home][b.id].length)[0];
+      if (p.job!==nearest.id) choices.push(nearest.id);
+    }
     if (v.project && p.age >= 16 && p.age < 65 && preference !== 3) choices.push(v.project.id);
     p.from = p.to;
     const destinations = choices.filter((id) => id !== p.from);
@@ -1016,7 +1062,7 @@ const Village = ((land) => {
       const guest = visitor(v);
       note(v, name(guest) + ', a travelling ' + guest.occupation + ', took a room at The Stag Inn.', 0, guest.inn.id);
     }
-    if (wedding(v) && v.gathering[3] - v.tick === 7)
+    if (wedding(v) && v.gathering[3] - v.tick === 15)
       v.food = Math.max(0, v.food - 0.18 * v.gathering[4].length);
     if (v.gathering && v.gathering[3] <= v.tick) v.gathering = null;
     for (const p of v.people) {
@@ -1174,27 +1220,58 @@ const Village = ((land) => {
         angle = s.angle + (repair ? side * 0.347 : Math.PI);
       }
     }
-    if (attending(v, p) && s.id === 0) {
-      const ids = v.gathering[4];
-      const phase = t * 0.89 + 2 * Math.PI * ids.indexOf(p.id) / ids.length;
-      const step = Math.max(0, Math.min(1, t - p.arrive, p.until - t));
-      const chair = ids.indexOf(p.id);
-      if (wedding(v)) {
-        const dest = weddingSpot(v, p, t);
-        const blend = Math.max(0, Math.min(1, (t-p.arrive)/2, (p.until-t)/2));
-        x += (dest.x - x)*blend;
-        z += (dest.z - z)*blend;
-        if (weddingPhase(v) === 'Procession') {
-          const next = weddingSpot(v, p, t+0.1);
-          moving = blend < 1 || Math.hypot(next.x-x,next.z-z)>0.001;
-          angle = Math.atan2(next.x-x,next.z-z);
+    if (v.gathering?.[2]===0) {
+      const ids=v.gathering[4], index=ids.indexOf(p.id);
+      const layout=green(v,t), tableTime=feast(v) || (wedding(v) && layout.left<=17);
+      const origin=v.map.points[0], mid=route.path.indexOf(origin);
+      const near=Math.hypot(x,z), atGate=mid>=0 && (a===origin || b===origin);
+      if (p.to===0 && index>=0 && (t>=p.arrive || (atGate && near<3.32))) {
+        const incoming=route.path.at(-2) || v.map.sites[p.home];
+        const outside=bearing(incoming), elapsed=t-p.arrive;
+        const enter=ease((3.32-near)/3.32);
+        const age=wedding(v)||feast(v) ? layout.age : 23-(v.gathering[3]-t);
+        const depart=ease((p.until-t)/2);
+        // Gather round the outside first. Walk the shorter arc to an
+        // opening instead of cutting across the other dancers or vows.
+        const guest=()=>{
+          const phase=2*Math.PI*index/ids.length+age*0.69;
+          const dest=wedding(v)?weddingSpot(v,p,t):{x:Math.sin(phase),z:Math.cos(phase)};
+          const join=ease(Math.min(elapsed+1.7,age)/2.65);
+          const theta=turnTo(outside,bearing(dest),join);
+          const r=3.32+(Math.hypot(dest.x,dest.z)-3.32)*join;
+          return {x:r*Math.sin(theta),z:r*Math.cos(theta)};
+        };
+        let dest;
+        if (tableTime) {
+          const seat=chairAt(layout,index), side=Math.sign(seat.x);
+          const begin=Math.min(elapsed+1.8,wedding(v)?17-layout.left:age);
+          const around=ease(begin/2), sit=ease(Math.min(begin-2,layout.left-5)/2);
+          const from=wedding(v)&&elapsed>2 ? guest() : {x:3.32*Math.sin(outside),z:3.32*Math.cos(outside)};
+          const aisle={x:side*2.19,z:seat.z};
+          const theta=turnTo(bearing(from),bearing(aisle),around);
+          // Trace the edge of the rectangle on the way to the side aisle.
+          const rim=1/Math.max(Math.abs(Math.sin(theta))/2.19,Math.abs(Math.cos(theta))/3.54);
+          const r0=Math.hypot(from.x,from.z), r1=Math.hypot(aisle.x,aisle.z);
+          const r=around===1?r1:Math.max(r0+(r1-r0)*around,rim*Math.sin(Math.PI*around));
+          dest={x:Math.sin(theta)*r*(1-sit)+seat.x*sit,z:Math.cos(theta)*r*(1-sit)+seat.z*sit};
+          moving=sit<1;
+        } else {
+          dest=guest();
+          moving=elapsed<1.2 || weddingPhase(v)==='Procession' && layout.left<34;
         }
-      } else if (v.gathering[0] === 'Feasting with') {
-        x += ((Math.floor(chair / 2) - 2) * 0.55 - x) * step;
-        z += ((chair % 2 ? 0.57 : -0.57) - z) * step;
-      } else {
-        x += (Math.sin(phase) * 0.93 - x) * step;
-        z += (Math.cos(phase) * 0.93 - z) * step;
+        angle=Math.atan2(dest.x-x,dest.z-z);
+        const blend=(elapsed>=0?1:enter)*depart*ease(age/1.6);
+        x+=(dest.x-x)*blend; z+=(dest.z-z)*blend;
+      } else if (atGate && near<3.49 && !horse) {
+        // Passing traffic takes the perimeter of the green.
+        const before=route.path[mid-1] || route.path[mid+1];
+        const after=route.path[mid+1] || before;
+        if (before) {
+          const along=0.5+(a===origin?1:-1)*near/6.98;
+          const theta=turnTo(bearing(before),bearing(after),along);
+          const r=3.49-((tableTime?0:0.76)*Math.sin(Math.PI*along));
+          x=r*Math.sin(theta); z=r*Math.cos(theta);
+        }
       }
     }
     // Keep feet on the pier even at the outermost mooring.
@@ -1215,7 +1292,7 @@ const Village = ((land) => {
     visitor, parish, mounted, saddle, smithing,
     delivery, marketTask,
     innSeat,
-    vows, weddingPhase, weddingSpot,
+    vows, weddingPhase, weddingSpot, green, chairAt,
     newlywed,
     seasons,
     weather, seasonAt,

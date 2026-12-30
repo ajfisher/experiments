@@ -740,7 +740,16 @@ const Models = (() => {
     b.pole(timber, x, 1.9, z, 0.023, 0.67);
     b.triangle(c, [x, 2.21, z], [x, 1.95, z], [x + 0.43, 2.03, z + 0.067]);
   }
-  function market(b, map, roll, stock) {
+  function market(well, map, roll, stock, group) {
+    const parts=group.userData.stalls=[];
+    const store=(b,x,z)=>{
+      const mesh=b.mesh();
+      mesh.geometry.translate(-x,0,-z);
+      mesh.position.set(x,0,z);
+      group.add(mesh);
+      parts.push(mesh);
+    };
+    let b=new Batch(well.mat);
     // Market handcart with iron-rimmed spoked wheels.
     const { x:cx, z:cz, product } = map.stalls[2];
     b.box(lightWood, cx, 0.38, cz, 0.89, 0.105, 1.28);
@@ -790,18 +799,21 @@ const Models = (() => {
         } else b.orb(0xe4a04f,x,0.684,z,0.119,0.089,0.182,true);
       }
     }
+    store(b,cx,cz);
+    b=well;
     // A shingled well, two awnings and trays of produce around the green.
     for (let i = 0; i < 12; i++) {
       const a = (i * PI) / 6;
-      b.box(stone, -1.52 + sin(a) * 0.45, 0.23, -1.47 + cos(a) * 0.45, 0.24, 0.46, 0.16, 0, a);
+      b.box(stone, -2.96 + sin(a) * 0.45, 0.23, -1.55 + cos(a) * 0.45, 0.24, 0.46, 0.16, 0, a);
     }
-    for (const x of [-2.04, -1]) b.box(timber, x, 0.86, -1.47, 0.09, 1.73, 0.1);
+    for (const x of [-3.48, -2.44]) b.box(timber, x, 0.86, -1.55, 0.09, 1.73, 0.1);
     for (const s of [-1, 1])
-      b.box(0x87432c, -1.52 + s * 0.31, 1.65, -1.47, 0.84, 0.085, 1.24, 0, 0, -s * 0.56);
-    b.pole(0x332e29, -1.52, 0.31, -1.47, 0.36, 0.026);
+      b.box(0x87432c, -2.96 + s * 0.31, 1.65, -1.55, 0.84, 0.085, 1.24, 0, 0, -s * 0.56);
+    b.pole(0x332e29, -2.96, 0.31, -1.55, 0.36, 0.026);
     const palette = [0xba522d, 0x486c59, 0x385878, 0x9d3b58, 0xd09432];
     const tone = Math.floor(roll() * palette.length);
     for (const [index, { x, z }] of map.stalls.slice(0,2).entries()) {
+      b=new Batch(well.mat);
       const c = palette[(tone + 2 * index) % palette.length];
       const stripes = roll() < 0.58;
       if (roll() < 0.5) awningFlag(b, x, z, c);
@@ -829,9 +841,10 @@ const Models = (() => {
           );
       }
       barrel(b, x + 0.99, 0, z);
+      store(b,x,z);
     }
   }
-  function weddingGreen(mat, supper) {
+  function weddingGreen(mat) {
     const group = new T.Group(), b = new Batch(mat);
     const flowers = [0xf0ce8a, 0xc65a63, 0xf2ebd4];
     for (const side of [-1,1]) {
@@ -844,13 +857,7 @@ const Models = (() => {
         b.triangle(flowers[i%3], [x,h,z], [x+0.14,h-0.274,z], [x+0.286,h,z]);
       }
     }
-    if (supper) {
-      for (let i=0; i<4; i++) {
-        const table = feast(mat);
-        table.position.z = (i-1.5)*1.59;
-        group.add(table);
-      }
-    } else {
+    {
       for (const side of [-1,1]) b.pole(timber, 0.75*side, 0.62, -0.31, 0.06, 1.29);
       for (let i=0; i<=24; i++) {
         const x = 0.75*cos(i*PI/24), y = 1.23+0.58*sin(i*PI/24);
@@ -863,12 +870,12 @@ const Models = (() => {
   }
   function feast(mat) {
     const b = new Batch(mat);
-    b.box(lightWood, 0, 0.419, 0, 2.76, 0.058, 0.69);
-    b.box(0x973933, 0, 0.451, 0, 2.79, 0.013, 0.238);
+    b.box(lightWood, 0, 0.419, 0, 3.32, 0.058, 0.69);
+    b.box(0x973933, 0, 0.451, 0, 3.33, 0.013, 0.238);
     for (const side of [-1, 1]) {
       for (const z of [-0.19, 0.19])
         b.box(timber, side * 1.09, 0.19, z, 0.095, 0.45, 0.086);
-      for (let i = -2; i <= 2; i++) {
+      for (let i = -2.5; i <= 2.5; i++) {
         b.pole(0xeadbbe, i * 0.55, 0.465, 0.216 * side, 0.106, 0.018);
         b.orb(i % 2 ? 0x9a4a26 : 0xc68436, i * 0.55, 0.495, 0.216 * side, 0.076, 0.048, 0.056);
         b.pole(0x965531, i * 0.55 + 0.17, 0.513, 0.2 * side, 0.045, 0.12);
@@ -1167,7 +1174,7 @@ const Models = (() => {
     else if (s.type === 'Windmill') {
       group.userData.sails = mill(b, mat);
       group.add(group.userData.sails);
-    } else if (s.id === 0) market(b, map, roll, stock);
+    } else if (s.id === 0) market(b, map, roll, stock, group);
     else if (s.type === 'Church') church(b,wear,roll);
     else if (s.type === 'Landmark') landmark(b,s,roll);
     else if (s.type === 'Stables') stable(b,group,mat,roll);

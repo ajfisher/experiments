@@ -55,7 +55,7 @@ test('links preserve the next generation as well as the moment shared', async ()
     const code = await Share.encode(v);
     console.log('Year', V.yearAt(v.tick), 'fragment characters', code.length);
     assert.match(code, /^#v1\.[\w-]+$/);
-    assert.ok(code.length < 4000);
+    assert.ok(code.length < (v.people.length<=48 ? 4000 : 7600));
     const copy = await Share.decode(code);
     assert.equal(Share.pack(copy), Share.pack(v));
     for (let i = 0; i < 120; i++) {
@@ -123,7 +123,7 @@ test('geography determines capacity and the local trade', () => {
     v.built = v.map.sites.map((s) => s.id);
     v.project = null;
   }
-  assert.deepEqual(worlds.map(V.capacity), [48, 39, 44]);
+  assert.deepEqual(worlds.map(V.capacity), [100, 87, 96]);
   assert.ok(worlds[2].people.some((p) => V.role(worlds[2], p) === 'Fisher'));
   assert.ok(worlds[0].people.some((p) => V.role(worlds[0], p) === 'Forester'));
 });
@@ -262,8 +262,8 @@ test('different street plans keep homes, workplaces and all routes above water',
     for (let kind = 0; kind <= 2; kind++) {
       const map = Land.make(seed, kind);
       const styles = map.sites.filter((s) => s.type === 'Cottage').map((s) => s.style);
-      assert.equal(new Set(styles).size, 12);
-      assert.ok(styles.every((style, i) => style !== styles[i - 1]));
+      assert.equal(new Set(styles).size, 18);
+      assert.ok(styles.slice(0,18).every((style, i) => style !== styles[i - 1]));
       patterns.add(map.pattern);
       shores[kind].add(map.waterside);
       layouts[kind].add(map.pattern);
@@ -707,4 +707,63 @@ test('prosperity opens a shared row and lost households leave reusable grain sto
   assert.notEqual(a.door,b.door);
   assert.equal(v.map.level(a.x,a.z),v.map.level(b.x,b.z));
   assert.ok(v.built.includes(b.id));
+});
+
+test('harvest feasts seat the village with space for aisles and staged market changes',()=>{
+  const v=V.create();
+  while(v.tick<1800 && !(v.gathering?.[0]==='Feasting with' && v.gathering[4].length>15)) V.step(v);
+  const ids=v.gathering[4], end=v.gathering[3];
+  assert.ok(ids.length>15);
+  const spaces=[];
+  for (let left=34;left>0;left-=0.25) {
+    const layout=V.green(v,end-left);
+    assert.ok(!layout.cover || !layout.market);
+    spaces.push(layout);
+  }
+  assert.ok(spaces.some(s=>s.market>0 && s.market<1));
+  assert.ok(spaces.some(s=>s.cover>0 && s.cover<1));
+  const layout=V.green(v,end-10);
+  assert.ok(layout.dining);
+  const seats=ids.map((_,i)=>V.chairAt(layout,i));
+  for(const a of seats){
+    for(const z of layout.tables) assert.ok(Math.abs(z-a.z)>0.59);
+    for(const b of seats) if(a!==b) assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>0.5);
+  }
+  assert.equal(Share.pack(Share.unpack(Share.pack(v))),Share.pack(v));
+});
+
+test('wedding guests approach around the outside without crossing the couple', () => {
+  const v=V.create();
+  let arrivals=0;
+  for (let i=0;i<3500;i++) {
+    V.step(v);
+    // Guests already on the green when the wedding starts step out
+    // with the market crowd before the procession reaches them.
+    if (!['Procession','Wedding vows'].includes(V.weddingPhase(v)) || V.green(v).age===0) continue;
+    for (const p of v.people) {
+      if (p.to!==0 || V.newlywed(v,p) || !v.gathering[4].includes(p.id) || p.arrive!==v.tick) continue;
+      for(const elapsed of [0,0.25,0.5,0.75]) {
+        const a=V.position(v,p,v.tick+elapsed);
+        assert.ok(Math.hypot(a.x,a.z)>=1.08);
+      }
+      arrivals++;
+    }
+  }
+  assert.ok(arrivals>6);
+});
+
+test('a thriving town opens a second staffed inn and bakery and remains shareable', async()=>{
+  const v=V.create();
+  for (let i=0;i<10000;i++) V.step(v);
+  assert.ok(v.people.length>=80 && v.people.length<=100);
+  assert.equal(V.capacity(v),100);
+  for (const role of ['Baker','Innkeeper']) {
+    const workers=v.people.filter(p=>V.role(v,p)===role);
+    assert.equal(new Set(workers.map(p=>p.job)).size,2);
+  }
+  const houses=V.homes(v);
+  assert.equal(new Set(houses.map(s=>s.label)).size,25);
+  for(const s of houses) assert.ok(!s.label.includes('undefined'));
+  const copy=await Share.decode(await Share.encode(v));
+  assert.equal(Share.pack(copy),Share.pack(v));
 });

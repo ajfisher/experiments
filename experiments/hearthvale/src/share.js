@@ -94,7 +94,7 @@ const Share = ((land, sim) => {
             (e.length === 3 || (e.length === 5 && (e[3] === null || plot(e[3])) && int(e[4], next - 1))),
         ),
     );
-    check(Array.isArray(rows) && int(rows.length, 48, 1));
+    check(Array.isArray(rows) && int(rows.length, 100, 1));
     const v = { map, tick, rng, next, food, built, project, news, people: [], graves: [], gathering };
     const validFamily = (p) =>
       int(p.partner, next - 1) &&
@@ -182,9 +182,9 @@ const Share = ((land, sim) => {
         ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Dancing with', 'Feasting with'].includes(occasion) &&
           sim.relative(v, id) &&
           built.includes(where) &&
-          int(end, tick + (occasion === 'Celebrating the wedding of' ? 42 : 23), tick + 1) &&
+          int(end, tick + (occasion === 'Celebrating the wedding of' ? 50 : occasion === 'Feasting with' ? 34 : 23), tick + 1) &&
           Array.isArray(guests) &&
-          guests.length <= (occasion === 'Celebrating the wedding of' ? 48 : occasion === 'Feasting with' ? 10 : 6) &&
+          guests.length <= (occasion === 'Celebrating the wedding of' ? 48 : occasion === 'Feasting with' ? 48 : 6) &&
           new Set(guests).size === guests.length &&
           guests.every((n) => int(n, next - 1, 1)),
       );

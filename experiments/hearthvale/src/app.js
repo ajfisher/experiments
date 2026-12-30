@@ -122,7 +122,7 @@
         occasion === 'Celebrating the wedding of' && spouse
           ? V.first[p.first] + ' & ' + V.first[spouse.first] + ' · ' + V.weddingPhase(v)
           : occasion + ' ' + V.name(p);
-      gathering.innerHTML = icon('people') + label + icon('next');
+      gathering.innerHTML = icon('people') + (V.green(v).label || label) + icon('next');
       gathering.onclick = () => goTo(where);
     }
     $('dot').hidden = !v.news.length || v.news[0][0] <= seen;
@@ -408,7 +408,13 @@
           '</h3><p>St Anne’s grew with the parish beside the old burial ground.</p>';
         if (s.id === 0) history = '<h3>On the stalls</h3><p>' + v.stock[0] + ' grain · ' +
           v.stock[1] + ' vegetables · ' + v.map.stalls[2].product + '<br>' + v.baskets.length + ' baskets sold and on their way home</p>';
-        const guest = s.type === 'The Stag Inn' && V.visitor(v);
+        if (s.id===0 && V.green(v).tables.length) {
+          const layout=V.green(v);
+          const guests=v.people.filter(p=>V.attending(v,p)).length;
+          history='<h3>'+(layout.label || V.weddingPhase(v) || 'Harvest feast')+'</h3><p>'+
+            guests+' of '+v.gathering[4].length+' guests on the green</p>';
+        }
+        const guest = s.id===V.visitor(v)?.inn.id && V.visitor(v);
         if (guest) history = '<h3>Passing through</h3><p>' + V.name(guest) + ' · ' + guest.occupation +
           (guest.tick < 6 ? ' · arriving' : guest.tick < 24 ? ' · at the table' : ' · heading out') + '</p>';
         if (house) {

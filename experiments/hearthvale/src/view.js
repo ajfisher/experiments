@@ -148,18 +148,29 @@ function valleyView(canvas, onPick, onPan) {
       const house = v.houses[s.id];
       const keeper = house && V.person(v, house.keeper);
       const wear = s.type === 'Church' ? V.parish(v) : house ? V.weathering(v, s) : 0;
-      const wedding = s.id === 0 && V.weddingPhase(v);
-      const details = s.type === 'Church' ? wear : wedding || (house
+      const layout = s.id === 0 && V.green(v);
+      const details = s.type === 'Church' ? wear : (house
         ? [house.keeper, keeper?.trait, house.improved, wear, V.vacancy(v,s), !!s.terrace && v.built.includes(v.map.terracePlots[1])].join(',')
-        : s.id === 0 ? [v.gathering?.[0], ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave?.id);
+        : s.id === 0 ? [v.gathering?.[0], layout.tables.length, ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave?.id);
       if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
-      const g = wedding ? Models.weddingGreen(mat.solid, wedding === 'Wedding supper') : isField
+      const g = isField
         ? Landscape.field(v.map, s, mat)
         : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper, v.stock,
           V.vacancy(v,s), v.built.includes(v.map.terracePlots[1]));
-      if (s.id === 0 && v.gathering?.[0] === 'Feasting with') g.add(Models.feast(mat.solid));
+      if (layout) {
+        if (V.weddingPhase(v)) {
+          g.userData.arch=Models.weddingGreen(mat.solid);
+          g.add(g.userData.arch);
+        }
+        g.userData.tables=layout.tables.map(z=>{
+          const table=Models.feast(mat.solid);
+          table.position.z=z;
+          g.add(table);
+          return table;
+        });
+      }
       g.userData.site = s.id;
       if (s.type === 'Landmark') {
         const rug = Models.picnic(mat.solid);
@@ -288,12 +299,12 @@ function valleyView(canvas, onPick, onPan) {
     const unit = (zoom * 0.72) / canvas.clientHeight;
     const x = target.x + unit * (Math.cos(yaw) * dx + Math.sin(yaw) * dz);
     const z = target.z + unit * (-Math.sin(yaw) * dx + Math.cos(yaw) * dz);
-    target.x = clamp(x, -20, 20);
-    target.z = clamp(z, -18, 18);
+    target.x = clamp(x, -25, 33);
+    target.z = clamp(z, -28, 25);
     target.y = Math.max(0.4, village.map.ground(target.x, target.z) + 0.51);
   }
   function magnify(k) {
-    zoom = clamp(zoom * k, 2.35, 64);
+    zoom = clamp(zoom * k, 2.35, 95);
   }
   function rotate(x, y) {
     yaw += x;
@@ -456,18 +467,32 @@ function valleyView(canvas, onPick, onPan) {
       }
     }
     barriers.push(Land.box(v.map.sites[v.map.church],1.09,V.parish(v)?1.63:0.96));
-    if (!V.weddingPhase(v)) {
-      barriers.push(Land.box({x:-1.52,z:-1.47},0.49,0.49));
-      for (const [i,s] of v.map.stalls.entries()) barriers.push(Land.box(s,0.83,i===2?0.62:0.35));
-    }
+    const layout=V.green(v,t), green=buildings.get(0).userData;
+    const unfold=(mesh,f)=>{
+      mesh.visible=f>0;
+      mesh.scale.set(0.68+0.32*f,Math.max(0.001,f),0.68+0.32*f);
+    };
+    barriers.push(Land.box({x:-2.96,z:-1.55},0.52,0.49));
+    green.stalls.forEach((mesh,i)=>{
+      const f=ramp(i*0.16,0.68+i*0.16,layout.market);
+      unfold(mesh,f);
+      if (i===0) mesh.position.z=v.map.stalls[2].z+(1-f)*1.41;
+      if (f>0.1) barriers.push(Land.box(mesh.position,0.83,i?0.35:0.62));
+    });
+    if (green.arch) unfold(green.arch,layout.arch);
+    green.tables.forEach((mesh,i)=>{
+      const f=ramp(i*0.1,0.7+i*0.1,layout.cover);
+      unfold(mesh,f);
+      if (f>0.1) barriers.push(Land.box(mesh.position,1.66,0.35));
+    });
     // Separate neighbours who share a doorstep or pass on a narrow lane.
     for (const p of v.people) {
       if (p.age < 3) continue;
       const pos = V.position(v, p, t);
       const lot = V.delivery(v, p), order = v.baskets.find(([id]) => id === p.id);
-      pos.basket = (lot != null || !!order) && !V.attending(v, p) && !V.weddingPhase(v);
+      pos.basket = (lot != null || !!order) && !V.attending(v, p) && !layout.tables.length;
       const errand = V.marketTask(v,p);
-      if (errand && lot == null && !order && !V.weddingPhase(v)) {
+      if (errand && lot == null && !order && !layout.tables.length) {
         const stall = v.map.stalls[2];
         const mix = clamp(Math.min(t-p.arrive, p.until-t)/1.5, 0, 1);
         pos.stall = stall;
@@ -578,7 +603,7 @@ function valleyView(canvas, onPick, onPan) {
       g.position.set(x, y, z);
       const casting = !boat && g.userData.rod && !moving && p.to === v.map.fishing && !partner;
 
-      const facing = boat || picnic || smithing ? angle : wedding === 'Wedding supper' ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
+      const facing = boat || picnic || smithing ? angle : gathering && layout.dining ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
         : seated || working ? angle : casting
         ? v.map.kind === 2
           ? -Math.PI / 2
@@ -596,7 +621,7 @@ function valleyView(canvas, onPick, onPan) {
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
-        mount, playing: !!V.playmate(v,p), boat, picnic, mounted, smithing, basket, vows: gathering && V.vows(v), seated, moving: moving && !mounted, casting, gathering: gathering && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
+        mount, playing: !!V.playmate(v,p), boat, picnic, mounted, smithing, basket, vows: gathering && V.vows(v), seated, moving: moving && !mounted, casting, gathering: gathering && !layout.label && wedding !== 'Procession', mourning, working, work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
         meal: V.meal(v, p),
         soil: working ? v.map.level(x + Math.sin(angle)*0.31, z + Math.cos(angle)*0.31) + 0.029 : y,
@@ -634,6 +659,7 @@ function valleyView(canvas, onPick, onPan) {
       camera.setViewOffset(w, h, sheet ? 0 : -Math.min(170, w * 0.19), sheet ? h * 0.244 : 0, w, h);
     } else if (camera.view?.enabled) camera.clearViewOffset();
     camera.lookAt(center);
+    mat.sight.value=camera.position.distanceTo(center);
     camera.updateMatrixWorld();
     // Keep the subject and the road behind it clear, even from overhead.
     // Only the more distant slopes recede into the sky colour.
@@ -655,7 +681,11 @@ function valleyView(canvas, onPick, onPan) {
       people.get(selection?.person) ||
       (V.graveAt(v, selection?.site) ? buildings.get(selection.site) : null);
     ring.visible = !!selected?.visible;
-    if (selected) ring.position.copy(selected.position).add(new T.Vector3(0, 0.045, 0));
+    if (selected) {
+      const rider=v.ride && selection?.person===v.ride[0] && V.person(v,selection.person) && V.mounted(v,V.person(v,selection.person));
+      ring.position.copy(rider?horse.position:selected.position).add(new T.Vector3(0,0.045,0));
+      ring.scale.setScalar(rider?1.7:1);
+    }
     for (const [id, g] of buildings) {
       for (const child of g.children) if (child.material===wash) child.material=mat.solid;
       if (!g.userData.smoke) continue;

@@ -6,7 +6,8 @@ small bias to their next choices. Try **Go fishing** for an occasional trip
 to the water, or **Start an impromptu celebration** for a chance to lead a
 dance on the green. Friends and outgoing neighbours are more likely to join.
 Choose **Their own way** to clear the preference.
-Select a building to see its residents, workers and visitors. **Chronicle**
+**Buildings** groups every home, workplace and landmark. Collapse a section
+or choose a place to fly to its residents, workers and visitors. **Chronicle**
 keeps the last 24 events. **Facts** shows the latest news first. **Story**
 starts with the oldest record. Select a linked name or place in either view.
 **View family tree** opens a larger view with pan, zoom and links to
@@ -16,7 +17,7 @@ relatives and memorials. The clock holds still while you explore the tree.
 
 Drag to orbit, scroll to zoom and right-drag or Shift-drag to pan. Two fingers
 pan and pinch on touchscreens. The compass returns to the opening view.
-Arrow keys orbit, WASD pans, + and − zoom, C recentres, V opens Villagers,
+Arrow keys orbit, WASD pans, + and − zoom, C recentres, V opens Villagers, B opens Buildings,
 J opens the chronicle, Space pauses and Esc closes the panel.
 
 Select the village name for the food stores, capacity, seed and landscape
@@ -34,7 +35,8 @@ to the stores. Building sites need actual visits from working-age villagers.
 
 Farmers sow, weed, harvest and repair fences. They bring grain and vegetables
 to the green. Click a stall to see what remains for sale. Shoppers take their
-purchases home. Fishers can land a catch for the village. Look for the
+purchases home. Fishers cast a line or row out to set a net. A farrier tends the horses.
+Residents can ride out to a field or share a picnic at a landmark. Look for the
 brewer’s copper vat and the shepherd’s trough as new workplaces open.
 Travellers call at the Stag Inn and sit outside with villagers. They leave
 again without using a cottage bed.
@@ -51,11 +53,12 @@ from recent social encounters. Close adult friends may marry. New births record 
 of one another. Couples wait at least two years between births. A single
 adult without dependants may move to make room. Expand the tree to see
 grandparents and grandchildren where those records exist. Up to six people
-can gather for a birth, wedding or funeral. At weddings the couple exchange
-vows before dancing. Every third autumn, if stores permit and the green
-is free, up to ten guests share a harvest feast. Descendants sometimes visit a
-parent’s or grandparent’s grave. The graveyard holds twelve memorials, reusing
-older plots as generations pass. Each records a name, age, last trade, home,
+can gather for a birth or funeral. Children sometimes play chase on the green.
+Weddings have a procession, vows, dancing and a supper. Every third autumn,
+if stores permit and the green is free, neighbours hold a harvest feast.
+The green can seat up to 48. Descendants sometimes visit an ancestor’s
+grave. The parish opens a second churchyard after twelve burials, then
+reuses older plots once both yards hold 24 memorials between them. Each records a name, age, last trade, home,
 temperament and year of death. New villages have two ancestral stones.
 Earlier saves keep their residents, recover known founding families and start
 an empty graveyard. Older births and deaths cannot be reconstructed.
@@ -68,8 +71,13 @@ Fishers cast from the coastal pier or from a platform along the bridge.
 Trees shed leaves through late autumn and snow settles in winter.
 Seeds vary the street plan, meanders, tributaries and slopes. Try river
 valley seed 3 for riverside rows or 27 for a long street. Earlier saves retain
-the original layout. The starting 21 residents can grow to 35–40 depending on
-the landscape. These are game parameters inspired by the farmland and trade
+plot IDs. Buildings may shift slightly to clear roads and bridge landings.
+Summer warmth influences yields and cold winters draw on the stores.
+Poor harvests can prompt departures. An empty home is boarded up after
+one year, becomes a grain store after three and may later reopen.
+From 21 residents, a prosperous village can grow a northern street,
+a second inn and a second bakehouse. Up to 25 cottages support 87 people
+in the highlands, 96 on the coast and 100 in a river valley. These are game parameters inspired by the farmland and trade
 support ideas in S. John Ross’s [Medieval Demographics Made Easy](https://donjon.bin.sh/fantasy/demographics/medieval-demographics-made-easy.pdf).
 
 ## Sharing a village
@@ -78,8 +86,8 @@ Open Share to capture a snapshot. The hosted link carries a versioned,
 DEFLATE-compressed fragment. The terrain and paths regenerate from the seed.
 The link preserves people, relationships, current trips, construction,
 preferences, stores, market stock, purchases, recent events and random state at the last whole tick.
-Camera, playback and cosmetic animations stay local. Large villages can exceed
-2,000 characters, so check for truncation in messaging apps.
+Camera, playback and cosmetic animations stay local. A near-capacity town can
+produce a link over 6,000 characters long. Check for truncation in messaging apps.
 
 The offline edition copies just the code. Send it with the HTML file. Paste a
 code or full link into Share to open a visit in either edition. A visit starts
