@@ -171,6 +171,24 @@ async function run() {
       }
       return;
     }
+    if (process.argv.includes('--garden')) {
+      const V=require('./src/village'),v=V.create(1729,2);
+      for (const activity of ['fish','sit','tend']) {
+        let p;
+        for(let i=0;i<1500 && !p;i++) {
+          V.step(v);
+          p=v.people.find(q=>V.gardenVisit(v,q,v.tick)?.[activity]);
+        }
+        assert.ok(p);
+        await visit(origin+'/'+await Share.encode(v));
+        await click('#roster');
+        await click('[data-person="'+p.id+'"]');
+        await click('#follow');
+        await page.waitForTimeout(1100);
+        await shot('garden-'+activity);
+      }
+      return;
+    }
     if (process.argv.includes('--poll')) {
       const V=require('./src/village'), v=V.create();
       for (const scene of ['vote','oath']) {

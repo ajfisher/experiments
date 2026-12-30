@@ -279,6 +279,75 @@ const Models = (() => {
       b.box(c, x, 1.244, z + 0.72, w / 9, 0.156, 0.054);
     }
   }
+  function homestead(b,s,map,house) {
+    const {w,rear,back,front,crop,dock,surface,fence:style}=map.gardens[s.id];
+    const base=map.ground(s.x,s.z);
+    const ground=(u,z)=>{
+      const p=Land.box(s,0,0,u,z);
+      return map.level(p.x,p.z)-base;
+    };
+    const pos=([u,z])=>[u,ground(u,z),z];
+    for(const rail of map.rails.filter(r=>r.id===s.id)){
+      const [a,c]=rail.ends.map(pos);
+      if(!style) { fence(b,a,c,0.38); continue; }
+      const n=Math.ceil(Math.hypot(a[0]-c[0],a[2]-c[2])/(style===1 ? 0.26 : 0.14));
+      if(style===2) for(const h of [0.09,0.26])
+        b.beam(timber,[a[0],a[1]+h,a[2]],[c[0],c[1]+h,c[2]],0.047);
+      for(let j=0;j<=n;j++) {
+        const [x,y,z]=a.map((v,k)=>v+(c[k]-v)*j/n);
+        if (style===1) b.orb(j%3 ? 0x556335 : 0x728045,x,y+0.17,z,0.194,0.27+0.04*cos(j),0.18,true);
+        else if(style===2) b.box(0xb38d65,x,y+0.165,z,0.085,0.496+sin(j)*0.033,0.08);
+        else for(let k=0;k<2;k++) b.box((j+k)%3 ? 0x958379 : 0xb4a690,x,y+0.055+k*0.138,z,0.16,0.151,0.158);
+      }
+    }
+    // Keep the route from the back door to the bench or landing open.
+    const h=back-rear, z=-rear-h*0.59;
+    const hue=[0xeabe58,0xc84a53,0xdb8c2b,0x9472bd,0xf3dec5,0xb83f58][crop];
+    const x=w*0.62;
+    const deckY=surface-base;
+    if (dock) {
+      const n=Math.ceil((dock-rear+0.36)/0.17);
+      for(let i=0;i<n;i++){
+        const at=-rear-i*0.17;
+        b.box(i%3?lightWood:timber,0,deckY-0.04,at,0.89,0.08,0.165);
+        if(i%4===1 || i===n-1) for(const side of [-1,1]){
+          const y=ground(0,at);
+          b.pole(timber,side*0.402,(y+deckY)/2,at,0.047,Math.abs(deckY-y)+0.29);
+        }
+      }
+    }
+    for(const side of [-1,1]){
+      const u=side*x, y=ground(u,z);
+      if (!dock && side===1 && h>=0.91) {
+        b.box(lightWood,u,y+0.195,z,0.31,0.06,0.64);
+        for(const j of [-1,1]) b.box(timber,u,y+0.08,z+0.23*j,0.23,0.25,0.061);
+        b.box(timber,u+0.134,y+0.296,z,0.045,0.22,0.65);
+      } else if (crop===5 && h>1 && !dock) {
+        // A fruit espalier against the fence.
+        for(let j=-2;j<=2;j++){
+          b.pole(timber,u,y+0.31,z+j*0.15,0.027,0.79);
+          b.orb(0x64843a,u,y+0.54,z+j*0.15,0.16,0.27,0.165);
+          b.orb(hue,u+0.14,y+0.53+sin(j)*0.13,z+j*0.15,0.05);
+        }
+      } else {
+        const depth=Math.min(h*0.62,1.17);
+        b.box(0x67452d,u,y+0.018,z,0.36,0.149,depth);
+        for(const j of [-1,1]) b.box(timber,u+j*0.18,y+0.054,z,0.033,0.164,depth);
+        for(let i=0;i<Math.max(2,Math.floor(depth/0.145));i++) {
+          const v=z-depth/2+0.081+i*0.144;
+          const top=y+0.167+(crop%3)*0.052;
+          b.orb(crop===3 ? 0x49765c : 0x799241,u,top,v,0.145,top-y-0.037,0.107);
+          if (crop!==0) b.orb(hue,u+0.04*sin(i),2*top-y-0.073,v,0.067);
+        }
+      }
+    }
+    if ((house.keeper+s.id)%2 && front-rear>0.68) {
+      const u=-w*0.77, y=ground(u,front-0.22);
+      b.pole(0xa66042,u,y+0.099,front-0.22,0.097,0.261,0.155);
+      for(let j=0;j<7;j++)
+        b.orb(j%2?hue:0x688047,u+sin(j)*0.088,y+0.28+0.05*sin(j),front-0.22+0.09*cos(j),0.082);
+    }
+  }
   function garden(b, s, house, keeper, side, x, z, accent) {
     const grow = Land.random(house.keeper * 8653 + s.id * 21);
     const taste = keeper?.trait ?? s.id % 3;
@@ -563,7 +632,12 @@ const Models = (() => {
           windowPane(b, gardenSide * k * w, 0.83, front, 0.31, 0, shutters);
       } else windowPane(b, gardenSide * w * 0.207, 0.76, front, w * 0.205, 0, shutters);
     }
-    // The backs of the cottages face the fields and the opening camera.
+    // A rear door gives households direct access to the garden.
+    if (house) {
+      b.box(timber,0,0.483,-front-0.048,0.57,1.05,0.111);
+      for(let j=-2;j<=2;j++) b.box(accent,j*0.094,0.476,-front-0.114,0.09,0.943,0.034);
+      b.orb(0xd19d54,0.166,0.51,-front-0.138,0.035);
+    }
     windowPane(b, -gardenSide * w * 0.241, 0.807, -front, 0.361, 0, shutters, -1);
     if (tall) windowPane(b, gardenSide * w * 0.21, 1.876, -front - jetty, 0.428, 0, shutters, -1);
     b.box(dark, door, 0.53, front + 0.03, 0.65, 1.12, 0.12);
@@ -1276,6 +1350,7 @@ const Models = (() => {
     else if (s.type === 'Graveyard') graveyard(b, map, s, roll);
     else if (grave) headstone(b, grave);
     else group.userData.chimney = cottage(b, s, roll, house, map.kind, wear, keeper, group);
+    if (house && progress==null) homestead(b,s,map,house);
     if (vacancy) {
       delete group.userData.chimney;
       const {front,door}=group.userData.entrance;

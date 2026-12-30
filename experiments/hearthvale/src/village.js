@@ -668,7 +668,7 @@ const Village = ((land) => {
     if (other && other.to === p.to && other.until > v.tick)
       return ['Chatting with ', 'Helping ', 'Disagreeing with '][p.meeting] + first[other.first];
     if (v.project?.id === p.to) return 'Helping with construction';
-    if (p.to === p.home) return 'Resting at home';
+    if (p.to === p.home) return gardenVisit(v,p,v.tick)?.label || 'Resting at home';
     if (netTrip(v,p)) return afloat(v,p,v.tick).action;
     if (hasRod(v, p) && p.to === v.map.fishing) return catches(v, p) ? 'Landing a fish' : 'Casting a line';
     if (place(v,p).type === 'Landmark') return 'Picnicking at ' + place(v,p).label;
@@ -1396,6 +1396,28 @@ const Village = ((land) => {
     }
     if (v.tick % 15 === 0) season(v);
   }
+  // A trip into the garden starts and ends inside the home, so it never
+  // turns the enclosed back yard into a shortcut between public roads.
+  function gardenVisit(v,p,t) {
+    if (p.age<12 || p.to!==p.home || p.withId || p.until-p.arrive<5 ||
+        (p.arrive+p.id)%3===0 || attending(v,p)) return null;
+    const s=v.map.sites[p.home], g=v.map.gardens[p.home];
+    const seconds=Math.min(t-p.arrive,p.until-t)-1;
+    if (!g || seconds<0.08 || (!g.dock && g.back-g.rear<0.91)) return null;
+    const fish=!!g.dock && ((p.id+p.arrive)%2===0 || p.wish===4);
+    const rest=!g.dock && (p.arrive+p.id)%2===0;
+    const at=fish ? g.dock : g.rear+(g.back-g.rear)*0.59;
+    const f=ease(seconds/(fish ? Math.min((p.until-p.arrive)/2-1.5,(at-g.rear)/1.7) : 0.78));
+    const sit=rest ? ease((seconds-0.78)/0.42) : 0;
+    const side=rest ? g.w*0.62-0.23*(1-sit) : fish ? 0 : -g.w*0.22;
+    const pos=land.box(s,0,0,side*f,-g.rear-(at-g.rear)*f);
+    const moving=f<1, returning=t-p.arrive>p.until-t;
+    return {x:pos.x,z:pos.z,y:g.dock ? g.surface : v.map.ground(pos.x,pos.z),
+      angle:s.angle+(moving ? (returning ? 0 : Math.PI) : fish ? Math.PI : -Math.PI/2),
+      fish:fish && !moving,sit,moving,tend:!moving && !rest && !fish,
+      label:moving ? 'Walking in the garden' : fish ? 'Fishing from the garden deck' :
+        rest ? 'Resting on the garden bench' : 'Tending the garden'};
+  }
   function threshold(v, p, t) {
     if (p.to !== p.home || p.age < 3 || p.withId || attending(v, p)) return null;
     const elapsed = t - p.arrive, remaining = p.until - t;
@@ -1552,7 +1574,7 @@ const Village = ((land) => {
       // Keep left on lanes. Blend back into a personal spot at either end.
       const lane = Math.min(1, route.length * Math.min(progress, 1-progress) / 2.3);
       const width=p.exit!=null && p.from===0 ? radius*progress : radius;
-      const offset=0.31+(p.id%7)*0.027;
+      const offset=0.37+(p.id%7)*0.032;
       // Round the walking offset through the bend. Switching the normal
       // instantly would teleport a walker across the width of the road.
       let nx=Math.cos(angle), nz=-Math.sin(angle);
@@ -1731,7 +1753,7 @@ const Village = ((land) => {
     stone,
     graveAt, epitaph,
     attending,
-    threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
+    gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
     step,
     position,
     person,

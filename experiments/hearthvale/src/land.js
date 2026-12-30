@@ -497,7 +497,7 @@ const Land = (() => {
       if (i) edges.push([n, ring[i - 1]]);
       ring.push(n);
       if (i % 3) {
-        const radius = r + 2.22 + jitter(0.19);
+        const radius = r + 2.72 + jitter(0.19);
         const t =
           i === inn
             ? 'The Stag Inn'
@@ -508,7 +508,7 @@ const Land = (() => {
                 : 'Cottage';
         if (plan) {
           const sign = Math.sign(rowZ[slot]),
-            setback = sign * (2.03 + design() * 0.52);
+            setback = sign * (2.58 + design() * 0.52);
           const face = plan === 1 ? (sign < 0 ? 0 : PI) : (sign * PI) / 2;
           plot(
             t,
@@ -745,7 +745,8 @@ const Land = (() => {
         const spur=strip(near,end,0.29);
         if (crofts.some(b=>overlaps(spur,b))) continue;
         if (overlaps(spur,box(here,rx,rz),tight ? -0.05 : 0.18) || footprints.some(b=>overlaps(spur,b,tight ? -0.07 : 0))) continue;
-        if ([1,-1].some(k=>[1,-1].some(j=>{
+        // A narrow creek can pass through the middle with all four corners dry.
+        if ([0,1,-1].some(k=>[0,1,-1].some(j=>{
           const p=box(here,0,0,k*rx,j*rz);
           return river(p.x,p.z)<(tight ? -0.03 : 0.16);
         }))) continue;
@@ -770,7 +771,7 @@ const Land = (() => {
         const inn=i===3 && side<0, bakery=i===4 && side>0;
         const type=inn?'The Stag Inn':bakery?'Bakehouse':'Cottage';
         const req=inn?54:bakery?64:43+cottages*4;
-        plot(type,x,-21.32+side*(2.45+jitter(0.18)),street,req,side===1?PI:0);
+        plot(type,x,-21.32+side*(2.96+jitter(0.18)),street,req,side===1?PI:0);
         const s=sites.at(-1);
         if (inn) s.label='The White Hart';
         else if (bakery) s.label='North Bakehouse';
@@ -801,16 +802,54 @@ const Land = (() => {
     for(const id of gravePlots) memorials.push(box(sites[id],0.28,0.19,0,0.03));
     // Rails have actual gaps for workers entering fields and the paddock.
     // The renderer uses the same endpoints to build the visible fences.
-    const rails=[];
+    const rails=[], gardens={};
+    const lanes=edges.filter(([,b])=>!aisles.has(b) && !sites.some(s=>s.door===b))
+      .map(([a,b])=>strip(points[a],points[b],0.77));
+    const gardenBounds=[...footprints,...reserved,...yards,...lanes];
+    function layGarden(s,rail) {
+      const wall=footprints.find(b=>b.id===s.id);
+      const draw=random(seed^Math.imul(s.id,17389));
+      const fence=Math.floor(draw()*4), crop=Math.floor(draw()*6);
+      const w=Math.min(1.41,wall.rx+0.03), rear=wall.rz;
+      const clear=b=>!gardenBounds.some(q=>q.id!==s.id && overlaps(b,q,0.03));
+      const depth=(side,limit)=>{
+        for(let n=limit;n>0.49;n-=0.14) {
+          if(clear(box(s,w,n/2,0,side*(rear+n/2)))) return n;
+        }
+        return 0.45;
+      };
+      const back=rear+depth(-1,1.52+draw()*0.72);
+      const front=rear+depth(1,1.18);
+      const path=d=>box(s,0,0,0,-d);
+      // A deck may reach a near bank, never a public path or another plot.
+      let dock=0;
+      for(let d=rear+0.65;d<=5.4;d+=0.2) {
+        const p=path(d);
+        if (!clear(box(s,0.47,0.12,0,-d))) break;
+        if (river(p.x,p.z)<-0.15) { dock=d; break; }
+      }
+      const gate=path(rear+0.2);
+      const surface=Math.max(0.23,reliefAt(gate.x,gate.z)+0.075);
+      const g={w,front,back,rear,fence,crop,dock,surface};
+      gardens[s.id]=g;
+      gardenBounds.push(box(s,w,(front+back)/2,0,(front-back)/2));
+      if (dock) gardenBounds.push(box(s,0.46,(dock-rear)/2,0,-(dock+rear)/2));
+      for (const sign of [-1,1]) {
+        const x=sign*w;
+        if (back>rear+0.6) rail(x,-back,x,-rear);
+        if (front>rear+0.68) {
+          rail(x,rear,x,front);
+          if (w>0.93) rail(x,front,sign*0.84,front);
+        }
+        if (!dock && back>rear+0.6) rail(x,-back,0,-back);
+      }
+    }
     for (const s of sites) {
       const rail=(a,b,c,d)=>{
         const p=box(s,0,0,a,b),q=box(s,0,0,c,d);
         rails.push({...strip(p,q,0.054),id:s.id,ends:[[a,b],[c,d]]});
       };
-      if (s.type==='Cottage' && s.id<outskirts && !s.terrace) {
-        rail(-1.53,-1.72,1.55,-1.72);
-        rail(-1.53,-1.72,-1.53,0.28);
-      }
+      if (s.type==='Cottage') layGarden(s,rail);
       for (const sign of [-1,1]) {
         if (s.type==='Pasture') rail(sign*0.64,0.68,sign*1.56,0.68);
         if (s.type==='Stables') {
@@ -852,7 +891,7 @@ const Land = (() => {
     // The last few steps to a cottage or gate stay a narrower footpath.
     const privateEnds=new Set(sites.map(s=>s.door));
     const streets=edges.filter(([,b])=>!aisles.has(b)).map(([a,b])=>
-      [a,b,privateEnds.has(b) ? 0.55 : a===0 ? 0.9 : 0.76]);
+      [a,b,privateEnds.has(b) ? 0.55 : a===0 ? 1.09 : 0.93]);
     const gradeRoad=roadGrade(points,streets,hillside);
     function level(x,z) {
       const base=hillside(x,z);
@@ -923,7 +962,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      memorials, rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
+      gardens, memorials, rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,

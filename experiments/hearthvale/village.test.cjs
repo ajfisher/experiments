@@ -1179,3 +1179,33 @@ test('villagers elect a mayor every five years with one vote per adult and a cer
   }
   assert.deepEqual(results,[5,10,15,20,25,30,35,40,45,50,55]);
 });
+
+test('small gardens fit each home, with varied boundaries, tending, rest and fishing over water',()=>{
+  const fences=new Set(),crops=new Set(),visits=new Set();
+  for(const kind of [0,1,2]){
+    const v=V.create(1729,kind);
+    for(const s of v.map.sites.filter(s=>s.type==='Cottage')){
+      const g=v.map.gardens[s.id];
+      assert.ok(g.back>g.rear && g.front>g.rear);
+      fences.add(g.fence); crops.add(g.crop);
+      if(g.dock) {
+        const end=Land.box(s,0,0,0,-g.dock);
+        assert.ok(v.map.river(end.x,end.z)<0 && g.surface>0);
+      }
+    }
+    for(let i=0;i<440;i++){
+      V.step(v);
+      for(const p of v.people){
+        const activity=V.gardenVisit(v,p,v.tick);
+        if(!activity || activity.moving)continue;
+        assert.equal(p.home,p.to);
+        assert.ok(activity.y>0);
+        visits.add(activity.label);
+        if(activity.fish)assert.ok(v.map.river(activity.x,activity.z)<0);
+      }
+    }
+  }
+  assert.equal(fences.size,4);
+  assert.equal(crops.size,6);
+  assert.equal(visits.size,3);
+});

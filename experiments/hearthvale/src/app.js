@@ -446,6 +446,9 @@
                 ? 'Built in Year ' + V.yearAt(house.built)
                 : 'Founding cottage';
           const last = house.changed ? ' · Renovated in Year ' + V.yearAt(house.changed) : '';
+          const garden=v.map.gardens[s.id];
+          changes.push(['Herbs','Roses','Marigolds','Lavender','White flowers','Fruit garden'][garden.crop]);
+          if (garden.dock) changes.push('Fishing deck');
           history = `<p>${V.vacancy(v,s) ? V.vacancy(v,s)+" · " : ""}${years}${last}<br>${changes.join(' · ')}</p>`;
         }
         html =

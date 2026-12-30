@@ -629,16 +629,6 @@ const Landscape = (() => {
     const trunks=[], woods = forest(map, mat, road, b, rand,trunks);
     const leaves = woods.find((mesh) => mesh.material === mat.leaves).geometry;
     group.add(...woods);
-    for (const s of map.sites) {
-      if (s.type !== 'Cottage' || s.id>=map.outskirts || s.terrace) continue;
-      const corner = (u, v) => {
-        const x = s.x + cos(s.angle) * u + sin(s.angle) * v,
-          z = s.z - sin(s.angle) * u + cos(s.angle) * v;
-        return [x, map.level(x, z), z];
-      };
-      for (const rail of map.rails) if (rail.id===s.id)
-        Models.fence(b,...rail.ends.map(([x,z])=>corner(x,z)));
-    }
     // A grazing flock occupies the pasture between the two outer lanes.
     const flock = [];
     for (const [x, z, cow] of [
