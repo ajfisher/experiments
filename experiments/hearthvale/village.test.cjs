@@ -1,4 +1,9 @@
-const { test } = require('node:test');
+const { test, afterEach } = require('node:test');
+
+// Let the runner flush each completed result before starting the next
+// synchronous simulation. Otherwise the guard only sees progress at the
+// next asynchronous share round trip, which can be dozens of tests later.
+afterEach(()=>new Promise(resolve=>setImmediate(resolve)));
 const assert = require('node:assert/strict');
 const V = require('./src/village');
 const Land = require('./src/land');
