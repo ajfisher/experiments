@@ -89,6 +89,10 @@ function watercolour(renderer) {
       vec3 colour(vec2 pos){
         return sqrt(max(texture2D(paint,pos).rgb,vec3(0.)));
       }
+      vec3 pigment(vec2 p,float depth,float tolerance,vec3 fallback){
+        float split=abs(texture2D(depthMap,p).x-depth);
+        return mix(colour(p),fallback,smoothstep(tolerance,2.*tolerance,split));
+      }
       // Choose broad, relatively even patches along the contours. This
       // lets the washes flow within a roof or tree without blurring its edge.
       vec4 stroke(vec3 a, vec3 b, vec3 c, vec3 d){
@@ -130,6 +134,11 @@ function watercolour(renderer) {
         vec2 displacement=shift/(pixel*scale);
         vec2 uv=coord+pixel*scale*displacement*limit/(limit+length(displacement));
         vec2 radius=pixel*scale*(2.78+fleck.a+wash.z*1.3);
+        // Do not pull a second silhouette from a different depth into
+        // the wash. The raw depth threshold scales with perspective.
+        float tolerance=max(0.000002,0.38*(1.-depth)*visible.w);
+        float split=abs(texture2D(depthMap,uv).x-depth);
+        uv=mix(uv,coord,smoothstep(tolerance,2.*tolerance,split));
         vec3 core=colour(uv);
         vec2 dx=vec2(radius.x,0.),dy=vec2(0.,radius.y);
         vec3 n=colour(uv+dy),s=colour(uv-dy),e=colour(uv+dx),w=colour(uv-dx);
@@ -145,8 +154,11 @@ function watercolour(renderer) {
         float edge=smoothstep(.09,.42,length(around-core));
         c=mix(c,around,(.19+.11*wash.a)*(1.-.7*edge));
         vec2 bleed=radius*(3.8+wash.x);
-        vec3 wet=(colour(uv+bleed)+colour(uv-bleed)+colour(uv+vec2(bleed.x,-bleed.y))
-          +colour(uv-vec2(bleed.x,-bleed.y)))*.25;
+        // Reject cross-depth samples individually before averaging.
+        // Opposing light and dark edges can otherwise cancel in the mean.
+        vec2 crossBleed=vec2(bleed.x,-bleed.y);
+        vec3 wet=(pigment(uv+bleed,depth,tolerance,c)+pigment(uv-bleed,depth,tolerance,c)
+          +pigment(uv+crossBleed,depth,tolerance,c)+pigment(uv-crossBleed,depth,tolerance,c))*.25;
         float spread=1.-.86*smoothstep(.10,.46,length(wet-c));
         c=mix(c,wet,(.095+wash.w*.065)*spread);
         // The thin, dark edge of a drying wash. Shadows retain a trace of

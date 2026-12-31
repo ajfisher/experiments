@@ -105,6 +105,20 @@ const Land = (() => {
   }
   // The tower door stays on its lane. Turn the cap independently, reserving
   // the entire disc traced by the sail tips, including the projecting hub.
+  function treeHeight(map,x,z,height) {
+    // A broad crown can reach 0.26h (branch) + 0.373h × (0.5 + 1.39)
+    // from its trunk. Limit the canopy, including the outer leaf cards.
+    for (const id of [map.oldMill,map.newMill]) {
+      const rotor=map.sites[id].rotor;
+      for (const b of [rotor.sweep,rotor.axle]) {
+        const dx=x-b.x, dz=z-b.z;
+        const gap=hypot(Math.max(0,Math.abs(dx*b.c-dz*b.a)-b.rx),
+          Math.max(0,Math.abs(dx*b.a+dz*b.c)-b.rz));
+        height=Math.min(height,Math.max(0,gap-0.25));
+      }
+    }
+    return height;
+  }
   function fitSails(s, obstacles, ground) {
     const nearby = obstacles.filter(b => b.id !== s.id &&
       hypot(b.x-s.x,b.z-s.z) < 4.1 + hypot(b.rx,b.rz));
@@ -349,7 +363,19 @@ const Land = (() => {
     trails.set(map,result);
     return result;
   }
-  function make(seed, kind, revision = 2) {
+  // The planner reserves every plot, but only paths connecting occupied
+  // sites (including foundations) should be worn into the grass.
+  function openRoads(map,ids) {
+    const indices=new Map(map.points.map((p,i)=>[p,i]));
+    const key=(a,b)=>Math.min(a,b)*map.points.length+Math.max(a,b);
+    const used=new Set();
+    for (const a of ids) for (const b of ids) if (a<b) {
+      const path=map.routes[a][b].path;
+      for(let i=1;i<path.length;i++) used.add(key(indices.get(path[i-1]),indices.get(path[i])));
+    }
+    return map.edges.map(([a,b])=>used.has(key(a,b)));
+  }
+  function make(seed, kind, revision = 4) {
     const roll = random(seed),
       jitter = (v) => (2 * roll() - 1) * v;
     const pick = (a) => a[Math.floor(roll() * a.length)];
@@ -364,6 +390,9 @@ const Land = (() => {
     const design = random(Math.imul(seed ^ 921, 18687) ^ (kind * 4189));
     const varied = revision >= 1 && !original;
     const fresh = revision >= 2 && !original;
+    const evolving=revision>=3 && !original;
+    const settle=random(Math.imul(seed^39073,2654435761)^Math.imul(kind+1,41593));
+    const district=evolving ? Math.floor(settle()*4) : 0;
     const terrain = random(Math.imul(seed ^ 7631, 901243) ^ Math.imul(kind + 7, 25731));
     const alternate = fresh && terrain() < 0.53;
     const shore = fresh ? Math.floor(terrain() * 4) : 0;
@@ -822,16 +851,23 @@ const Land = (() => {
     // Append every plot so a share from a seven-house village still loads.
     const outskirts=sites.length;
     const northEnd=node(0.36,-21.32,northernLane);
+    // A long hillside sweep, a shallow hollow, a dogleg or a lane
+    // following the contour. Keep the southern row north of the fields.
+    const curve=(i)=>!evolving ? 0 : [
+      0.095*i*i, 3.2*sin(PI*i/7), Math.max(0,i-3)*1.24,
+      1.15*(1-cos(1.02*i)),
+    ][district];
     let street=northEnd;
     let cottages=0;
     for(let i=0;i<8;i++) {
-      const x=2.28+i*3.54;
-      street=node(x,-21.32,street);
+      const x=2.28+i*3.54, z=-21.32-curve(i);
+      street=node(x,z,street);
       for (const side of i===0 ? [-1] : [-1,1]) {
         const inn=i===3 && side<0, bakery=i===4 && side>0;
         const type=inn?'The Stag Inn':bakery?'Bakehouse':'Cottage';
         const req=inn?54:bakery?64:43+cottages*4;
-        plot(type,x,-21.32+side*(2.96+jitter(0.18)),street,req,side===1?PI:0);
+        const setback=evolving ? settle()*0.66 : 0;
+        plot(type,x,z+side*(2.96+jitter(0.18)+setback),street,req,side===1?PI:0);
         const s=sites.at(-1);
         if (inn) s.label='The White Hart';
         else if (bakery) s.label='North Bakehouse';
@@ -839,6 +875,32 @@ const Land = (() => {
         s.earliest=65+cottages*4;
         const {w,d}=dimensions(s,random(seed+s.id*7887));
         footprints.push(box(s,w/2,d/2));
+      }
+    }
+    if (evolving) {
+      // Hand out the original building thresholds in a different spatial
+      // order. A scattered settlement can fill a gap on the green later.
+      const focus=[[0,0],[0,-15],[10,0],[1,13]][district];
+      const cottages=sites.filter(s=>s.type==='Cottage' && !s.terrace && s.id<=outskirts+2);
+      const dates=cottages.map(s=>[s.required,s.earliest]).sort((a,b)=>a[0]-b[0]);
+      if (revision>=4) {
+        const households=4+Math.floor(random(Math.imul(seed^1977,83197)+kind*19273)()*5);
+        // A hamlet must be able to reach the next cottage before its
+        // fourth bed fills. Keep the subsequent growth thresholds intact.
+        for(let i=4;i<8;i++) dates[i]=[i<households ? 0 : i*3+2];
+      }
+      const lots=cottages.map(s=>({s,rank:hypot(s.x-focus[0],s.z-focus[1])+settle()*16}));
+      lots.sort((a,b)=>a.rank-b.rank).forEach(({s},i)=>{
+        s.required=dates[i][0];
+        if (dates[i][1]) s.earliest=dates[i][1];
+        else delete s.earliest;
+      });
+      for (const side of [3,0]) {
+        const fields=sites.filter(s=>fieldSide.has(s.id) && (side===3 ? s.x>12 : s.z< -12));
+        if (fields.length===2 && settle()<0.5) {
+          const [a,b]=fields;
+          [a.required,b.required]=[b.required,a.required];
+        }
       }
     }
     const eastTurn=node(20.68,0,eastEnd);
@@ -1117,6 +1179,6 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, breeze, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
+  return { make, openRoads, treeHeight, breeze, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
 })();
 if (typeof module !== 'undefined') module.exports = Land;

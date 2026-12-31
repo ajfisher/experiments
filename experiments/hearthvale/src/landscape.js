@@ -175,11 +175,11 @@ const Landscape = (() => {
     return hypot(a.x + t * dx - x, a.z + t * dz - z);
   }
   function roadMap(map) {
-    const lines = map.edges.map(([a, b, width]) => [map.points[a], map.points[b], width]);
-    return (x, z) => {
-      if (abs(x) > 33 || abs(z) > 27) return 9;
+    const lines = map.edges.map(([a,b,width],i)=>[map.points[a],map.points[b],width,i]);
+    return (x,z,coverage) => {
+      if (abs(x) > 33 || abs(z) > 32) return 9;
       let d = hypot(x, z) - 2.86;
-      for (const [a, b, w] of lines) {
+      for (const [a,b,w,i] of lines) {
         if (
           x < min(a.x, b.x) - 2 ||
           x > max(a.x, b.x) + 2 ||
@@ -187,12 +187,18 @@ const Landscape = (() => {
           z > max(a.z, b.z) + 2
         )
           continue;
-        d = min(d, distance(x, z, a, b) - w);
+        const edge=distance(x,z,a,b)-w;
+        if (coverage && edge<0.53) coverage.push(i,edge);
+        d=min(d,edge);
       }
       return d;
     };
   }
   function terrain(map, mat, road, rand) {
+    // A road opens once. Retain only the vertices touched by each
+    // segment so building a house never regenerates the terrain.
+    const strokes=map.edges.map(()=>[]);
+    const coverage=[];
     const coords = [];
     for (let i = -80; i <= 80; i++) if (abs(i) > 24) coords.push(i);
     for (let i = -144; i <= 144; i++) coords.push(i / 6);
@@ -212,7 +218,10 @@ const Landscape = (() => {
         const i = iz * n + ix,
           y = map.level(x, z);
         pos.push(x, y, z);
-        const d = road(x, z) + 0.08 * sin(x * 3 + z * 6) + rand() * 0.18 - 0.1;
+        coverage.length=0;
+        if(hypot(x,z)<42) road(x,z,coverage);
+        const noise=0.08*sin(x*3+z*6)+rand()*0.18-0.1;
+        const d=hypot(x,z)-2.86+noise;
         const h = map.river(x, z);
         const c = shade
           .clone()
@@ -245,7 +254,14 @@ const Landscape = (() => {
             c.multiplyScalar(0.57 + 0.43 * min(1, max(0, u - 1.13, v - 1)));
           }
         }
-        c.multiplyScalar(0.9 + rand() * 0.2);
+        const tint=0.9 + rand()*0.2;
+        c.multiplyScalar(tint);
+        if(h>0.43) for (let j=0;j<coverage.length;j+=2) {
+          const edge=coverage[j+1]+noise;
+          if(edge>=0.32 || edge>=d) continue;
+          const amount=min(1,(0.32-edge)*2.15);
+          strokes[coverage[j]].push(i,amount,tint);
+        }
         colors.push(c.r, c.g, c.b);
         if (ix && iz) faces.push(i - n - 1, i - 1, i, i, i - n, i - n - 1);
       }
@@ -256,6 +272,28 @@ const Landscape = (() => {
     geo.computeVertexNormals();
     const ground = new T.Mesh(geo, mat.ground);
     ground.receiveShadow = true;
+    const strength=new Float32Array(n*n);
+    let previous='';
+    ground.userData.extend=(v)=>{
+      const key=v.built.length+'/'+v.project?.id;
+      if(key===previous) return;
+      previous=key;
+      const active=Land.openRoads(map,v.project ? [...v.built,v.project.id] : v.built);
+      const ink=geo.attributes.color;
+      for(const [index,stroke] of strokes.entries()) {
+        if (!active[index] || !stroke.length) continue;
+        for(let j=0;j<stroke.length;j+=3) {
+          const i=stroke[j], amount=stroke[j+1], tint=stroke[j+2];
+          if (strength[i]>=amount) continue;
+          const f=(amount-strength[i])/(1-strength[i]);
+          ink.setXYZ(i,ink.getX(i)*(1-f)+dirt.r*tint*f,ink.getY(i)*(1-f)+dirt.g*tint*f,
+            ink.getZ(i)*(1-f)+dirt.b*tint*f);
+          strength[i]=amount;
+        }
+        stroke.length=0;
+        ink.needsUpdate=true;
+      }
+    };
     // Sample the triangles the eye sees, including the coarser outer slopes.
     ground.userData.surface=(x,z)=>{
       const cell=u=>u<-24 ? Math.floor(u)+80 : u<24 ? 200+Math.floor(u*6) : 344+Math.floor(u-24);
@@ -546,17 +584,16 @@ const Landscape = (() => {
       map.sites.every(
         (s) => hypot(x - s.x, z - s.z) > (s.type === 'Field' ? 3.68 : s.id === 0 ? 3 : 1.74) + pad,
       );
-    const sweeps = [map.oldMill,map.newMill].map(id => map.sites[id].rotor.sweep);
     for (let i = 0; i < 1650; i++) {
       const a = rand() * 2 * PI,
         r = 6 + rand() * 36;
       const x = cos(a) * r,
         z = sin(a) * r;
       if (map.river(x, z) < 0.98 || road(x, z) < 0.93 || !clearance(x, z, 0.4)) continue;
-      if (sweeps.some(b => Land.overlaps(b,Land.box({x,z},1.3,1.3)))) continue;
+      if (Land.treeHeight(map,x,z,6)<1.7) continue;
       if (trunks.some((p) => hypot(x - p.x, z - p.z) < (r > 21 ? 1.78 : 2.07))) continue;
       if (r < 16 && z > 2 && x < 6 && x > -11 && rand() < 0.9) continue;
-      const height=(2.4 + rand() * 3.3) * (r < 12 ? 0.73 : 1);
+      const height=Land.treeHeight(map,x,z,(2.4 + rand() * 3.3) * (r < 12 ? 0.73 : 1));
       trunks.push({ x, z, height });
       tree(x, z, height);
     }
@@ -683,7 +720,7 @@ const Landscape = (() => {
     }
     group.add(b.mesh());
     const wildlife=Wildlife.create(map,paths,mat,group,turf.userData.surface);
-    return { group, water, flock, leaves, trunks, wildlife, surface:turf.userData.surface };
+    return { group, water, flock, leaves, trunks, wildlife, extend:turf.userData.extend, surface:turf.userData.surface };
   }
   return { materials, scenery, field };
 })();

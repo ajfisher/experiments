@@ -18,6 +18,7 @@ test:
 	$(guard) focused node --check browser.cjs
 
 check-dist: dist portable
+	$(guard) focused node browser.cjs --memories
 	$(guard) focused node browser.cjs --square
 	$(guard) focused node browser.cjs --poll
 	$(guard) focused node browser.cjs --neighbours

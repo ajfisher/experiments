@@ -40,7 +40,7 @@ async function run() {
         return route.abort();
       }
       const file=path.join(process.env.EXPERIMENT_OUTPUT || 'dist', 'index.html');
-      if (['--neighbours','--encourage','--square','--poll'].some(flag=>process.argv.includes(flag))) return route.fulfill({
+      if (['--neighbours','--encourage','--square','--poll','--pace'].some(flag=>process.argv.includes(flag))) return route.fulfill({
         body:fs.readFileSync(file,'utf8')
           .replace('    return angle;', '    window.frameDetail={focus,people,radius,center,target,sight,t,v}; return angle;'),
         contentType:'text/html',
@@ -52,7 +52,7 @@ async function run() {
       });
       if (process.argv.includes('--sails')) return route.fulfill({
         body:fs.readFileSync(file,'utf8').replace('    paint(scene, camera, v.map, radius);',
-          '    paint(scene, camera, v.map, radius); window.millScene = { sails, buildings, map:v.map };'),
+          '    paint(scene, camera, v.map, radius); window.millScene = { sails, buildings, map:v.map, trunks:landscape.trunks };'),
         contentType:'text/html',
       });
       if (process.argv.includes('--smoke')) return route.fulfill({
@@ -164,6 +164,94 @@ async function run() {
         await image.decode();
       });
     }
+    if (process.argv.includes('--pace')) {
+      const V=require('./src/village'), world=V.create();
+      while(world.people.length<85 && world.tick<56000) V.step(world);
+      console.log('Busy town',world.people.length,'residents');
+      await visit(origin+'/'+await Share.encode(world));
+      await click('#pause');
+      for(const speed of [1,5,10,50]) {
+        await click('[data-speed="'+speed+'"]');
+        const result=await page.evaluate(()=>new Promise(resolve=>{
+          let last=performance.now(), start=last, first=window.frameDetail.t, frames=[];
+          function sample(t) {
+            frames.push(t-last);
+            last=t;
+            if(t-start<2100) requestAnimationFrame(sample);
+            else resolve({rate:(window.frameDetail.t-first)*1000/(t-start),
+              frameMs:frames.sort((a,b)=>a-b)[Math.floor(frames.length*0.9)]});
+          }
+          requestAnimationFrame(sample);
+        }));
+        console.log(speed+'×',result);
+        assert.ok(Math.abs(result.rate/speed-1)<0.25);
+      }
+      await click('#pause');
+      const snapshot=await page.evaluate(()=>Share.pack(window.frameDetail.v));
+      const at=Share.unpack(snapshot);
+      while(world.tick<at.tick) V.step(world);
+      assert.equal(Share.pack(world),snapshot);
+      await shot('busy-town');
+      return;
+    }
+    if (process.argv.includes('--memories')) {
+      const V=require('./src/village'), world=V.create(1729,0);
+      const first=world.people[0], home=first.home;
+      await visit(origin+'/'+await Share.encode(world));
+      await page.evaluate(data=>localStorage.setItem('hearthvale-v1',data),Share.pack(world));
+      await visit(origin);
+      await click('#pause');
+      await click('#roster');
+      await click('[data-person="1"]');
+      assert.match(await page.innerText('#relations'),/Housemate · Friend/);
+      await click('[data-favourite="1"]');
+      await click('[data-favourite="-1"]');
+      await shot('bookmarks');
+      await click('[data-life]');
+      await click('[data-edition=story]');
+      assert.match(await page.innerText('#body'),/added a/);
+      await click('.entry [data-place="'+home+'"]');
+      assert.ok(await page.locator('.maker').count());
+      await click('[data-cottage]');
+      await click('[data-edition=facts]');
+      await shot('cottage-history');
+      await click('.entry [data-jump="1"]');
+      assert.equal(await page.innerText('#heading'),V.name(first));
+      await click('#back');
+      assert.match(await page.innerText('#body'),/House history/);
+      await visit(origin+'/');
+      await click('#pause');
+      await click('#roster');
+      await click('[data-root="1"]');
+      await page.waitForSelector('#tree[open]');
+      await click('#treeClose');
+      await click('[data-favourite="-1"]');
+      assert.equal(await page.locator('[data-root="1"]').count(),0);
+      await click('[data-jump="1"]');
+      await click('[data-favourite="1"]');
+      await click('#back');
+      assert.equal(await page.locator('.marks').count(),0);
+      console.log('Verified both editions, bookmarks, families and cottage history');
+      // Reproduce a death between voting and the count on a new calendar.
+      while(world.tick<280) V.step(world);
+      world.gathering=null;
+      world.electionDue=true;
+      V.step(world);
+      const [id,b]=world.poll.candidates;
+      const p=V.person(world,id);
+      p.span=p.age+1;
+      world.poll.papers=world.gathering[4].map((voter,i)=>[voter,world.tick,i%6,i?b:id]);
+      while(world.tick<300) V.step(world);
+      await visit(origin+'/'+await Share.encode(world));
+      await click('#gathering');
+      assert.match(await page.innerText('.former'),/In memory · 1 vote/);
+      await shot('count-in-memory');
+      await click('.former');
+      await click('[data-life]');
+      assert.equal(await page.innerText('#heading'),V.name(p));
+      await shot('memorial-story');
+      return;
+    }
     if (process.argv.includes('--neighbours') || process.argv.includes('--encourage')) {
       const V=require('./src/village'), world=V.create(1729,0);
       const worker=world.people.find(p=>p.job);
@@ -191,7 +279,7 @@ async function run() {
       const v=V.create(Number(process.env.VILLAGE_SEED || 1729),0);
       const until=Number(process.env.VILLAGE_TICK || 2400);
       const find=test=>{
-        for(let i=0;i<12000;i++) {
+        for(let i=0;i<60000;i++) {
           if(test()) return;
           V.step(v);
         }
@@ -221,7 +309,7 @@ async function run() {
       find(()=>V.weddingPhase(v)==='Procession' && v.gathering[3]-v.tick===32);
       await show('procession');
       assert.match(await page.innerText('#gathering'),/Procession/);
-      find(()=>V.vows(v));
+      find(()=>V.vows(v) && v.gathering[3]-v.tick===26);
       await show('vows');
       assert.match(await page.innerText('#gathering'),/Wedding vows/);
       const positions=await page.evaluate(()=>[...window.frameDetail.people.values()]
@@ -280,7 +368,7 @@ async function run() {
       let speaker;
       for(let i=0;i<200 && !speaker;i++) {
         V.step(v);
-        speaker=v.people.find(p=>V.words(v,p));
+        speaker=v.people.find(p=>V.speaking(v,p) && V.words(v,p));
       }
       assert.ok(speaker);
       await pause();
@@ -438,7 +526,7 @@ async function run() {
     }
     if (process.argv.includes('--register')) {
       const V=require('./src/village'), v=V.create();
-      while(v.tick<12000) V.step(v);
+      while(v.tick<60000) V.step(v);
       for(const p of v.people) {
         const kin=V.familyTree(v,p).flat().find(n=>v.register.includes(n.p))?.p;
         if (!kin || p.age<3) continue;
@@ -497,7 +585,7 @@ async function run() {
       assert.ok(Number.isSafeInteger(until) && until>=0);
       while(v.tick<until) V.step(v);
       for (const scene of ['vote','oath']) {
-        while (v.tick<until+900 && !(v.poll && (scene==='vote' ?
+        while (v.tick<until+2300 && !(v.poll && (scene==='vote' ?
             v.poll.papers.some(p=>p[1]===v.tick && p[3]) : V.green(v).left===10))) V.step(v);
         assert.ok(v.poll);
         await visit(origin+'/'+await Share.encode(v));
@@ -524,7 +612,7 @@ async function run() {
     }
     if (process.argv.includes('--founding')) {
       const V=require('./src/village'), v=V.create();
-      for(let i=0;i<9050;i++){
+      for(let i=0;i<45050;i++){
         V.step(v);
         if(V.founding(v) && V.yearAt(v.tick)===150 && V.green(v).age===27) break;
       }
@@ -564,7 +652,7 @@ async function run() {
       await show('harvest',0);
       for(let j=0;j<7;j++) V.step(v);
       await show('departure',0);
-      find(()=>V.vows(v));
+      find(()=>V.vows(v) && v.gathering[3]-v.tick===26);
       await show('ceremony',0);
       find(()=>V.weddingPhase(v)==='Wedding dance' && v.gathering[3]-v.tick===20);
       assert.ok(v.people.filter(p=>V.danceStep(v,p,v.tick)!=null).length>12);
@@ -724,14 +812,14 @@ async function run() {
       const V = require('./src/village');
       for (const [seed,kind] of [[18657,1],[36782,1],[46,0],[1729,0]]) {
         const v = V.create(seed,kind), { oldMill,newMill } = v.map;
-        if (seed===1729) while (!v.built.includes(newMill) && v.tick<9000) V.step(v);
+        if (seed===1729) while (!v.built.includes(newMill) && v.tick<45000) V.step(v);
         const id = seed===1729 ? newMill : oldMill;
         await visit(origin+'/'+await Share.encode(v));
         await click('#places');
         await click('#body [data-place="'+id+'"]');
         await page.waitForTimeout(950);
         const result = await page.evaluate(id => {
-          const { sails, buildings, map } = window.millScene;
+          const { sails, buildings, map, trunks } = window.millScene;
           const site = map.sites[id], { sweep, height } = site.rotor;
           const centre = map.ground(site.x,site.z)+height;
           const p = new THREE.Vector3(), vertices = sails.geometry.attributes.position;
@@ -776,6 +864,12 @@ async function run() {
               }
             });
           }
+          for(const tree of trunks) {
+            const x=tree.x-sweep.x, z=tree.z-sweep.z;
+            const gap=Math.hypot(Math.max(0,Math.abs(x*sweep.c-z*sweep.a)-sweep.rx),
+              Math.max(0,Math.abs(x*sweep.a+z*sweep.c)-sweep.rz));
+            if (gap<tree.height+0.249) strikes.push('Crown');
+          }
           return { active:sails.parent===buildings.get(id), outside, strikes };
         },id);
         assert.deepEqual(result,{active:true,outside:0,strikes:[]},'Mill clearance for '+seed);
@@ -796,7 +890,7 @@ async function run() {
     }
     if (process.argv.includes('--smoke')) {
       const V=require('./src/village'), Land=require('./src/land'), v=V.create();
-      while (v.tick<3600) V.step(v);
+      while (v.tick<18000) V.step(v);
       await visit(origin+'/'+await Share.encode(v));
       for (const [time,name] of [[0,'breeze'],[Math.PI*11-(v.map.seed%17)*0.66,'calm'],[68,'turn']]) {
         await page.evaluate(t=>window.windClock=t,time);
@@ -827,7 +921,7 @@ async function run() {
       const V = require('./src/village'), v = V.create();
       const art = new Set();
       for (const [i, [width,height]] of [[1440,900],[360,800],[320,640],[844,390]].entries()) {
-        while (v.tick < 15*i) V.step(v);
+        while (v.tick < 75*i) V.step(v);
         await page.setViewportSize({width,height});
         await visit(origin+(i%2 ? '' : '/')+await Share.encode(v));
         assert.equal(await page.getAttribute('#seasonIcon','data-season'),V.seasons[i]);
@@ -865,7 +959,7 @@ async function run() {
       const V = require('./src/village'), v = V.create();
       const visitCode = await Share.encode(v);
       await visit(origin + '/' + visitCode);
-      while (v.tick < 214*60) V.step(v);
+      while (v.tick < 214*300) V.step(v);
       await page.evaluate(data=>localStorage.setItem('hearthvale-v1', data),Share.pack(v));
       await visit(origin);
       await click('#pause');
@@ -887,7 +981,7 @@ async function run() {
       const expected = await page.evaluate(async () => {
         const v = Village.create();
         v.archive = new Chronicle(v);
-        while (v.tick < 214*60) Village.step(v);
+        while (v.tick < 214*300) Village.step(v);
         const db = await Chronicle.open();
         await v.archive.save(db);
         db.close();
@@ -1179,8 +1273,8 @@ async function run() {
     await click('#close');
     await click('#reset');
     if (preview) return;
-    await click('[data-speed="30"]');
-    await page.waitForFunction(() => document.getElementById('year').textContent !== 'Year 1');
+    await click('[data-speed="50"]');
+    await page.waitForFunction(() => document.getElementById('year').textContent !== 'Year 1',null,{timeout:12000});
     await click('#pause');
     await click('#share');
     const code = async () => {
@@ -1190,7 +1284,7 @@ async function run() {
     const url = await code(),
       hash = new URL(url).hash;
     const snapshot = await Share.decode(hash);
-    assert.ok(snapshot.tick >= 60 && snapshot.people.some((p) => p.wish === 2));
+    assert.ok(snapshot.tick >= 300 && snapshot.people.some((p) => p.wish === 2));
     await shot('share');
     await page.setViewportSize({ width: 1366, height: 830 });
     await visit(origin + hash);

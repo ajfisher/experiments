@@ -40,7 +40,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
   scene.add(drift);
   const ramp = (a, b, t) => T.MathUtils.smoothstep(t, a, b);
   function seasonsEffect(t, clock, cold, wind) {
-    const year = t % 60;
+    const year = (t % V.yearLength)*60/V.yearLength;
     const fall = ramp(34, 41, year) * (1 - ramp(44, 47, year));
     const snow = (0.71+cold*0.29)*ramp(45, 50, year) * (1 - ramp(56, 60, year));
     const frost = (0.76+cold*0.24)*ramp(45, 54, year) * (1 - ramp(57, 60, year));
@@ -122,6 +122,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       scene.add(world);
       reset(true);
     }
+    landscape.extend(v);
     const guest = V.visitor(v);
     if (traveller && (traveller.userData.person !== guest?.id || traveller.userData.season!==V.clothingSeason(guest,v.tick))) {
       remove(traveller);
@@ -132,7 +133,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       world.add(traveller);
     }
     for (const s of v.map.sites) {
-      const stage = v.project?.id === s.id ? Math.floor(v.project.work / 9) : null;
+      const stage = v.project?.id === s.id ? Math.floor(v.project.work * 3 / V.buildWork) : null;
       if (!v.built.includes(s.id) && stage === null) continue;
       if (s.type === 'Woodland') continue;
       const existing = buildings.get(s.id);
@@ -140,11 +141,11 @@ function valleyView(canvas, onPick, onPan, onMove) {
       if (s.type === 'Grave' && !grave) continue;
       const house = v.houses[s.id];
       const keeper = house && V.person(v, house.keeper);
-      const wear = s.type === 'Church' ? V.parish(v) : house ? V.weathering(v, s) : 0;
+      const wear = s.type === 'Church' ? V.parish(v) : house ? V.weathering(v, s) : grave ? V.stoneWear(v,grave) : 0;
       const layout = s.id === 0 && V.green(v);
       const details = s.type === 'Church' ? wear : (house
         ? [house.keeper, keeper?.trait, house.improved, wear, V.vacancy(v,s), !!s.terrace && v.built.includes(v.map.terracePlots[1])].join(',')
-        : s.id === 0 ? [v.map.square, v.gathering?.[0], layout.tables.length, ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave?.id ?? s.type);
+        : s.id === 0 ? [v.map.square, v.gathering?.[0], layout.tables.length, ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave ? grave.id+'-'+wear : s.type);
       if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
@@ -196,7 +197,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         g.userData.wedding !== V.newlywed(v, p) ||
         !!g.userData.rod !== (V.hasRod(v,p) || !!v.map.gardens[p.home]?.dock) ||
         g.userData.stage !== Models.lifeStage(p) ||
-        g.userData.season !== V.clothingSeason(p,v.tick)
+        g.userData.season !== V.occasionSeason(v,p)
       ) {
         changing.set(id,g);
         remove(g);
@@ -205,7 +206,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     }
     for (const p of v.people)
       if (p.age >= 3 && !people.has(p.id)) {
-        const g = Models.citizen(p, mat.faces, V.role(v, p), V.newlywed(v, p),V.clothingSeason(p,v.tick),v.mayor===p.id);
+        const g = Models.citizen(p, mat.faces, V.role(v, p), V.newlywed(v, p),V.occasionSeason(v,p),v.mayor===p.id);
         const old=changing.get(p.id);
         if (old) {
           g.userData.walk=old.userData.walk;
@@ -512,7 +513,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     const k = 1 - Math.exp(-dt * 9);
     const season = V.seasonAt(t);
     const scheme = seasons[season];
-    const fraction = (t % 15) / 15;
+    const fraction = (t % V.quarter) / V.quarter;
     mat.growth.value = [0.16 + 0.59 * fraction, 0.75 + 0.25 * fraction, 1 - 0.88 * fraction, 0.12][
       season
     ];
@@ -523,6 +524,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     const {warmth,cold}=V.weather(v,t);
     const wind = Land.breeze(v.map.seed, clock);
     seasonsEffect(t, clock, cold, wind);
+    buildings.get(0)?.traverse(g=>Models.flutter(g,wind,clock));
     for (const [i, m] of [mat.ground, mat.leaves, mat.grass, sun].entries())
       m.color.lerp(new T.Color(scheme[i]), transition);
     if (v.map.kind === 1) sun.color.lerp(new T.Color(0xfff5f1), 0.42);
@@ -633,6 +635,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     crowd.forEach(avoid);
     if (v.poll || V.weddingPhase(v)) V.steer(crowd,avoid,fixed,t);
     else V.separate(crowd,avoid);
+    const dancers=new Set();
     for (const p of v.people) {
       const g = people.get(p.id);
       if (!g) continue;
@@ -748,6 +751,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const wedding = gathering && V.weddingPhase(v);
       const dance=V.danceStep(v,p,t);
       const figure=dance!=null ? V.danceFigure(p,dance) : null;
+      if (figure) dancers.add(p.id);
       const vote=gathering && V.ballot(v,p,t);
       const oath=gathering && layout.ceremony ? (13-layout.left)/6 : 0;
       const winner=p.id===v.mayor;
@@ -783,6 +787,22 @@ function valleyView(canvas, onPick, onPan, onMove) {
         meal: moving || (chair!==null && seated<0.95) ? null : V.meal(v, p),
         soil: working ? v.map.level(x + Math.sin(angle)*0.31, z + Math.cos(angle)*0.31) + 0.029 : y,
       });
+    }
+    if (V.vows(v)) {
+      const [a,b]=v.gathering[4];
+      const left=v.gathering[3]-t;
+      Models.joinHands(people.get(a),people.get(b),true,clamp(Math.min(29-left,left-22)*2,0,1));
+    } else if (dancers.size>=2) {
+      for(const ring of V.danceRings(v)) {
+        for(let i=0;i<ring.length;i++) {
+          const a=ring[i],b=ring[(i+1)%ring.length];
+          if(a===b || !dancers.has(a) || !dancers.has(b)) continue;
+          const left=v.gathering[3]-t;
+          const fade=V.weddingPhase(v) ? Math.min(22-left,left-17) : left-7;
+          Models.joinHands(people.get(a),people.get(b),ring.length===2,clamp(fade*2,0,1));
+          if (ring.length===2) break;
+        }
+      }
     }
     if (traveller) {
       const guest = V.visitor(v);

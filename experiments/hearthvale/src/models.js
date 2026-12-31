@@ -76,6 +76,13 @@ const Models = (() => {
         this.normals.push(n.x, n.y, n.z);
       }
     }
+    cloth(c,a,b,tip,hanging=false) {
+      const start=this.vertices.length/3;
+      this.triangle(c,a,b,tip);
+      this.triangle(c,b,a,tip);
+      (this.flags??=[]).push({start,hanging,phase:a[0]*1.7+a[2]*3,length:Math.hypot(
+        tip[0]-(a[0]+b[0])/2,tip[1]-(a[1]+b[1])/2,tip[2]-(a[2]+b[2])/2)});
+    }
     mesh(cast = true) {
       const g = new T.BufferGeometry();
       for (const [attr, array] of [
@@ -85,6 +92,7 @@ const Models = (() => {
       ])
         g.setAttribute(attr, new T.Float32BufferAttribute(array, 3));
       const mesh = new T.Mesh(g, this.mat);
+      if (this.flags) mesh.userData.flags=this.flags;
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       return mesh;
@@ -865,9 +873,35 @@ const Models = (() => {
     mesh.scale.set(scale,scale,1);
     return mesh;
   }
+  // Only the free corner moves. Read both fixed vertices from the mesh
+  // so flags also work on the market stalls with translated geometry.
+  function flutter(g,wind,time) {
+    const flags=g.userData.flags;
+    if (!flags) return;
+    const {position,normal}=g.geometry.attributes;
+    const gust=Math.min(1,Math.hypot(wind.x,wind.z));
+    const a=new T.Vector3(), b=new T.Vector3(), tip=new T.Vector3(), n=new T.Vector3();
+    for (const {start,hanging,phase,length} of flags) {
+      a.fromBufferAttribute(position,start);
+      b.fromBufferAttribute(position,start+1);
+      const wave=0.13*sin(time*3.1+phase)+0.04*sin(time*6.4-phase);
+      const drop=hanging?1.8:1.06-0.82*gust;
+      tip.set(wind.x-wave*wind.z,-drop,wind.z+wave*wind.x);
+      if (!hanging) tip.x+=0.21*(1-gust);
+      tip.setLength(length).addScaledVector(a,0.5).addScaledVector(b,0.5);
+      position.setXYZ(start+2,tip.x,tip.y,tip.z);
+      position.setXYZ(start+5,tip.x,tip.y,tip.z);
+      T.Triangle.getNormal(a,b,tip,n);
+      for(let i=start;i<start+3;i++) {
+        normal.setXYZ(i,n.x,n.y,n.z);
+        normal.setXYZ(i+3,-n.x,-n.y,-n.z);
+      }
+    }
+    position.needsUpdate=normal.needsUpdate=true;
+  }
   function awningFlag(b, x, z, c) {
     b.pole(timber, x, 1.9, z, 0.023, 0.67);
-    b.triangle(c, [x, 2.21, z], [x, 1.95, z], [x + 0.43, 2.03, z + 0.067]);
+    b.cloth(c, [x, 2.21, z], [x, 1.95, z], [x + 0.43, 2.03, z + 0.067]);
   }
   function paving(b,map) {
     // Stagger the courses and keep the surface flush for the dance and
@@ -899,7 +933,7 @@ const Models = (() => {
       const x=side*2.54;
       b.pole(timber,x,1.13,2.76,0.04,2.26);
       b.orb(0xe0b258,x,2.29,2.76,0.078);
-      b.triangle(side<0 ? 0x984337 : 0x426668,[x,2.2,2.76],[x,1.86,2.76],[x+0.56,2.04,2.82]);
+      b.cloth(side<0 ? 0x984337 : 0x426668,[x,2.2,2.76],[x,1.86,2.76],[x+0.56,2.04,2.82]);
       const stall=map.stalls[side<0 ? 1 : 0];
       b.box(0x88944e,stall.x,0,stall.z,2.43,0.036,1.45);
       for(let i=0;i<15;i++) {
@@ -1069,7 +1103,7 @@ const Models = (() => {
         const x = (i-8)*0.33, h = 1.78 + 0.32*(x/2.64)**2;
         const z = side*2.38;
         b.beam(timber, [x,h,z],[x+0.33,1.78+0.32*((x+0.33)/2.64)**2,z],0.017);
-        b.triangle(flowers[i%3], [x,h,z], [x+0.14,h-0.274,z], [x+0.286,h,z]);
+        b.cloth(flowers[i%3], [x,h,z], [x+0.286,1.78+0.32*((x+0.286)/2.64)**2,z], [x+0.143,h-0.274,z],true);
       }
     }
     {
@@ -1139,8 +1173,9 @@ const Models = (() => {
         );
     }
   }
-  function headstone(b, g) {
-    const c = [0xc7bdac, 0xe5d7b8, 0x96938c, 0x898e97, 0xb2977d][(g.last + g.trait) % 5];
+  function headstone(b, g, wear) {
+    const fresh = [0xc7bdac, 0xe5d7b8, 0x96938c, 0x898e97, 0xb2977d][(g.last + g.trait) % 5];
+    const c=new T.Color(fresh).lerp(new T.Color(0x767966),wear*0.085);
     const style = (g.id + 2 * g.trade + g.trait) % 5;
     const h = 0.54 + (g.age % 7) * 0.033;
     const flower = [0xe1a6be, 0xf9bb52, 0xc784bf, 0xf4f3e7][g.first % 4];
@@ -1169,6 +1204,16 @@ const Models = (() => {
     } else b.box(0x776860, 0, h - 0.08, 0.077, 0.085, 0.085, 0.011, 0, 0, PI / 4);
     for (let i = 0; i < 3; i++)
       b.box(0x908168, 0, 0.39 - i * 0.054, 0.077, i === 1 ? 0.16 : 0.25, 0.012, 0.01);
+    // Lichen builds from the foot and edges without changing the plot.
+    const rand=Land.random(g.id*7933);
+    for(let i=0;i<wear*3;i++) {
+      const x=(rand()-0.5)*(style===1?0.26:0.37);
+      const y=0.14+rand()*(0.05+0.013*i);
+      const moss=[0x677536,0x8e944b,0x57633e][i%3];
+      b.orb(moss,x,y,0.076,0.024+rand()*0.04,0.016+rand()*0.019,0.012);
+      b.orb(moss,x,0.14,0.1* Math.sign(x),0.055,0.025,0.044);
+      if (i%3===0) b.orb(0x8b9574,x,h*0.72,-0.075,0.038,0.027,0.012);
+    }
     const side = g.id % 2 ? 0.12 : -0.12;
     for (let i = 0; i < 4 + g.trait * 2; i++) {
       b.orb(0x5f7637, side + 0.105 * sin(i * 5), 0.14, 0.14 + 0.06 * cos(i * 5), 0.077);
@@ -1437,7 +1482,7 @@ const Models = (() => {
     } else if (s.type === 'Quarry') quarry(b, roll);
     else if (s.type === 'Smithy') group.userData.chimney = forge(b, roll);
     else if (s.type === 'Graveyard') graveyard(b, map, s, roll);
-    else if (grave) headstone(b, grave);
+    else if (grave) headstone(b, grave, wear);
     else group.userData.chimney = cottage(b, s, roll, house, map.kind, wear, keeper, group);
     if (house && progress==null) homestead(b,s,map,house);
     if (vacancy) {
@@ -1958,13 +2003,7 @@ const Models = (() => {
     const { cup, loaf, sickle, thread, depth, fish } = g.userData;
     const { lift, meal, work, vote, oath } = mode;
     const paper=g.userData.paper;
-    paper.visible=!!vote && vote.d>=-1.3 && vote.d<0.18;
-    if (paper.visible) {
-      const f=Math.min(1,Math.max(0,1+vote.d/0.65));
-      paper.position.set(0.104*(1-f),0.41+(0.6/height-0.41)*f-0.72*Math.max(0,vote.d),
-        0.214+(0.57/width-0.214)*f);
-      paper.rotation.x=0.91*f;
-    }
+    paper.visible=!!vote && vote.d>=-2.6 && vote.d<0.23;
     const seated = mode.seated || 0;
     const sitHeight=Land.innTable.top+0.048*g.scale.y;
     g.position.y -= (0.412*g.scale.y-sitHeight)*seated;
@@ -2072,6 +2111,8 @@ const Models = (() => {
           : working
             ? 0.43 * pull
             : 0.085 + Math.max(0, shift * 2.93);
+      clavicle.position.x=side*0.025;
+      clavicle.position.z=-0.006;
       shoulder.scale.x=shoulder.scale.z=shoulder.userData.width;
       shoulder.rotation.y=elbow.rotation.y=0;
       shoulder.rotation.z = side * (dance ? 0.75 + 0.28 * sway : working ? 0.1 : 0.152 + 0.035 * sway) - lean;
@@ -2297,6 +2338,20 @@ const Models = (() => {
       }
     }
     Trades.animate(g,p,time,mode);
+    if (paper.visible) {
+      // Drive the slip from the palm, even on the way round the chest.
+      // Once released it tips down through the assigned slot.
+      const f=Math.min(1,Math.max(0,1+vote.d/0.82));
+      const slot=g.worldToLocal(new T.Vector3(vote.x,g.position.y+0.595,0));
+      const target=new T.Vector3(0.126,0.52,0.21).lerp(slot,f*f*(3-2*f));
+      target.y+=0.08*sin(f*PI);
+      Trades.grip(g,1,target);
+      const hand=limbs.find(l=>l.side===1).wrist;
+      const tip=g.worldToLocal(hand.localToWorld(new T.Vector3(0,-0.03,0)));
+      paper.position.copy(tip).lerp(slot,Math.min(1,Math.max(0,vote.d/0.11)));
+      paper.position.y-=Math.max(0,vote.d)*0.76/height;
+      paper.rotation.x=f*PI/2;
+    }
     // Let the woven panels follow the hips and knees, with a looser hem.
     // Rest coordinates keep motion reversible on pause and after a change of task.
     const { garment, drapeRest: rest } = g.userData;
@@ -2330,5 +2385,37 @@ const Models = (() => {
     }
     clothPosition.needsUpdate = true;
   }
-  return { Batch, fishingBoat, picnic, horse, fence, feast, ballotBox, maypole, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
+  // Compute a shared point after both bodies have been posed, so
+  // height, posture and the actual positions after steering all count.
+  function joinHands(a,b,both,amount) {
+    if (!a || !b || !a.visible || !b.visible || amount<=0) return;
+    const order=(g,h)=>g.worldToLocal(h.getWorldPosition(new T.Vector3())).x>=0 ? 1 : -1;
+    const left=both ? 1 : order(a,b), right=both ? -1 : order(b,a);
+    function pair(sa,sb) {
+      const arm=(g,side)=>g.userData.limbs.find(l=>l.side===side);
+      const x=arm(a,sa), y=arm(b,sb);
+      const from=x.shoulder.getWorldPosition(new T.Vector3());
+      const to=y.shoulder.getWorldPosition(new T.Vector3());
+      const length=from.distanceTo(to);
+      const reach=0.36*(a.scale.x+b.scale.x);
+      const blend=amount*Math.min(1,Math.max(0,(reach+0.08-length)/0.08));
+      if (!blend) return;
+      const contact=from.clone().lerp(to,a.scale.x/(a.scale.x+b.scale.x));
+      contact.y-=Math.min(0.12,0.24*Math.sqrt(Math.max(0,reach*reach-length*length)));
+      for (const [g,l] of [[a,x],[b,y]]) {
+        // Let the collarbone follow a long reach a little, keeping the
+        // forearm length fixed even for two narrow-shouldered dancers.
+        const parent=l.clavicle.parent;
+        const reachTo=parent.worldToLocal(contact.clone()).sub(parent.worldToLocal(l.shoulder.getWorldPosition(new T.Vector3())));
+        reachTo.y=0;
+        reachTo.setLength(blend*Math.min(0.055,Math.max(0,reachTo.length()-0.282)));
+        l.clavicle.position.add(reachTo);
+        const palm=l.wrist.localToWorld(new T.Vector3(0,-0.03,0));
+        Trades.grip(g,l.side,g.worldToLocal(palm.lerp(contact,blend)));
+      }
+    }
+    pair(left,right);
+    if (both) pair(-left,-right);
+  }
+  return { joinHands, flutter, Batch, fishingBoat, picnic, horse, fence, feast, ballotBox, maypole, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();

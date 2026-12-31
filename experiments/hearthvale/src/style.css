@@ -1219,3 +1219,10 @@ input {
   #prospect { margin: 0; font-size: 14px; }
   #founding .primary { min-height: 40px; font-size: 16px; }
 }
+
+.marks { display:flex; align-items:center; gap:6px }
+.marks .outline { flex:1; min-width:0; font-size:.88em; padding:8px 4px }
+.marks .row + .outline { flex:0 0 38px }
+.marks [aria-pressed=true], .marks .row + .outline { color:var(--gold,#f0cd87) }
+.maker { display:inline; color:inherit; font:inherit; text-decoration:underline; text-underline-offset:3px; padding:0; background:none; border:none }
+.row.former { opacity:.76 }

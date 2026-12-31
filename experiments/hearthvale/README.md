@@ -10,6 +10,14 @@ villages and shared visits open directly. Choose the village name and
 **Choose a new landscape** to browse again. Return or press Escape to
 keep your current village.
 
+New villages start with four to eight households and three fields. The seed
+varies which families start near the green, beside the fields or
+along an outlying lane. The later high street follows a sweep, hollow,
+dogleg or winding contour. Look for a fresh path as foundations go down,
+including cottages that fill an earlier gap. Existing settlements retain
+their original plots, and the introductory river valley keeps its familiar
+layout.
+
 Watch the windmill, choose a person from the green
 or **Villagers**, then **Follow** them to work. The **Encourage** menu gives a
 small bias to their next choices. For a single visit, choose **Go to work**.
@@ -18,7 +26,17 @@ free trip. The menu returns to **Their own way** when they set out.
 **Lend a hand** keeps favouring work over time. Try **Go fishing** for an occasional trip
 to the water, or **Start an impromptu celebration** for a chance to lead a
 dance on the green. Friends and outgoing neighbours are more likely to join.
-Choose **Their own way** to clear the preference.
+Their reply reflects their habits and current plans. A trip prompted by
+your suggestion leaves a dated entry. Choose **Their own way** to clear a
+preference. An attendee may bring a dance back in the same season years
+later, even after you’ve cleared the encouragement.
+
+Choose **Read their story** on a villager, memorial or parish record to
+follow that person through the surviving decades. Star a person or family
+and return to them from **Villagers**. Select the star again to remove it.
+Favourites belong to the current local village. During a shared visit
+they last for that visit only. **House history** traces changes of keeper,
+moves and improvements. Select a named feature to meet its maker.
 **Buildings** groups every home, workplace and landmark. Collapse a section
 or choose a place to fly to its residents, workers and visitors. **Chronicle**
 keeps a local archive by decade. **Facts** opens at the latest news and
@@ -63,7 +81,11 @@ first if you want to return.
 
 ## Village life
 
-At 1×, each season lasts 15 seconds and a year takes a minute. Time runs
+At 1×, seasons last 75 seconds and a year takes five minutes. At 5× a
+year takes a minute, at 10× it takes 30 seconds and at 50× it takes six
+seconds. An older village keeps its date and ages. The remaining time on a
+walk or gathering stays in simulation seconds. Future events may unfold
+differently under the new clock. Time runs
 while the tab is visible. A household has four beds. Adults work at farms
 and specialist workplaces. People walk the path network and remember up to
 five neighbours. Repeated meetings can lead to friendship or feuds. Friends
@@ -123,21 +145,24 @@ market to the green on its north side. Both views are in **Buildings**.
 The square stays even if the population falls. An older village already
 at 50 or more makes the change on the first tick after resuming.
 
-For weddings, the guests hurry to the square. The couple waits until the
-party has arrived before walking the aisle together. Passers-by take the
+For weddings, guests hurry to the square. Both partners must arrive before
+they walk the aisle and join hands. Late guests can slip in quietly. Passers-by take the
 outside path while guests make room for one another. The vows go into
 the chronicle, then come dancing and a supper. Watch the dance
-circle for side steps, skips, turns and heel flicks. Every third autumn,
+circle for linked hands, side steps, skips, turns and heel flicks. Guests keep
+their outfits throughout the occasion, even across a change of season. Every third autumn,
 if stores permit and the green is free, neighbours hold a harvest feast.
 The green can seat up to 48. In Years 50, 100 and every 50 years after,
 the whole village is invited to dance around a ribboned maypole for
 Founding Day. Every six years, adults elect a mayor from among their
-neighbours. New weddings leave the three seasons before an election free.
+neighbours. New weddings leave room for the coming ballot.
 Voters approach the chest from both sides and clap or cheer for the new
 mayor. Select the green to see ballots being counted, then look for
-the winner’s red robe and chain. Any gathering underway finishes first.
+the winner’s red robe and chain. The Chronicle keeps each candidate’s total,
+including votes already cast for someone who dies before the count. Any
+gathering underway finishes first.
 
-Descendants sometimes visit an ancestor’s grave. The parish opens a second churchyard after twelve burials, then
+Gravestones weather and gather moss as the years pass. Descendants sometimes visit an ancestor’s grave. The parish opens a second churchyard after twelve burials, then
 reuses older plots once both yards hold 24 memorials between them. Each records a name, age, last trade, home,
 temperament and year of death. The local parish register keeps family
 links when a grave is reused or a villager moves away. On their family

@@ -1,7 +1,8 @@
 // A village's long history belongs to this browser. The compact simulation
 // and its share links still work independently, including on an offline visit.
 class Chronicle {
-  static decade(tick) { return Math.floor(tick / 600) * 10 + 1; }
+  static yearLength=(typeof module==='undefined' ? Village : require('./village')).yearLength;
+  static decade(tick) { return Math.floor(tick / (10*Chronicle.yearLength)) * 10 + 1; }
 
   constructor(v, saved = []) {
     this.village = [v.map.seed, v.map.kind, v.map.revision].join('/');
@@ -13,13 +14,17 @@ class Chronicle {
     this.firstEntry = v.news.at(-1)?.[0] ?? v.tick;
     for (const page of saved) {
       if (page.village !== this.village || !Number.isInteger(page.year) || page.year > Chronicle.decade(v.tick)) continue;
+      // Old pages are upgraded independently. Unchanged decades may
+      // still be on the former clock after a more recent one is saved.
+      const ratio=Chronicle.yearLength/(page.yearLength || 60);
       // The snapshot is authoritative if the tab closed between writes.
-      const rows = page.rows.filter(e => e[0] <= v.tick);
-      const people = page.people.filter(p => (p.died ?? p.left) <= v.tick);
+      const rows = page.rows.map(([t,...entry])=>[t*ratio,...entry]).filter(e => e[0] <= v.tick);
+      const people = page.people.map(p=>p.left!=null ?
+        {...p,left:p.left*ratio} : {...p,died:p.died*ratio}).filter(p => (p.died ?? p.left) <= v.tick);
       if (rows.length) through = Math.max(through, rows.at(-1)[0]);
       const original = rows.find(e => !e[5]);
       if (original) this.firstEntry = Math.min(this.firstEntry, original[0]);
-      this.chapters.set(page.year, { ...page, rows, people });
+      this.chapters.set(page.year, { ...page, yearLength:Chronicle.yearLength, rows, people });
       for (const p of people) this.index(p);
     }
     this.replace = through < 0;
@@ -50,7 +55,7 @@ class Chronicle {
       if (p.died) add(p.died, sim.name(p) + ' died aged ' + p.age + '.', p.id, null, 'register');
       const year = sim.yearAt(p.died ?? v.tick) - p.age;
       if (p.parents.length && year > 0 && year < sim.yearAt(this.firstEntry))
-        add((year-1)*60, sim.name(p) + ' was born in Year ' + year + '.', p.id, null, 'birth');
+        add((year-1)*Chronicle.yearLength, sim.name(p) + ' was born in Year ' + year + '.', p.id, null, 'birth');
     }
     for (const year of this.dirty) this.chapters.get(year).rows.sort((a,b) => a[0] - b[0]);
   }
@@ -58,7 +63,7 @@ class Chronicle {
   chapter(tick) {
     const year = Chronicle.decade(tick);
     if (!this.chapters.has(year))
-      this.chapters.set(year, { village: this.village, year, rows: [], people: [] });
+      this.chapters.set(year, { village: this.village, yearLength:Chronicle.yearLength, year, rows: [], people: [] });
     this.dirty.add(year);
     return this.chapters.get(year);
   }
@@ -87,6 +92,10 @@ class Chronicle {
       for (const q of this.family.get(id) || []) result.add(q);
     }
     return result;
+  }
+  entriesFor({life,cottage}) {
+    return this.years().flatMap(year=>this.chapters.get(year).rows.filter(e=>
+      life!=null ? e[2]===life || e[4]===life : e[3]===cottage));
   }
   years() {
     return [...this.chapters].filter(([,p]) => p.rows.length).map(([year]) => year).sort((a,b) => a-b);

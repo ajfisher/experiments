@@ -28,6 +28,10 @@ const Village = ((land) => {
     return { cut, swatch, lining, sleeve, headwear, collar: p.age < 18 && collar === 3 ? 0 : collar };
   }
   // Stagger changes so the whole market does not change clothes at once.
+  function occasionSeason(v,p) {
+    return clothingSeason(p, v.gathering && v.gathering[4].includes(p.id)
+      ? v.occasionStart ?? v.tick : v.tick);
+  }
   function clothingSeason(p,t) {
     const season=seasonAt(Math.max(0,t-Math.abs(p.id)%5));
     return season===2 ? 0 : season;
@@ -64,8 +68,11 @@ const Village = ((land) => {
     Quarry: ['Quarry worker', 'Cutting stone'],
     'Fishing pier': ['Fisher', 'Casting a line'],
   };
-  const seasonAt = (t) => Math.floor(t / 15) % 4;
-  const yearAt = (t) => 1 + Math.floor(t / 60);
+  // A tick is a second at 1×. Errands and festivals keep their own
+  // schedules while seasonal planning uses the longer calendar.
+  const yearLength=300, quarter=yearLength/4, buildWork=135;
+  const seasonAt = (t) => Math.floor(t / quarter) % 4;
+  const yearAt = (t) => 1 + Math.floor(t / yearLength);
   const person = (v, id) => v.people.find((p) => p.id === id);
   const registerLimit=24;
   const relative = (v, id) => person(v, id) || v.graves.find((g) => g.id === id) || v.register?.find(g=>g.id===id);
@@ -202,9 +209,12 @@ const Village = ((land) => {
     gather(v, 'Celebrating the wedding of', a, 0);
   }
   function canMarry(v, a, b) {
-    // Distant guests can keep the square busy for more than a year.
-    // Leave time for a procession and supper before civic gatherings.
-    if (untilElection(v.tick)<=45 || yearAt(v.tick)%50===49 || v.foundingDue) return false;
+    if (untilElection(v.tick)<=quarter || v.electionDue || v.foundingDue ||
+        (yearAt(v.tick)%50===49 && v.tick%yearLength>=yearLength-quarter)) return false;
+    // A rider must stable the horse first. Both partners need time
+    // to finish their errands and make their own procession.
+    if ([a,b].some(p=>v.ride?.[0]===p.id ||
+        Math.max(p.arrive-v.tick+1, p.withId ? 10 : 1)+v.map.routes[p.to][0].length/(p.age<64?2.2:1.1)>27)) return false;
     if (
       a.age < 18 ||
       b.age < 18 ||
@@ -217,19 +227,16 @@ const Village = ((land) => {
     const family = [a.id, ...ancestors(v, a)];
     return ![b.id, ...ancestors(v, b)].some((id) => family.includes(id));
   }
-  function founders(v) {
-    for (const [a, b, child] of [
-      [1, 8, 15],
-      [2, 9, 16],
-      [4, 11, 18],
-      [10, 0, 3],
-      [10, 0, 17],
-      [12, 0, 5],
-      [5, 0, 19],
-      [6, 0, 13],
-      [14, 0, 7],
-      [7, 0, 21],
-    ]) {
+  function founders(v,n=7) {
+    // Three generations or two parents and a child per founding plot.
+    // Earlier saves always used seven households, in the same order.
+    const ties=[[1,n+1,2*n+1],[2,n+2,2*n+2],[4,n+4,2*n+4],
+      [n+3,0,3],[n+3,0,2*n+3]];
+    if(n>=5) ties.push([n+5,0,5],[5,0,2*n+5]);
+    if(n>=6) ties.push([6,0,n+6]);
+    if(n>=7) ties.push([n+7,0,7],[7,0,2*n+7]);
+    if(n===8) ties.push([8,n+8,2*n+8]);
+    for (const [a,b,child] of ties) {
       const p = person(v, a),
         q = person(v, b),
         c = person(v, child);
@@ -245,6 +252,11 @@ const Village = ((land) => {
   // The building outlives any one household. Keep its original date and
   // improvements without retaining a growing list of former occupants.
   const additions = ['Porch', 'Scullery', 'Rose arbour'];
+  function moveHome(v,p,site) {
+    note(v,name(p)+' left '+v.map.sites[p.home].label+'.',p.id,p.home);
+    p.home=site.id;
+    note(v,name(p)+' took lodgings at '+site.label+'.',p.id,p.home);
+  }
   function tendHouses(v, restoring = false) {
     for (const s of homes(v)) {
       const house = (v.houses[s.id] ??= {
@@ -254,19 +266,22 @@ const Village = ((land) => {
         changed: 0,
       });
       if (!v.people.some(p=>p.home===s.id) && house.keeper) {
+        if (!restoring && house.vacant==null) note(v,s.label+' stood empty.',0,s.id);
         house.vacant ??= v.tick;
-        if (v.tick-house.vacant===180)
+        if (v.tick-house.vacant===3*yearLength)
           note(v, 'The parish turned '+s.label+' into a grain store.',0,s.id);
         continue;
       }
       if (house.vacant!=null) {
-        if (v.tick-house.vacant>=60) note(v,'A family reopened '+s.label+'.',0,s.id);
+        const returning=v.people.find(p=>p.home===s.id);
+        if (!restoring && returning) note(v,name(returning)+' reopened '+s.label+'.',returning.id,s.id);
         delete house.vacant;
       }
       const residents = v.people.filter((p) => p.home === s.id && p.age >= 16);
       if (residents.some((p) => p.id === house.keeper)) continue;
       const next = residents[0];
       if (!next) continue;
+      const before=house.improved;
       if (!house.keeper) {
         house.improved = 1 << next.trait;
       } else {
@@ -278,18 +293,26 @@ const Village = ((land) => {
         house.changed = v.tick;
       }
       house.keeper = next.id;
+      if (!restoring) {
+        const addition=additions.find((_,i)=>(house.improved^before)&(1<<i));
+        note(v,name(next)+(addition?' added a '+addition.toLowerCase()+' to ':' took over the care of ')+s.label+'.',next.id,s.id);
+      }
     }
   }
   function vacancy(v,s) {
     const since=v.houses[s.id]?.vacant;
     if (since==null) return '';
-    return v.tick-since>=180 ? 'Grain store' : v.tick-since>=60 ? 'Boarded up' : 'Vacant';
+    return v.tick-since>=3*yearLength ? 'Grain store' : v.tick-since>=yearLength ? 'Boarded up' : 'Vacant';
+  }
+  function stoneWear(v,g) {
+    // The two founding stones have no known date of burial.
+    return Math.min(6,(g.died===0 ? 2 : 0)+Math.floor((v.tick-g.died)/(yearLength*(4+g.id%3))));
   }
   function weathering(v, s) {
     // Earlier snapshots have no construction dates. Weather those buildings
     // with the rest of the village without inventing a date for the register.
     const age = v.tick - (v.houses[s.id].built ?? 0);
-    return Math.min(5, Math.floor(age / (60 * (6 + (((v.map.seed ^ s.id) >>> 0) % 8)))));
+    return Math.min(5, Math.floor(age / (yearLength * (6 + (((v.map.seed ^ s.id) >>> 0) % 8)))));
   }
   const fields = (v) => buildings(v).filter((s) => s.type === 'Field');
   // New fields are further from the green, on less productive marginal land.
@@ -331,9 +354,9 @@ const Village = ((land) => {
     p.arrive < v.tick && p.until === v.tick + 1 && (p.arrive + p.id + v.map.seed) % 3 !== 0;
   // Travellers keep to a circuit, outside the household and population rolls.
   function visitor(v) {
-    const tick = v.tick % 120 - 5;
+    const tick = v.tick % (2*yearLength) - 5;
     if (tick < 0 || tick >= 30) return null;
-    const i = Math.floor(v.tick / 120);
+    const i = Math.floor(v.tick / (2*yearLength));
     const job = ['wool merchant', 'pilgrim', 'potter', 'storyteller'][(i + v.map.seed) % 4];
     const inn = v.map.sites.find(s => s.type === 'The Stag Inn');
     const arriving = tick < 15;
@@ -409,7 +432,7 @@ const Village = ((land) => {
   function exchange(v, p) {
     const order = v.baskets.find(([id]) => id === p.id);
     if (order && p.to === p.home) {
-      v.food = Math.min(150, v.food + 0.5);
+      v.food = Math.min(150, v.food + 0.15);
       v.baskets.splice(v.baskets.indexOf(order), 1);
     }
     if (feast(v) || wedding(v) || founding(v) || v.poll || p.to !== 0 || p.age < 16 || invited(v, p) || order) return;
@@ -431,7 +454,7 @@ const Village = ((land) => {
   const festivalLength=44;
   const pollLength=52;
   // The second season of every sixth year, starting with Year 6.
-  const electionPeriod=6*60, firstElection=5*60+15;
+  const electionPeriod=6*yearLength, firstElection=5*yearLength+quarter;
   const untilElection=t=>(firstElection+electionPeriod-t%electionPeriod)%electionPeriod;
   // Each adult can vote once. Familiarity, affection and shared work
   // influence the vote. The private draw also breaks ties reproducibly.
@@ -440,7 +463,7 @@ const Village = ((land) => {
     if (!adults.length) return;
     const standing=p=>adults.reduce((n,q)=>n+(q.links.find(([id])=>id===p.id)?.[1]||0),0);
     const nearby=adults.filter(p=>p.id!==v.ride?.[0] &&
-      Math.max(0,p.arrive-v.tick)+Math.ceil(v.map.routes[p.to][0].length/1.65)<pollLength-16);
+      Math.max(0,p.arrive-v.tick)+Math.ceil(v.map.routes[p.to][0].length/(p.age<65?2.2:1.1))<pollLength-16);
     const candidates=(nearby.length ? nearby : adults).map(p=>[p.id,standing(p)])
       .sort((a,b)=>b[1]-a[1]).slice(0,3).map(row=>row[0]);
     v.poll={candidates,papers:[]};
@@ -449,8 +472,8 @@ const Village = ((land) => {
   }
   function tally(v) {
     return v.poll.candidates.map(id=>({
-      p:person(v,id),votes:v.poll.papers.filter(row=>row[3]===id).length,
-    })).filter(row=>row.p).sort((a,b)=>b.votes-a.votes);
+      id,p:recorded(v,id),eligible:!!person(v,id),votes:v.poll.papers.filter(row=>row[3]===id).length,
+    })).sort((a,b)=>b.votes-a.votes);
   }
   // Leave the space in front of the ballot chest open. Fill successive
   // arcs at about a shoulder's width, even for a town of a hundred.
@@ -463,7 +486,7 @@ const Village = ((land) => {
     const a=(index+0.37)*2*Math.PI/Math.min(count,places);
     return {x:r*Math.sin(a),z:r*Math.cos(a)};
   }
-  const ballotPlace=slot=>({x:(slot%3-1)*0.65,z:slot<3 ? 0.57 : -0.57});
+  const ballotPlace=slot=>({x:(slot%3-1)*0.65,z:slot<3 ? 0.43 : -0.43});
   function ballot(v,p,t) {
     const paper=v.poll?.papers.find(row=>row[0]===p.id);
     if (!paper) return null;
@@ -513,7 +536,11 @@ const Village = ((land) => {
       }
     }
     if (left===13) {
-      const winner=tally(v).find(row=>row.votes>0);
+      const results=tally(v);
+      for (const {id,p,votes} of results)
+        note(v,(p?name(p):'A former candidate')+' received '+votes+(votes===1?' vote':' votes')+
+          ' in the election on the '+v.map.sites[0].label+'.',id,0);
+      const winner=results.find(row=>row.eligible && row.votes>0);
       if (!winner) {
         v.electionDue=true;
         return;
@@ -529,7 +556,7 @@ const Village = ((land) => {
   // Each additional ring has room for six more neighbours. Adjacent
   // circles turn in opposite directions at the same walking speed.
   function festivalSpot(index,count,age) {
-    let places=9, radius=0.84, direction=1;
+    let places=9, radius=0.81, direction=1;
     while(index>=places){
       index-=places; count-=places;
       places+=6; radius+=0.57; direction*=-1;
@@ -589,7 +616,7 @@ const Village = ((land) => {
     // The current walk may lead away from the square. Include the trip
     // back so early arrivals can fill the inside, close to their own lane.
     const audience=wedding(v) || v.poll;
-    const eta=p=>audience ? Math.max(v.tick,p.arrive)+v.map.routes[p.to][0].length/1.65 : p.arrive;
+    const eta=p=>audience ? Math.max(v.tick,p.arrive)+v.map.routes[p.to][0].length/(p.age<65?2.2:1.1) : p.arrive;
     const order=party.slice(start).sort((a,b)=>eta(a)-eta(b));
     for (const p of order) {
       const a=bearing(lane(p).at(-2) || v.map.sites[p.home]);
@@ -614,6 +641,16 @@ const Village = ((land) => {
     if (wedding(v) ? left>start || left<=17 : v.gathering[0]!=='Dancing with') return null;
     const index=v.gathering[4].indexOf(p.id);
     return (start-left)*Math.PI*1.65 + (index%2)*Math.PI;
+  }
+  // Adjacent dancers share hands within one ring. Incomplete rings
+  // can have gaps, so the renderer also checks the actual reach.
+  function danceRings(v) {
+    const ids=v.gathering[4];
+    if (wedding(v)) return [ids.slice(0,2),ids.slice(2,10),ids.slice(10,21),ids.slice(21,35),ids.slice(35)];
+    if (!founding(v)) return [ids];
+    const rings=[];
+    for (let n=9,i=0;i<ids.length;i+=n,n+=6) rings.push(ids.slice(i,i+n));
+    return rings;
   }
   // A common pulse, with an individual accent over each four-beat phrase.
   // Partners need no simulation state to repeat the figure after a reload.
@@ -653,13 +690,13 @@ const Village = ((land) => {
     // Leave a south-facing aisle between the two banks of guests.
     const opening=Math.asin(Math.min(1,0.89/r));
     const walk=opening+(2*Math.PI-2*opening)*a/(2*Math.PI);
-    let x = couple ? side*0.31 : r*Math.sin(walk);
+    let x = couple ? side*0.255 : r*Math.sin(walk);
     let z = couple ? 0.22+mix*2.13 : r*Math.cos(walk);
     if (left <= 22) {
       const beat=22-Math.max(17,left);
       const turn=beat*0.63;
       const dance=(couple ? side*Math.PI/2 : turnTo(walk,a,ease(beat/1.5))) + (row%2 ? -turn : turn);
-      const radius=couple ? 0.45 : r;
+      const radius=couple ? 0.29 : r-0.27;
       x = radius*Math.sin(dance);
       z = radius*Math.cos(dance);
     }
@@ -877,17 +914,17 @@ const Village = ((land) => {
     };
     const cottages = homes(v),
       families = cottages.map(() => Math.floor(roll(v) * last.length));
-    for (const [i, age] of [
-      27, 31, 26, 39, 42, 45, 32, 23, 35, 55, 48, 67, 21, 73, 4, 8, 16, 12, 20, 60, 9,
-    ].entries()) {
-      add(v, age, cottages[i % 7].id, families[i % 7]);
-    }
-    founders(v);
+    const count=cottages.length;
+    for (const ages of [[27,31,26,39,42,45,32,30],[23,35,55,48,67,21,73,32],[4,8,16,12,20,60,9,6]])
+      for (const [i,home] of cottages.entries()) add(v,ages[i],home.id,families[i]);
+    founders(v,count);
+    const size=['four','five','six','seven','eight'][count-4];
+    note(v, map.name + ' begins with '+size+' households and three fields.');
     tendHouses(v);
     // Two stones predate the village chronicle.
     for (const [child, f, age, trade] of [
-      [10, 3, 79, map.wild],
-      [14, 37, 84, fields(v)[0].id],
+      [count+3, 3, 79, map.wild],
+      [count+Math.min(7,count), 37, 84, fields(v)[0].id],
     ]) {
       const p = person(v, child);
       p.parents.push(v.next);
@@ -915,10 +952,9 @@ const Village = ((land) => {
       p.arrive -= offset;
       p.until -= offset;
     }
-    note(v, map.name + ' begins with seven households and three fields.');
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i <= count; i++) {
       const a = v.people[i],
-        b = v.people[i + 7];
+        b = v.people[i + count];
       link(a, b, i === 1 ? -3 : 3);
       link(b, a, i === 1 ? -2 : 2);
     }
@@ -993,6 +1029,20 @@ const Village = ((land) => {
       p.trade = p.job;
     }
   }
+  // A marker belongs to a direction, just like the feeling itself.
+  // It must have been observed, never inferred from an old save.
+  function rememberChange(v,a,b) {
+    const edge=a.links[0], feeling=edge[1];
+    if (edge[2]===-1 && feeling>=0) {
+      note(v,name(a)+' put a long quarrel with '+name(b)+' behind them.',a.id,null,b.id);
+      edge.pop();
+    } else if (edge[2]===1 && feeling<=0) {
+      note(v,name(a)+' drifted apart from a childhood friend, '+name(b)+'.',a.id,null,b.id);
+      edge.pop();
+    }
+    if (feeling<=-4) edge[2]=-1;
+    if (feeling>=3 && a.age<16 && b.age<16) edge[2]=1;
+  }
   function link(a, b, delta) {
     const entry = a.links.find((l) => l[0] === b.id);
     if (entry) {
@@ -1012,7 +1062,7 @@ const Village = ((land) => {
   // Guests finish their current walk before joining the group. Nothing teleports.
   const invited = (v, p) => v.gathering?.[4].includes(p.id) &&
     !(p.exit!=null && p.from===0 && p.to!==0 && p.depart>=v.gathering[3]-3);
-  const attending = (v, p) => invited(v, p) && p.to === v.gathering[2] && p.arrive <= v.tick;
+  const attending = (v, p) => !p.withId && invited(v, p) && p.to === v.gathering[2] && p.arrive <= v.tick;
   function gather(v, kind, subject, site) {
     if (v.gathering) return;
     const festival=kind==='Founding Day' || kind==='Mayoral election';
@@ -1041,15 +1091,16 @@ const Village = ((land) => {
       Math.min(48,guests.length,Math.max(12,Math.floor(v.food*0.67))) : 6);
     const finish = v.tick + (v.poll ? pollLength : festival ? festivalLength : marriage ? 50 : harvest ? 34 : 23);
     const ids = party.map((p) => p.id);
+    v.occasionStart = v.tick;
     v.gathering = [kind, festival ? 0 : subject.id, site, finish, ids];
     if (site===0) arrange(v,party);
     for (const p of party) {
       if (p.to===0) delete p.exit;
       if (p.arrive <= v.tick) {
         const q = person(v, p.withId);
-        if (q) q.withId = 0;
-        p.withId = 0;
-        p.until = p.to === site ? finish : v.tick + 1;
+        const finishChat=q && !playmate(v,p) ? talkWindow(p,q).end+2 : v.tick+1;
+        if (q && finishChat<=v.tick+1) p.withId=q.withId=0;
+        p.until = p.to === site ? finish : Math.max(v.tick+1,finishChat);
       } else p.until = p.to === site ? Math.max(finish,p.arrive+1) : p.arrive + 1;
     }
   }
@@ -1079,12 +1130,54 @@ const Village = ((land) => {
     if (pupil(p)) return v.people.some(q=>q.job===p.to && q.to===p.to && q.arrive<=t)
       ? 'Learning letters and numbers' : 'Practising letters';
   }
+  // Allow time to turn or sit, exchange two lines and stand again.
+  // The later arrival anchors the conversation across saves and invitations.
+  function talkWindow(a,b) {
+    const atTable=a.stool!=null || b.stool!=null;
+    const start=Math.max(a.arrive,b.arrive)+(atTable ? 2 : 1);
+    return {start,end:start+(atTable ? 6 : 7)};
+  }
+  function speaking(v,p) {
+    const q=person(v,p.withId);
+    if (!q || q.withId!==p.id || q.to!==p.to || playmate(v,p)) return false;
+    const {start,end}=talkWindow(p,q);
+    return v.tick>=start && v.tick<end;
+  }
+  // Only dancers who reached the green can carry the custom forward.
+  // Keep one thread per village. Its future depends on the village seed.
+  function rememberDance(v) {
+    const [,id,,,ids]=v.gathering, host=person(v,id);
+    const guests=ids.map(i=>person(v,i)).filter(p=>p && p!==host && attending(v,p) && p.arrive<=v.tick-2);
+    const origin=v.revival && v.tradition;
+    delete v.tradition;
+    if (!host || !attending(v,host)) return;
+    for (const guest of guests)
+      note(v,name(guest)+' joined '+name(host)+' for a dance on the '+v.map.sites[0].label+'.',guest.id,0,host.id);
+    const draw=land.random(v.map.seed ^ Math.imul(v.tick,7919) ^ id);
+    if (guests.length<2 || draw()>(origin?0.72:0.65)) return;
+    const heir=guests[Math.floor(draw()*guests.length)];
+    v.tradition=[origin?origin[0]:seasonAt(v.occasionStart),yearAt(v.tick)+1+Math.floor(draw()*3),
+      origin?origin[2]:id,heir.id,origin?origin[4]:yearAt(v.occasionStart)];
+  }
+  function reviveDance(v) {
+    const [season,year,starter,id,began]=v.tradition;
+    const elapsed=v.tick-((year-1)*yearLength+season*quarter);
+    if (elapsed<0) return;
+    const host=person(v,id);
+    if (!host || elapsed>quarter-23) { delete v.tradition; return; }
+    if (v.gathering || untilElection(v.tick)<24 || host.withId || host.arrive>v.tick || host.to!==0) return;
+    gather(v,'Dancing with',host,0);
+    v.revival=true;
+    const first=recorded(v,starter);
+    note(v,name(host)+' revived the '+seasons[season].toLowerCase()+' dance '+
+      (first?'begun by '+name(first):'first held')+' in Year '+began+' on the '+v.map.sites[0].label+'.',id,0,starter);
+  }
   function meet(v, a) {
     if (lesson(v,a)) return;
     if (invited(v, a) || netTrip(v,a) || graveAt(v, a.to)) return;
-    if (a.wish === 5 && a.to === 0 && !v.gathering && roll(v) < 0.8) {
+    if (a.wish === 5 && a.to === 0 && !v.gathering && !v.tradition && untilElection(v.tick)>23 && roll(v) < 0.8) {
       gather(v, 'Dancing with', a, 0);
-      note(v, name(a) + ' started a dance at the '+v.map.sites[0].label+'.', a.id, 0);
+      note(v, 'At your suggestion, '+name(a) + ' started a dance at the '+v.map.sites[0].label+'.', a.id, 0);
       return;
     }
     const child = a.to===0 && a.age<16 && !v.gathering;
@@ -1111,11 +1204,18 @@ const Village = ((land) => {
     const change = clash ? -2 : 1;
     const affinity = link(a, b, change);
     link(b, a, clash ? -1 : 1);
+    rememberChange(v,a,b);
+    rememberChange(v,b,a);
     a.withId = b.id;
     b.withId = a.id;
     a.meeting = b.meeting = clash ? 2 : working ? 1 : 0;
     if (playmate(v,a)) a.until=b.until=v.tick+7;
-    if (working && !clash) v.food = Math.min(150, v.food + 0.45);
+    else {
+      const leaveAfter=talkWindow(a,b).end+2;
+      a.until=Math.max(a.until,leaveAfter);
+      b.until=Math.max(b.until,leaveAfter);
+    }
+    if (working && !clash) v.food = Math.min(150, v.food + 0.135);
     if (
       !v.gathering &&
       !clash &&
@@ -1194,10 +1294,11 @@ const Village = ((land) => {
       choices.push(v.map.stables);
     if (p.to === p.job && role(v, p) === 'Farmer') choices.push(0, 0);
     if (v.tick > 0 && (v.tick+p.id)%19 === 0) choices.push(v.map.church);
-    if (preference === 6) choices.push(...v.map.walks,...v.map.walks,...v.map.walks);
-    else if (v.tick > 0 && seasonAt(v.tick) !== 3 && (v.tick + p.id)%9 === 0)
+    if (preference!==6 && v.tick > 0 && seasonAt(v.tick) !== 3 && (v.tick + p.id)%9 === 0)
       choices.push(v.map.walks[(p.id + yearAt(v.tick)) % 2]);
-    if (preference === 1) {
+    const biasStart=choices.length;
+    if (preference === 6) choices.push(...v.map.walks,...v.map.walks,...v.map.walks);
+    else if (preference === 1) {
       const friend = person(v, p.links.find((l) => l[1] >= 2)?.[0]);
       choices.push(
         0,
@@ -1208,6 +1309,7 @@ const Village = ((land) => {
     else if (preference === 4) choices.push(v.map.fishing, v.map.fishing, v.map.fishing);
     else if (preference === 5) choices.push(0, 0, 0);
     else choices.push(p.home, p.home, v.map.wild);
+    const biasEnd=choices.length;
     if (p.age>=18 && preference!==3) {
       const nearest=buildings(v).filter(s=>s.type==='The Stag Inn').sort((a,b)=>
         v.map.routes[p.home][a.id].length-v.map.routes[p.home][b.id].length)[0];
@@ -1215,17 +1317,19 @@ const Village = ((land) => {
     }
     if (v.project && p.age >= 16 && p.age < 65 && preference !== 3) choices.push(v.project.id);
     p.from = p.to;
-    const destinations = choices.filter((id) => id !== p.from);
+    const destinations = choices.map((_,i)=>i).filter(i=>choices[i]!==p.from);
     const avoid = p.links.filter((l) => l[1] < -1).map((l) => person(v, l[0])?.to);
-    const preferred = destinations.filter((id) => id === p.home || id === p.job || !avoid.includes(id));
-    p.to = pick(v, preferred.length ? preferred : destinations);
+    const preferred = destinations.filter(i=>choices[i]===p.home || choices[i]===p.job || !avoid.includes(choices[i]));
+    const choice=pick(v, preferred.length ? preferred : destinations);
+    p.to=choices[choice];
     const ancestor = ancestors(v, p)
       .map((id) => relative(v, id))
       .find((q) => q?.died != null && stone(v,q)!=null && stone(v, q) !== p.from);
-    if (ancestor && roll(v) < 0.045) p.to = stone(v, ancestor);
+    const visiting=ancestor && roll(v)<0.045;
+    if (visiting) p.to = stone(v, ancestor);
     // Spring lessons leave time for the longer walk from the high street.
     const school=v.map.school;
-    const term=v.tick%60<18 && v.built.includes(school) && (p.job===school || pupil(p));
+    const term=v.tick%yearLength<quarter && v.built.includes(school) && (p.job===school || pupil(p));
     if (term && p.from!==school) p.to=school;
     const deliveryDue=v.baskets.some(([id])=>id===p.id);
     const expected=invited(v,p) && !(p.exit!=null && p.from===0);
@@ -1239,6 +1343,7 @@ const Village = ((land) => {
       // A single visit after the current errand. Use the ordinary route,
       // arrival and work timers, then let the villager choose freely again.
       p.to=p.job;
+      p.intent=workWish;
       p.wish=0;
     } else if (!v.ride && p.from === v.map.stables && v.built.includes(p.from) &&
         p.age >= 16 && p.job !== p.from && !invited(v,p) && !deliveryDue) {
@@ -1251,13 +1356,16 @@ const Village = ((land) => {
     }
     p.depart = v.tick;
     const riding=v.ride?.[0]===p.id;
+    if (p.wish && p.wish!==workWish && p.wish!==5 && p.wish!==p.trait+1 && !p.intent &&
+        choice>=biasStart && choice<biasEnd && !visiting && !expected && !deliveryDue && !riding &&
+        !(term && p.from!==school)) p.intent=p.wish;
     const length=journey(v,p).length;
-    const hurry=wedding(v) && p.age>=6 && p.age<65 && length>5 &&
+    const hurry=(wedding(v) || v.poll || founding(v) || v.gathering?.[0]==='Dancing with') && p.age>=6 && p.age<65 && length>4 &&
       ((p.to===0 && expected) || (p.from===0 && p.exit!=null));
-    p.arrive=v.tick+(riding?4:0)+Math.max(1,Math.ceil(length/(riding ? 2.15 : hurry ? 2.12 : 1.65)));
-    p.until = p.arrive + 3 + Math.floor(roll(v) * 5);
+    p.arrive=v.tick+(riding?4:0)+Math.max(1,Math.ceil(length/(riding ? 2.15 : hurry ? 2.2 : 1.1)));
+    p.until = p.arrive + 6 + Math.floor(roll(v) * 6);
     if (p.to === v.map.fishing && p.job === p.to && (p.arrive+p.id)%3 !== 0) p.until += 10;
-    if (term && p.to===school) p.until=Math.max(p.arrive+6,v.tick-v.tick%60+43);
+    if (term && p.to===school) p.until=Math.max(p.arrive+6,v.tick-v.tick%yearLength+quarter+26);
     if (place(v,p).type === 'Landmark') p.until += 4;
     if (p.job === p.to && place(v, p).type === 'Field') p.until += 5;
     if (invited(v, p) && p.to === v.gathering[2]) p.until = Math.max(p.arrive + 1, v.gathering[3]);
@@ -1288,7 +1396,11 @@ const Village = ((land) => {
       if (q.withId === p.id) q.withId = 0;
       if (q.partner === p.id) q.partner = 0;
     }
-    if (v.gathering?.[1]===p.id || (wedding(v) && p.partner===v.gathering[1])) v.gathering=null;
+    if (v.gathering?.[1]===p.id || (wedding(v) && p.partner===v.gathering[1])) {
+      v.gathering=null;
+      delete v.revival;
+      delete v.occasionStart;
+    }
     if (v.mayor===p.id) delete v.mayor;
     const { id, first, last, home, age, trade, trait, partner, parents } = p;
     const record = { id, first, last, home, age, trade, trait, partner, parents };
@@ -1409,14 +1521,14 @@ const Village = ((land) => {
         const left=v.people.filter(p=>p.home===home);
         const host=beds().find(s=>s.id!==home && occupancy(s)>0 && occupancy(s)+left.length<=4);
         if (host && left.length && !left.some(p=>p.age<3)) {
-          for (const p of left) p.home=host.id;
+          for (const p of left) moveHome(v,p,host);
           note(v,'The last household at '+v.map.sites[home].label+' took lodgings nearby.',0,home);
         }
       }
     }
     const habitable=()=>beds().filter(h=>{
       const vacant=v.houses[h.id]?.vacant;
-      return vacant==null || v.tick-vacant>=240;
+      return vacant==null || v.tick-vacant>=4*yearLength;
     });
     const growing=settled && v.people.some(p=>p.partner && p.age>=20 && p.age<=41 &&
       person(v,p.partner)?.age<=43);
@@ -1462,7 +1574,7 @@ const Village = ((land) => {
       const parent=pick(v,candidates.concat(supported));
       const birth = parent && roll(v) < (growing ? 0.98 : 0.91) && v.people.length >= 16;
       if (birth && !available.some((h) => h.id === parent.home)) {
-        lodger(parent).home = pick(v, available).id;
+        moveHome(v,lodger(parent),pick(v, available));
       }
       const p = birth
         ? add(v, 0, parent.home, parent.last)
@@ -1499,15 +1611,14 @@ const Village = ((land) => {
     // Existing towns may already be past the milestone. Catch up even
     // between seasonal planning rounds, leaving any current build intact.
     if (millDue(v)) plan(v);
-    if (v.tick % 120 === 5) {
+    if (v.tick % (2*yearLength) === 5) {
       const guest = visitor(v);
       note(v, name(guest) + ', a travelling ' + guest.occupation + ', took a room at The Stag Inn.', 0, guest.inn.id);
     }
     if (wedding(v) && v.gathering[3]-v.tick===34) {
       const party=v.people.filter(p=>invited(v,p));
-      // Freeze the event clock at the aisle until both partners and the
-      // remaining guests have reached it. Keep the deadline in the save.
-      if (party.some(p=>!attending(v,p) || p.arrive+(newlywed(v,p) ? 4 : 2)>v.tick)) {
+      // Late spectators can join round the outside after the procession.
+      if (party.some(p=>newlywed(v,p) && (!attending(v,p) || p.arrive+4>v.tick))) {
         const finish=++v.gathering[3];
         for(const p of party) if(p.to===0) p.until=Math.max(finish,p.until);
       }
@@ -1518,14 +1629,19 @@ const Village = ((land) => {
     }
     if (wedding(v) && v.gathering[3] - v.tick === 15)
       v.food = Math.max(0, v.food - 0.18 * v.gathering[4].length);
+    if (v.gathering?.[0]==='Dancing with' && v.gathering[3]-v.tick===7) {
+      rememberDance(v);
+      delete v.revival;
+    }
     if (v.gathering?.[2]===0 && v.gathering[3]-v.tick===7) disperse(v);
     if (v.gathering && v.gathering[3] <= v.tick) {
       v.gathering=null;
+      delete v.occasionStart;
       delete v.poll;
     }
     if (untilElection(v.tick)===0) v.electionDue=true;
     // Honour a gathering already in progress, even across a save/reload.
-    if (v.tick%60===0 && yearAt(v.tick)%50===0) v.foundingDue=true;
+    if (v.tick%yearLength===0 && yearAt(v.tick)%50===0) v.foundingDue=true;
     if (v.foundingDue && !v.gathering) {
       delete v.foundingDue;
       gather(v,'Founding Day',null,0);
@@ -1537,14 +1653,27 @@ const Village = ((land) => {
       startPoll(v);
     }
     if (v.poll) conductPoll(v);
+    if (v.tradition && !v.revival) reviveDance(v);
     for (const p of v.people) {
       if (p.age < 3) {
         p.depart = p.arrive = v.tick;
         p.until = v.tick + 1;
         continue;
       }
+      if (p.withId && !playmate(v,p)) {
+        const q=person(v,p.withId);
+        if (!q || q.withId!==p.id) p.withId=0;
+        else if (v.tick>=talkWindow(p,q).end) p.withId=q.withId=0;
+      }
       if (p.until <= v.tick) leave(v, p);
       else if (p.arrive === v.tick) {
+        if (p.intent>0) {
+          const activity=['','went looking for company at','lent a hand at','found a quiet moment at',
+            'went fishing at','','took a walk to','went to work at'][p.intent];
+          note(v,'At your suggestion, '+name(p)+' '+activity+' '+place(v,p).label+'.',p.id,p.to);
+          if (p.intent===workWish) delete p.intent;
+          else p.intent=-p.intent;
+        }
         if (v.ride?.[0] === p.id && p.to === v.map.stables) v.ride = null;
         if (place(v,p).type==='The Stag Inn' && p.job!==p.to) {
           const free=[0,1,2].find(i=>!v.people.some(q=>q.to===p.to && q.stool===i));
@@ -1553,16 +1682,16 @@ const Village = ((land) => {
         exchange(v, p);
         if (!p.withId) meet(v, p);
       }
-      if (netTrip(v,p) && p.until-v.tick === 4) v.food = Math.min(150, v.food + 2);
-      if (catches(v, p)) v.food = Math.min(150, v.food + 1);
-      if (p.arrive <= v.tick && p.job && p.to === p.job) v.food = Math.min(150, v.food + 0.028);
+      if (netTrip(v,p) && p.until-v.tick === 4) v.food = Math.min(150, v.food + 0.6);
+      if (catches(v, p)) v.food = Math.min(150, v.food + 0.3);
+      if (p.arrive <= v.tick && p.job && p.to === p.job) v.food = Math.min(150, v.food + 0.0056);
     }
     if (v.project) {
       const builders = v.people.filter(
         (p) => p.arrive <= v.tick && p.to === v.project.id && p.age >= 16 && p.age < 65,
       );
       v.project.work += builders.length;
-      if (v.project.work >= 27) {
+      if (v.project.work >= buildWork) {
         const id = v.project.id;
         const before = parish(v);
         v.built.push(id);
@@ -1576,7 +1705,7 @@ const Village = ((land) => {
         employ(v);
       }
     }
-    if (v.tick % 15 === 0) season(v);
+    if (v.tick % quarter === 0) season(v);
     if (!v.map.square && v.people.length>=50) {
       openSquare(v,v.tick);
       note(v,'The neighbours paved the Town square and moved the market stalls to the green just north of it.',0,0);
@@ -1895,7 +2024,7 @@ const Village = ((land) => {
       const layout=green(v,t), tableTime=feast(v) || (wedding(v) && layout.left<=17);
       const origin=v.map.points[0], mid=route.path.indexOf(origin);
       const near=Math.hypot(x,z), atGate=mid>=0 && (a===origin || b===origin);
-      if (p.to===0 && index>=0 && (t>=p.arrive || (atGate && near<3.32))) {
+      if (!p.withId && p.to===0 && index>=0 && (t>=p.arrive || (atGate && near<3.32))) {
         const incoming=route.path.at(-2) || v.map.sites[p.home];
         const outside=bearing(incoming), elapsed=t-p.arrive;
         const enter=ease((3.32-near)/3.32);
@@ -1907,7 +2036,8 @@ const Village = ((land) => {
           const phase=2*Math.PI*index/ids.length+age*0.69;
           const dest=v.poll ? pollSpot(index,ids.length) :
             founding(v) ? festivalSpot(index,ids.length,age) :
-            wedding(v)?weddingSpot(v,p,t):{x:Math.sin(phase),z:Math.cos(phase)};
+            wedding(v)?weddingSpot(v,p,t):
+              {x:0.66*Math.sin(phase),z:0.66*Math.cos(phase)};
           if ((wedding(v) && layout.left>22) || v.poll) {
             const join=ease(Math.min(elapsed+1.75,age)/2.65);
             // Follow the rim to the near side of the group before turning
@@ -1937,7 +2067,7 @@ const Village = ((land) => {
           moving=sit<1;
         } else {
           dest=guest();
-          moving=elapsed<1.2 || (newlywed(v,p) && weddingPhase(v)==='Procession');
+          moving=elapsed<1.2 || danceStep(v,p,t)!=null || (newlywed(v,p) && weddingPhase(v)==='Procession');
         }
         if (wedding(v) && layout.left>22) {
           priority=newlywed(v,p);
@@ -2062,18 +2192,18 @@ const Village = ((land) => {
     traits,
     wishes, workWish,
     story,
-    wardrobe, outfit, clothingSeason,
+    wardrobe, outfit, clothingSeason, occasionSeason,
     hasRod,
     catches, afloat,
     meal,
     visitor, parish, mounted, saddle, mountPose, smithing,
     delivery, marketTask,
     innSeat, sitAt, interaction,
-    ballot, tally, pollLength, founding, festivalLength, danceStep, danceFigure, vows, weddingPhase, weddingSpot, green, chairAt,
+    ballot, tally, pollLength, founding, festivalLength, danceRings, danceStep, danceFigure, vows, weddingPhase, weddingSpot, green, chairAt,
     newlywed,
     seasons,
     weather, seasonAt,
-    yearAt,
+    yearAt, yearLength, quarter, buildWork, stoneWear,
     create,
     founders,
     kin,
@@ -2091,7 +2221,7 @@ const Village = ((land) => {
     name,
     role,
     action,
-    words,
+    words, speaking, talkWindow,
     homes,
     tendHouses,
     additions,

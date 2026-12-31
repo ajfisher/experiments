@@ -26,11 +26,14 @@ const Share = ((land, sim) => {
         return [h.built, h.keeper, h.improved, h.changed, ...(h.vacant==null ? [] : [h.vacant])];
       }),
       [v.stock, v.baskets, v.ride],
-      ...(v.register?.length || v.mayor || v.poll || v.electionDue || v.foundingDue || v.map.square ? [[
+      [
         v.mayor||0, v.electionDue?1:0, v.foundingDue?1:0, v.poll ? [v.poll.candidates,v.poll.papers] : null,
         ...(v.map.square ? [v.map.square] : []),
-      ]] : []),
-      ...(v.register?.length ? [v.register.map(p=>memorialKeys.map(k=>p[k]))] : []),
+      ],
+      (v.register || []).map(p=>memorialKeys.map(k=>p[k])),
+      [sim.yearLength, v.gathering ? v.occasionStart ?? v.tick : null,
+        v.tradition ?? null, v.revival ?? false,
+        v.people.filter(p=>p.intent).map(p=>[p.id,p.intent])],
     ]);
   }
   function check(ok) {
@@ -39,8 +42,8 @@ const Share = ((land, sim) => {
   function unpack(data) {
     check(typeof data === 'string' && data.length <= 32000);
     const state = JSON.parse(data),
-      legacy = state.length === 10;
-    check(Array.isArray(state) && (legacy || [12, 13, 14, 15, 16, 17].includes(state.length)));
+      legacy = state.length === 10, oldClock = state.length < 18;
+    check(Array.isArray(state) && (legacy || [12, 13, 14, 15, 16, 17, 18].includes(state.length)));
     const [
       seed,
       kind,
@@ -67,7 +70,7 @@ const Share = ((land, sim) => {
         food <= 150,
     );
     const revision = state.length >= 13 ? state[12] : 0;
-    check(int(revision, 2));
+    check(int(revision, 4));
     const map = land.make(seed, kind, revision);
     const plot = (n) => int(n, map.sites.length - 1);
     check(
@@ -83,7 +86,7 @@ const Share = ((land, sim) => {
     check(map.sites.every((s) => s.required || built.includes(s.id)));
     check(
       site === null ||
-        (Array.isArray(site) && plot(site[0]) && !built.includes(site[0]) && int(site[1], 26)),
+        (Array.isArray(site) && plot(site[0]) && !built.includes(site[0]) && int(site[1], oldClock ? 26 : sim.buildWork-1)),
     );
     const project = site && { id: site[0], work: site[1] };
     check(
@@ -110,7 +113,7 @@ const Share = ((land, sim) => {
       built.includes(p.trade);
     check(Array.isArray(graves) && graves.length <= map.gravePlots.length);
     check([map.annex,...map.gravePlots.slice(12)].every(id=>built.includes(id)===(graves.length>12)));
-    const register=state.length===17 ? state[16] : [];
+    const register=state.length>=17 ? state[16] : [];
     check(Array.isArray(register) && register.length<=sim.registerLimit);
     for (const row of [...graves,...register]) {
       check(Array.isArray(row) && row.length === memorialKeys.length);
@@ -164,14 +167,15 @@ const Share = ((land, sim) => {
       check(
         // Back-to-back celebrations can keep somebody on the green for
         // several years. Bound the journey itself, not the length of the stay.
-        int(p.depart,tick,Math.min(0,tick-100)) &&
-          int(p.arrive, p.depart + 80, p.depart) &&
-          int(p.until, tick + 100, Math.max(tick + 1, p.arrive)),
+        int(p.depart,tick,Math.min(0,tick-160)) &&
+          int(p.arrive, p.depart + 128, p.depart) &&
+          int(p.until, tick + 160, Math.max(tick + 1, p.arrive)),
       );
       check(
         int(p.withId, next - 1) && int(p.meeting, 2) && Array.isArray(p.links) && p.links.length <= 5,
       );
-      check(p.links.every((l) => Array.isArray(l) && int(l[0], next - 1, 1) && int(l[1], 6, -6)));
+      check(p.links.every((l) => Array.isArray(l) && int(l[0], next - 1, 1) && int(l[1], 6, -6) &&
+        (l.length===2 || (l.length===3 && [-1,1].includes(l[2])))));
       v.people.push(p);
     }
     if (legacy) {
@@ -205,7 +209,7 @@ const Share = ((land, sim) => {
       if (mayor) v.mayor=mayor;
       if (due) v.electionDue=true;
       if (founding) {
-        check(sim.yearAt(tick)%50===0 && !sim.founding(v));
+        check(sim.yearAt(oldClock ? tick*5 : tick)%50===0 && !sim.founding(v));
         v.foundingDue=true;
       }
       if (poll!==null) {
@@ -264,7 +268,7 @@ const Share = ((land, sim) => {
     check(Array.isArray(commerce) && [2,3,4].includes(commerce.length));
     // Early Founding Day snapshots used a flag after the horse record.
     if (commerce.length===4) {
-      check(commerce[3]===1 && sim.yearAt(tick)%50===0 && !sim.founding(v));
+      check(commerce[3]===1 && sim.yearAt(oldClock ? tick*5 : tick)%50===0 && !sim.founding(v));
       v.foundingDue=true;
     }
     [v.stock, v.baskets, v.ride = null] = commerce;
@@ -281,6 +285,50 @@ const Share = ((land, sim) => {
       v.baskets.every(row => Array.isArray(row) && row.length === 2 &&
         sim.person(v, row[0]) && int(row[1], 1)) &&
       new Set(v.baskets.map(([id]) => id)).size === v.baskets.length);
+    if (oldClock) {
+      // Dates belong to the calendar. Live journeys, paper drops and
+      // processions keep their remaining seconds, including partial trips.
+      const ratio=sim.yearLength/60, offset=tick*(ratio-1);
+      v.tick+=offset;
+      for (const p of v.people) {
+        p.depart+=offset;
+        p.arrive+=offset;
+        p.until+=offset;
+      }
+      for (const e of news) e[0]*=ratio;
+      for (const p of [...v.graves,...v.register]) p.died*=ratio;
+      for (const h of Object.values(v.houses)) {
+        for (const key of ['built','changed','vacant']) if (h[key]!=null) h[key]*=ratio;
+      }
+      if (project) project.work*=ratio;
+      if (map.square) map.square*=ratio;
+      if (gathering) {
+        gathering[3]+=offset;
+        v.occasionStart=v.tick;
+      }
+      for (const paper of v.poll?.papers || []) paper[1]+=offset;
+    } else {
+      const meta=state[17];
+      check(Array.isArray(meta) && meta.length===5 && meta[0]===sim.yearLength);
+      const [,start,dance,revival,intents]=meta;
+      check(gathering ? int(start,tick) : start===null);
+      if (gathering) v.occasionStart=start;
+      if (dance!==null) {
+        check(Array.isArray(dance) && dance.length===5 && int(dance[0],3) &&
+          int(dance[1],sim.yearAt(tick)+5,1) && int(dance[2],next-1,1) &&
+          int(dance[3],next-1,1) && int(dance[4],sim.yearAt(tick),1));
+        v.tradition=dance;
+      }
+      check(typeof revival==='boolean' && (!revival || (dance && gathering?.[0]==='Dancing with')));
+      if (revival) v.revival=true;
+      check(Array.isArray(intents) && intents.length<=rows.length);
+      for (const entry of intents) {
+        check(Array.isArray(entry) && entry.length===2 && int(entry[1],sim.workWish,-6) && entry[1]!==0);
+        const p=sim.person(v,entry[0]);
+        check(p && !p.intent);
+        p.intent=entry[1];
+      }
+    }
     sim.restoreMill(v);
     return v;
   }

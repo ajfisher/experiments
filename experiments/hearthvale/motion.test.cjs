@@ -139,3 +139,67 @@ test('sheep, cattle and horses bend their legs without losing hoof contact',()=>
     }
   }
 });
+
+test('voters carry the slip in their right hand until it drops through the slot',()=>{
+  for (const side of [1,-1]) {
+    const g=Models.citizen(adult,material,'Weaver');
+    g.position.set(-0.65,0,side*0.43);
+    g.rotation.y=side>0?Math.PI:0;
+    const {width,height,limbs,paper}=g.userData;
+    g.scale.set(width,height,width);
+    for(const d of [-2,-1,-0.5,-0.2,0,0.15,0.3]){
+      Models.animate(g,adult,3+d,{vote:{d,x:-0.65,z:side*0.43,reach:Math.max(0,1-Math.abs(d)*1.7)}});
+      if(d>0.23){assert.equal(paper.visible,false);continue}
+      assert.ok(paper.visible);
+      const point=paper.getWorldPosition(new THREE.Vector3());
+      if(d<=0)assert.ok(point.distanceTo(palm(limbs.find(l=>l.side===1)))<0.002);
+      else assert.ok(Math.abs(point.x+0.65)<0.01 && Math.abs(point.z)<0.02 && point.y<0.55);
+    }
+  }
+});
+test('vows bring both pairs of palms together and ring dancers link neighbouring hands',()=>{
+  const pair=v.people.slice(0,2).map((p,i)=>{
+    const g=Models.citizen(p,material,'Farmer',true);
+    const {width,height}=g.userData;
+    g.scale.set(width,height,width);
+    g.position.x=i ? 0.255 : -0.255;
+    g.rotation.y=i ? -Math.PI/2 : Math.PI/2;
+    Models.animate(g,p,3,{vows:true});
+    return g;
+  });
+  const gaps=()=>pair[0].userData.limbs.map(a=>Math.min(...pair[1].userData.limbs.map(b=>palm(a).distanceTo(palm(b)))));
+  Models.joinHands(...pair,true,1);
+  assert.ok(gaps().every(d=>d<0.06),String(gaps()));
+  for(let i=0;i<2;i++){
+    const g=pair[i];
+    g.rotation.y=0;g.position.x=i?0.37:-0.37;
+    Models.animate(g,v.people[i],2,{dance:2});
+  }
+  Models.joinHands(...pair,false,1);
+  assert.ok(Math.min(...gaps())<0.05 && Math.max(...gaps())>0.2,String(gaps()));
+});
+
+test('breeze moves both faces of a pennant while the top edge stays on the string',()=>{
+  const group=Models.weddingGreen(material), mesh=group.children[0];
+  const {start}=mesh.userData.flags[0], pos=mesh.geometry.attributes.position;
+  const at=i=>new THREE.Vector3().fromBufferAttribute(pos,start+i);
+  const a=at(0), b=at(1);
+  Models.flutter(mesh,{x:0,z:1},0);
+  const forward=at(2);
+  assert.deepEqual(at(5),forward);
+  Models.flutter(mesh,{x:0,z:-1},0);
+  assert.ok(at(2).z<a.z && forward.z>a.z);
+  assert.deepEqual(at(0),a);
+  assert.deepEqual(at(1),b);
+  Models.flutter(mesh,{x:0,z:1},0);
+  assert.deepEqual(at(2),forward);
+});
+
+test('burial age weathers the stone and grows moss, while a new burial starts clean',()=>{
+  const g={...v.graves[0],died:1}, site=v.map.sites[v.map.gravePlots[0]];
+  const age=tick=>V.stoneWear({tick},g);
+  assert.equal(age(1),0);
+  const count=wear=>Models.site(site,material,v.map,null,null,wear,g).children[0].geometry.attributes.position.count;
+  assert.ok(count(age(30*V.yearLength))>count(age(1)));
+  assert.equal(age(100*V.yearLength),6);
+});

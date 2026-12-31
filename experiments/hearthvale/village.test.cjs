@@ -6,19 +6,17 @@ test('generations turn over within the capacity of the land and homes', () => {
   for (let kind = 0; kind < 3; kind++) {
     for (const seed of [1729, 0, 840065]) {
       const v = V.create(seed, kind);
-      const start = v.built.length;
+      const start = v.built.length, firstGeneration=v.people.length;
       let births = 0,
         deaths = 0,
         min = 100,
         max = 0,
         working = false,
-        clash = false,
-        previous;
-      for (let i = 0; i < 60 * 200; i++) {
+        clash = false;
+      for (let i = 0; i < V.yearLength * 200; i++) {
         V.step(v);
-        const [time, note] = v.news[0];
-        if (time === v.tick && note !== previous) {
-          previous = note;
+        for (const [time,note] of v.news) {
+          if (time!==v.tick) break;
           if (note.includes('born')) births++;
           if (note.includes('passed')) deaths++;
         }
@@ -28,7 +26,7 @@ test('generations turn over within the capacity of the land and homes', () => {
         working ||= v.people.some((p) => p.withId && p.meeting === 1);
         clash ||= v.people.some((p) => p.withId && p.meeting === 2);
         assert.ok(n > 0 && n <= V.capacity(v));
-        if (v.tick % 60) continue;
+        if (v.tick % V.yearLength) continue;
         assert.ok(v.food >= 0 && v.food <= 150);
         assert.equal(new Set(v.people.map((p) => p.first)).size, n);
         for (const p of v.people) {
@@ -41,7 +39,7 @@ test('generations turn over within the capacity of the land and homes', () => {
       console.log(Land.kinds[kind], seed, { min, max, births, deaths, added: v.built.length - start });
       assert.ok(births > 12 && deaths > 12 && working && clash);
       assert.ok(v.built.length > start + 3 && V.fields(v).length > 3);
-      assert.ok(v.people.every((p) => p.id > 21));
+      assert.ok(v.people.every((p) => p.id > firstGeneration));
     }
   }
 });
@@ -141,7 +139,7 @@ test('encouragement lets neighbours fish or lead a dance without changing their 
 });
 test('geography determines capacity and the local trade', () => {
   const worlds = [0, 1, 2].map((kind) => V.create(872, kind));
-  assert.deepEqual(worlds.map(V.capacity), [28, 28, 28]);
+  for (const v of worlds) assert.equal(V.capacity(v),Math.min(4*V.homes(v).length,[35,29,32][v.map.kind]));
   for (const v of worlds) {
     v.built = v.map.sites.map((s) => s.id);
     v.project = null;
@@ -179,7 +177,7 @@ test('families, infants, gatherings and graves survive a shared snapshot', () =>
   const events = new Set();
   let visits = 0,
     infants = 0;
-  for (let t = 0; t < 6000; t++) {
+  for (let t = 0; t < 30000; t++) {
     V.step(v);
     for (const p of v.people) {
       if (p.age < 3) {
@@ -239,19 +237,19 @@ test('cottages weather independently and pass improvements to the next household
   const first = house.improved;
   assert.equal(first, 1 << former.trait);
   assert.equal(V.weathering(v, h), 0);
-  v.tick = 600;
+  v.tick = 3000;
   assert.ok(new Set(homes.map((s) => V.weathering(v, s))).size > 1);
   former.home = homes[1].id;
   V.tendHouses(v);
   assert.notEqual(former.id, house.keeper);
-  assert.equal(house.changed, 600);
+  assert.equal(house.changed, 3000);
   assert.ok(house.improved & first);
   assert.notEqual(house.improved, first);
   const improved = house.improved;
   V.tendHouses(v);
   assert.equal(house.improved, improved);
   const world = V.create(3);
-  for (let t = 0; t < 3600; t++) V.step(world);
+  for (let t = 0; t < 18000; t++) V.step(world);
   const record = JSON.parse(Share.pack(world));
   assert.ok(Object.values(world.houses).some((s) => s.built > 0));
   assert.deepEqual(Share.unpack(JSON.stringify(record)).houses, world.houses);
@@ -327,7 +325,7 @@ test('different street plans keep homes, workplaces and all routes above water',
 
 test('funeral guests stand clear of the graves and the neighbouring row', () => {
   const v = V.create();
-  for (let t = 0; t < 3600; t++) {
+  for (let t = 0; t < 18000; t++) {
     V.step(v);
     if (v.gathering?.[0] !== 'Remembering') continue;
     const crowd = v.people.filter((p) => V.attending(v, p));
@@ -349,7 +347,7 @@ test('new births have two recorded parents of similar ages', () => {
   for (let kind = 0; kind < 3; kind++) {
     const v = V.create(1729, kind);
     let count = 0;
-    for (let i = 0; i < 12000; i++) {
+    for (let i = 0; i < 60000; i++) {
       V.step(v);
       const baby = v.people.at(-1);
       if (baby.age !== 0 || baby.depart !== v.tick || baby.until !== v.tick + 4) continue;
@@ -394,7 +392,7 @@ test('seasonal fieldwork goes through the gate and a catch feeds the village onc
   const out = V.position(v, farmer, 6);
   assert.ok(Math.hypot(out.x - gate.x, out.z - gate.z) < 0.4);
   const tasks = new Set();
-  for (v.tick = 0; v.tick < 60; v.tick += 15) {
+  for (v.tick = 0; v.tick < V.yearLength; v.tick += V.quarter) {
     farmer.arrive = v.tick;
     farmer.until = v.tick + 8;
     assert.ok(V.position(v, farmer, v.tick + 0.5).moving);
@@ -414,7 +412,7 @@ test('seasonal fieldwork goes through the gate and a catch feeds the village onc
   }
   while (a.tick < a.people[0].until - 1) { V.step(a); V.step(b); }
   assert.equal(V.action(a, a.people[0]), 'Landing a fish');
-  assert.ok(Math.abs(a.food - b.food - 1) < 1e-6);
+  assert.ok(Math.abs(a.food - b.food - 0.3) < 1e-6);
 });
 
 test('rest opens the cottage at both crossings and closes it while inside', () => {
@@ -447,7 +445,7 @@ test('a traveller calls at the inn without taking a cottage or a place on the ro
 test('specialists move into the new workshops as the town grows', () => {
   const v = V.create();
   const jobs = new Set();
-  for (let i = 0; i < 3600; i++) {
+  for (let i = 0; i < 18000; i++) {
     V.step(v);
     for (const p of v.people) if (p.job && p.to === p.job && p.arrive <= v.tick) jobs.add(V.action(v, p));
   }
@@ -458,7 +456,7 @@ test('specialists move into the new workshops as the town grows', () => {
 
 test('both partners face each other for vows before the wedding dance', () => {
   const v = V.create();
-  for (let i = 0; i < 3000; i++) {
+  for (let i = 0; i < 15000; i++) {
     V.step(v);
     if (!V.vows(v)) continue;
     const couple = v.people.filter(p => V.newlywed(v, p) && V.attending(v, p) && v.tick > p.arrive);
@@ -475,7 +473,7 @@ test('both partners face each other for vows before the wedding dance', () => {
 
 test('the chronicle turns recorded harvests and visits into linked history', () => {
   const v = V.create();
-  while (v.tick < 30) V.step(v);
+  while (v.tick < 2*V.quarter) V.step(v);
   const harvest = v.news.find(e => e[1].includes('harvest brought'));
   const guest = v.news.find(e => e[1].includes('took a room'));
   assert.match(V.story(harvest)[1], /measures of food/);
@@ -488,7 +486,7 @@ test('50 villagers pave a lasting town square and move the existing traders nort
   for (const kind of [0,1,2]) {
     const v=V.create(1729,kind);
     const product=v.map.stalls[2].product;
-    while (v.people.length<50 && v.tick<6000) {
+    while (v.people.length<50 && v.tick<30000) {
       assert.equal(v.map.sites[0].label,'Market green');
       V.step(v);
     }
@@ -546,7 +544,7 @@ test('conversation pairs a seller and a shopper and follows the seasons in the f
   assert.match(V.words(v, a), /Field/);
   assert.match(V.words(v, b), /basket/);
   const lines = new Set();
-  for (const tick of [0, 15, 30, 45]) {
+  for (const tick of [0, V.quarter, 2*V.quarter, 3*V.quarter]) {
     for (const p of [a,b]) Object.assign(p, { to: field, arrive: tick, meeting: 1 });
     lines.add(V.words(v, a));
     assert.notEqual(V.words(v, a), V.words(v, b));
@@ -559,7 +557,7 @@ test('cottage catalogue deals eighteen designs across the landscapes', () => {
   for (let seed = 0; seed < 60; seed++) {
     const village = V.create(seed, seed % 3);
     V.homes(village).forEach(s => seen.add(s.style));
-    assert.equal(new Set(V.homes(village).map(s => s.style)).size, 7);
+    assert.equal(new Set(V.homes(village).map(s => s.style)).size, V.homes(village).length);
   }
   assert.equal(seen.size, 18);
 });
@@ -575,11 +573,14 @@ test('siblings share one family branch regardless of parent order', () => {
 test('a late partner delays the whole procession, including after a reload',()=>{
   const v=V.create();
   // Keep the fixture clear of the new-year mortality roll.
-  while(v.tick<4000 && !(V.weddingPhase(v)==='Gathering' && V.green(v).age===0 && v.tick%60<29)) V.step(v);
-  assert.ok(v.tick<4000);
+  while(v.tick<20000 && !(V.weddingPhase(v)==='Gathering' && V.green(v).age===0 && v.tick%V.yearLength<V.yearLength-75)) V.step(v);
+  assert.ok(v.tick<20000);
   const couple=v.people.filter(p=>V.newlywed(v,p));
   assert.equal(couple.length,2);
   const [late]=couple;
+  const spectator=v.people.find(p=>v.gathering[4].includes(p.id) && !V.newlywed(v,p));
+  spectator.arrive=v.tick+42;
+  spectator.until=spectator.arrive+10;
   while(late.to!==0 && V.green(v).left>35) V.step(v);
   late.arrive=v.gathering[3]-28;
   while(v.tick<late.arrive) {
@@ -591,7 +592,7 @@ test('a late partner delays the whole procession, including after a reload',()=>
   for (let i=0;i<60 && V.weddingPhase(copy)==='Gathering';i++) V.step(copy);
   assert.equal(V.weddingPhase(copy),'Procession');
   const start=V.position(copy,V.person(copy,late.id),copy.tick);
-  assert.ok(copy.people.filter(p=>copy.gathering[4].includes(p.id)).every(p=>V.attending(copy,p)));
+  assert.ok(!V.attending(copy,V.person(copy,spectator.id)));
   assert.ok(copy.people.filter(p=>V.newlywed(copy,p)).every(p=>V.attending(copy,p)));
   for(let i=0;i<5;i++) V.step(copy);
   assert.equal(V.weddingPhase(copy),'Wedding vows');
@@ -599,7 +600,7 @@ test('a late partner delays the whole procession, including after a reload',()=>
 });
 test('the market clears for a procession, wedding vows, dancing and supper', () => {
   const v = V.create(), phases = new Set();
-  for (let i=0; i<4000; i++) {
+  for (let i=0; i<20000; i++) {
     V.step(v);
     const phase = V.weddingPhase(v);
     if (!phase) continue;
@@ -628,7 +629,7 @@ test('specialist market stalls have local produce and associated errands', () =>
 test('a farrier works the paddock and riders return the saddle horse after a shared trip', () => {
   const v = V.create();
   let shod = false, returned = false, rider;
-  for (let i=0; i<6400; i++) {
+  for (let i=0; i<32000; i++) {
     V.step(v);
     shod ||= v.people.some(p => V.smithing(v,p));
     if (v.ride && !rider) {
@@ -662,7 +663,7 @@ test('two landmarks host picnics and country walks in each landscape', () => {
 
 test('the chapel grows with the village and keeps its tower on restoration', () => {
   const v=V.create(), stages=new Set([V.parish(v)]);
-  for(let i=0;i<5400 && stages.size<3;i++) { V.step(v); stages.add(V.parish(v)); }
+  for(let i=0;i<27000 && stages.size<3;i++) { V.step(v); stages.add(V.parish(v)); }
   assert.deepEqual([...stages],[0,1,2]);
   assert.equal(V.parish(Share.unpack(Share.pack(v))),2);
 });
@@ -696,7 +697,7 @@ test('walkers keep to opposite sides and clustered arrivals give each other room
 
 test('memorials have distinct inscriptions that survive sharing', () => {
   const v = V.create();
-  for (let i=0; i<4200; i++) V.step(v);
+  for (let i=0; i<21000; i++) V.step(v);
   const lines = v.graves.map(g=>V.epitaph(v,g));
   assert.ok(new Set(lines).size >= 6);
   const copy = Share.unpack(Share.pack(v));
@@ -749,10 +750,10 @@ test('fitted plots leave lanes and bridge landings clear and keep walkers outsid
 });
 
 test('weather varies the harvest and cost of winter without altering the save stream', () => {
-  const v=V.create(33,1), years=Array.from({length:60},(_,i)=>V.weather(v,i*60));
+  const v=V.create(33,1), years=Array.from({length:60},(_,i)=>V.weather(v,i*V.yearLength));
   for (const season of ['summer','winter']) assert.equal(new Set(years.map(w=>w[season])).size,3);
   const delta=[];
-  for (const tick of [15,30,45]) {
+  for (const tick of [V.quarter,2*V.quarter,3*V.quarter]) {
     const a=V.create(4), b=V.create(4);
     a.tick=b.tick=tick-1;
     b.map.seed=12345678;
@@ -787,9 +788,9 @@ test('children meet for a game on the green, run in pairs and go home again', ()
 test('prosperity opens a shared row and lost households leave reusable grain stores', () => {
   const v=V.create(), seen=new Set();
   let arrivals=0, departures=0, peak=0;
-  for (let i=0;i<12000;i++) {
+  for (let i=0;i<60000;i++) {
     V.step(v);
-    if(v.tick%15) continue;
+    if(v.tick%V.quarter) continue;
     peak=Math.max(peak,v.people.length);
     for(const s of V.homes(v)) {
       if (s.earliest) assert.ok(s.earliest<=V.yearAt(v.tick));
@@ -816,7 +817,7 @@ test('prosperity opens a shared row and lost households leave reusable grain sto
 
 test('harvest feasts seat the village with space for aisles and staged market changes',()=>{
   const v=V.create();
-  while(v.tick<1800 && !(v.gathering?.[0]==='Feasting with' && v.gathering[4].length>15)) V.step(v);
+  while(v.tick<9000 && !(v.gathering?.[0]==='Feasting with' && v.gathering[4].length>15)) V.step(v);
   const ids=v.gathering[4], end=v.gathering[3];
   assert.ok(ids.length>15);
   const spaces=[];
@@ -912,7 +913,7 @@ test('uninvited traffic stays outside weddings and elections even on a change of
 test('wedding guests approach around the outside without crossing the couple', () => {
   const v=V.create();
   let arrivals=0;
-  for (let i=0;i<3500;i++) {
+  for (let i=0;i<17500;i++) {
     V.step(v);
     // Guests already on the green when the wedding starts step out
     // with the market crowd before the procession reaches them.
@@ -931,7 +932,7 @@ test('wedding guests approach around the outside without crossing the couple', (
 
 test('a thriving town opens a second staffed inn and bakery and remains shareable', async()=>{
   const v=V.create();
-  for (let i=0;i<10000;i++) V.step(v);
+  for (let i=0;i<50000;i++) V.step(v);
   assert.ok(v.people.length>=80 && v.people.length<=100);
   assert.equal(V.capacity(v),100);
   for (const role of ['Baker','Innkeeper']) {
@@ -947,7 +948,7 @@ test('a thriving town opens a second staffed inn and bakery and remains shareabl
 
 test('large groups leave by different lanes in waves and keep those paths on reload',()=>{
   const v=V.create();
-  for (let i=0;i<6500;i++) {
+  for (let i=0;i<32500;i++) {
     V.step(v);
     const guests=v.people.filter(p=>p.exit!=null && p.to===0 && V.attending(v,p));
     if(guests.length<30) continue;
@@ -983,9 +984,9 @@ test('large groups leave by different lanes in waves and keep those paths on rel
 
 test('motion in repeated weddings and feasts faces forward without two post-supper queues', () => {
   const v=V.create();
-  while(v.tick<10000) V.step(v);
+  while(v.tick<50000) V.step(v);
   let weddings=0, feasts=0, steps=0, mostInLine=0;
-  for(let i=0;i<5000 && (weddings<2 || feasts<2);i++) {
+  for(let i=0;i<25000 && (weddings<2 || feasts<2);i++) {
     V.step(v);
     const stage=V.green(v);
     if (!stage.tables.length || stage.age!==0) continue;
@@ -1064,8 +1065,8 @@ test('seasonal tailoring retains each outfit and keeps adult cuts age appropriat
     sleeves.add(summer.sleeve);
     necks.add(summer.collar);
     assert.ok(V.outfit({...p,age:17},1).collar<3);
-    assert.equal(V.clothingSeason(p,49),3);
-    assert.equal(V.clothingSeason(p,20),1);
+    assert.equal(V.clothingSeason(p,3*V.quarter+4),3);
+    assert.equal(V.clothingSeason(p,V.quarter+5),1);
   }
   assert.equal(sleeves.size,3);
   assert.equal(necks.size,5);
@@ -1074,9 +1075,9 @@ test('seasonal tailoring retains each outfit and keeps adult cuts age appropriat
 test('settled households still include three generations in a mature village',()=>{
   const v=V.create();
   let generations=0;
-  while(v.tick<12000) {
+  while(v.tick<60000) {
     V.step(v);
-    if(v.tick>=6000 && v.tick%600===0 && v.people.some(p=>
+    if(v.tick>=30000 && v.tick%3000===0 && v.people.some(p=>
       p.parents.some(id=>V.relative(v,id)?.parents.some(grand=>V.relative(v,grand))))) generations++;
   }
   assert.ok(generations>=5);
@@ -1084,7 +1085,7 @@ test('settled households still include three generations in a mature village',()
 
 test('moving wedding guests keep the dance beat between vows and supper',()=>{
   const v=V.create();
-  for(let i=0;i<3000;i++){
+  for(let i=0;i<15000;i++){
     V.step(v);
     if(V.weddingPhase(v)!=='Wedding dance' || v.gathering[3]-v.tick!==20) continue;
     const dancers=v.people.filter(p=>V.danceStep(v,p,v.tick)!=null);
@@ -1266,7 +1267,7 @@ test('every burial row has a clear route past the gate, walls, headstones and ye
 test('Founding Day invites the whole village once every 50 years and survives sharing',()=>{
   const v=V.create(), years=[];
   let largest=0;
-  for(let i=0;i<12045;i++){
+  for(let i=0;i<60045;i++){
     V.step(v);
     if(!V.founding(v)) continue;
     const stage=V.green(v);
@@ -1291,12 +1292,12 @@ test('Founding Day invites the whole village once every 50 years and survives sh
 
 test('Founding Day waits for an earlier gathering across a reload',()=>{
   const v=V.create();
-  while(v.tick<2939) V.step(v);
-  v.gathering=['Remembering',v.graves[0].id,v.map.gravePlots[0],2946,[]];
+  while(v.tick<14699) V.step(v);
+  v.gathering=['Remembering',v.graves[0].id,v.map.gravePlots[0],14706,[]];
   V.step(v);
   assert.equal(v.gathering[0],'Remembering');
   const copy=Share.unpack(Share.pack(v));
-  while(copy.tick<2946) V.step(copy);
+  while(copy.tick<14706) V.step(copy);
   assert.ok(V.founding(copy));
   assert.equal(V.green(copy).age,0);
 });
@@ -1304,7 +1305,7 @@ test('Founding Day waits for an earlier gathering across a reload',()=>{
 test('villagers elect a mayor every six years with one vote per adult and a ceremony',()=>{
   const v=V.create(), results=[];
   let restored=false;
-  while(v.tick<3300){
+  while(v.tick<16500){
     V.step(v);
     if(!v.poll) continue;
     const {left,age,ceremony}=V.green(v);
@@ -1322,8 +1323,9 @@ test('villagers elect a mayor every six years with one vote per adult and a cere
       assert.ok(ceremony);
       const papers=v.poll.papers, tally=V.tally(v);
       assert.equal(new Set(papers.map(row=>row[0])).size,papers.length);
-      assert.ok(tally[0].votes>0 && v.mayor===tally[0].p.id);
-      assert.equal(V.action(v,tally[0].p),'Taking the mayor’s oath');
+      const winner=tally.find(row=>row.eligible);
+      assert.ok(winner.votes>0 && v.mayor===winner.p.id);
+      assert.equal(V.action(v,winner.p),'Taking the mayor’s oath');
       assert.equal(Share.unpack(Share.pack(v)).mayor,v.mayor);
       assert.ok(v.news.some(([,text,id,site])=>text.includes('elected mayor') && id===v.mayor && site===0));
       results.push(V.yearAt(v.gathering[3]-V.pollLength));
@@ -1365,7 +1367,7 @@ test('small gardens fit each home, with varied boundaries, tending, rest and fis
 test('school opens for shared lessons with a teacher and school-age children',()=>{
   const v=V.create(), id=v.map.school;
   assert.ok(!v.built.includes(id));
-  while(v.tick<9000) {
+  while(v.tick<45000) {
     V.step(v);
     if (!v.built.includes(id)) continue;
     const students=v.people.filter(p=>V.lesson(v,p)?.startsWith('Learning'));
@@ -1384,7 +1386,7 @@ test('school opens for shared lessons with a teacher and school-age children',()
 test('the new mill takes over grinding and the old tower becomes a staffed granary',()=>{
   const v=V.create(), {oldMill,newMill}=v.map;
   assert.equal(v.map.sites[oldMill].type,'Windmill');
-  while (v.tick<9000 && !v.built.includes(newMill)) V.step(v);
+  while (v.tick<45000 && !v.built.includes(newMill)) V.step(v);
   assert.ok(v.built.includes(newMill));
   const copy=Share.unpack(Share.pack(v));
   for (const town of [v,copy]) {
@@ -1400,7 +1402,7 @@ test('older towns above 60 prioritise relocation on resuming without a new popul
   // Generate a town with the earlier list of available sites.
   v.map.sites[newMill].required=999;
   v.map.sites[school].required=999;
-  while (v.tick<11000 && (v.people.length<71 || v.project)) V.step(v);
+  while (v.tick<55000 && (v.people.length<71 || v.project)) V.step(v);
   assert.ok(v.people.length>=71 && !v.project);
   const copy=Share.unpack(Share.pack(v));
   copy.food=9;
@@ -1412,7 +1414,7 @@ test('older towns above 60 prioritise relocation on resuming without a new popul
 
 test('mature households retain extended family through parish records and share links',async()=>{
   const v=V.create();
-  while(v.tick<12000) V.step(v);
+  while(v.tick<60000) V.step(v);
   assert.ok(v.register.length>0 && v.register.length<=V.registerLimit);
   const copy=await Share.decode(await Share.encode(v));
   assert.deepEqual(copy.register,v.register);
@@ -1438,7 +1440,7 @@ test('idle saddle horse waits inside the stable clear of the public road',()=>{
 
 test('pupils run together on level ground inside the fenced schoolyard',()=>{
   const v=V.create(), s=v.map.sites[v.map.school];
-  while (v.tick<10000) {
+  while (v.tick<50000) {
     V.step(v);
     const playing=v.people.filter(p=>V.recess(v,p)?.f===1);
     if(playing.length<2) continue;
@@ -1489,7 +1491,7 @@ test('the local chronicle keeps every decade and family branch without changing 
   const v = V.create();
   v.archive = new Chronicle(v);
   const expected = v.news.slice().reverse();
-  while (v.tick < 214 * 60) {
+  while (v.tick < 214 * V.yearLength) {
     V.step(v);
     expected.push(...v.news.filter(e => e[0] === v.tick).reverse());
   }
@@ -1523,7 +1525,7 @@ test('the local chronicle keeps every decade and family branch without changing 
 
 test('older villages recover dated records only, then resume the local chronicle exactly once', () => {
   const v=V.create();
-  while(v.tick<6000) V.step(v);
+  while(v.tick<30000) V.step(v);
   const first=v.news.at(-1)[0];
   const book = new Chronicle(v);
   const rows = book.years().flatMap(year=>book.chapters.get(year).rows);
@@ -1541,7 +1543,7 @@ test('older villages recover dated records only, then resume the local chronicle
   }
   v.archive = book;
   const saved=structuredClone([...book.chapters.values()]);
-  while(v.tick<6040) V.step(v);
+  while(v.tick<30040) V.step(v);
   const resumed = new Chronicle(v,saved);
   for(const y of book.years()) assert.deepEqual(resumed.chapters.get(y),book.chapters.get(y));
   const other = V.create(2718);
@@ -1551,9 +1553,9 @@ test('older villages recover dated records only, then resume the local chronicle
 test('a gap in the local chronicle has a labelled span between surviving decades', () => {
   const v=V.create();
   const book=new Chronicle(v);
-  book.record([11*60,'A dated deed.',0,null,0,'deed']);
-  book.record([145*60,'A second deed.',0,null,0,'deed']);
-  book.record([214*60,'Market day.',0,null,0]);
+  book.record([11*V.yearLength,'A dated deed.',0,null,0,'deed']);
+  book.record([145*V.yearLength,'A second deed.',0,null,0,'deed']);
+  book.record([214*V.yearLength,'Market day.',0,null,0]);
   assert.deepEqual(book.ranges(),[
     {start:1,end:10}, {start:11,end:20},
     {start:21,end:140,gap:true}, {start:141,end:150},
@@ -1648,8 +1650,161 @@ test('windmill sails sweep clear of current and future roofs on both mill plots'
     assert.deepEqual(copy.map.points[mill.door],m.points[mill.door]);
   }
   for (const kind of [0,1,2]) {
-    for (const revision of [0,1,2]) {
+    for (const revision of [0,1,2,3,4]) {
       for (const seed of [Land.firstSeed,0,3,7,19,43,46,92,156,290]) check(Land.make(seed,kind,revision));
     }
   }
+});
+
+test('five-minute years give speakers a full exchange and guests keep their occasion clothes',()=>{
+  assert.equal(V.yearLength,300);
+  assert.equal(V.quarter,75);
+  assert.equal(V.yearLength*60/50,360);
+  const v=V.create(1729,0);
+  let p;
+  while(!p && v.tick<300) {
+    V.step(v);
+    p=v.people.find(a=>V.speaking(v,a) && V.talkWindow(a,V.person(v,a.withId)).start===v.tick);
+  }
+  assert.ok(p);
+  const q=V.person(v,p.withId), at=p.to;
+  const {start,end}=V.talkWindow(p,q);
+  assert.ok(end-start>=6 && end-start<=8);
+  v.electionDue=true;
+  for (;v.tick<end;V.step(v)) {
+    assert.ok(V.speaking(v,p) && V.speaking(v,q));
+    assert.equal(p.to,at);
+    assert.equal(q.to,at);
+  }
+  assert.ok(!V.speaking(v,p));
+  const world=V.create(9);
+  while(world.tick<70) V.step(world);
+  world.gathering=['Feasting with',1,0,104,[1,2]];
+  world.occasionStart=70;
+  while(world.tick<82) V.step(world);
+  const copy=Share.unpack(Share.pack(world));
+  assert.equal(V.occasionSeason(copy,V.person(copy,1)),0);
+  assert.equal(V.occasionSeason(copy,V.person(copy,3)),1);
+});
+
+test('a deceased candidate keeps all their votes in the count, reload and chronicle',()=>{
+  const v=V.create(1729,0);
+  while(v.tick<280) V.step(v);
+  v.gathering=null;
+  v.electionDue=true;
+  V.step(v);
+  const [id,b,c]=v.poll.candidates;
+  const p=V.person(v,id);
+  p.span=p.age+1;
+  v.poll.papers=v.gathering[4].map((voter,i)=>[voter,v.tick,i%6,i===0?b:i===1?c:id]);
+  const n=v.poll.papers.length;
+  while(v.tick<300) V.step(v);
+  assert.equal(V.person(v,id),undefined);
+  const copy=Share.unpack(Share.pack(v));
+  const rows=V.tally(copy);
+  assert.equal(rows[0].p.died,300);
+  assert.equal(rows[0].eligible,false);
+  assert.equal(rows[0].votes,n-2);
+  assert.equal(rows.reduce((sum,r)=>sum+r.votes,0),n);
+  while(copy.gathering[3]-copy.tick>13) V.step(copy);
+  assert.equal(copy.mayor,b);
+  const history=copy.news.filter(e=>e[1].includes(' in the election on '));
+  assert.deepEqual(history.map(e=>e[2]).sort(),[id,b,c].sort());
+  assert.ok(history.every(e=>e[3]===0));
+});
+
+test('a dance can be handed down by an actual guest after encouragement ends',()=>{
+  const v=V.create(6,0,2);
+  v.archive=new Chronicle(v);
+  v.people[0].wish=5;
+  while(!v.tradition && v.tick<1000) V.step(v);
+  assert.ok(v.tradition);
+  v.people[0].wish=0;
+  const [season,year,origin,heir]=v.tradition;
+  const memories=v.archive.entriesFor({life:origin});
+  assert.ok(memories.some(e=>e[2]===heir && e[4]===origin && e[1].includes('joined')));
+  const copy=Share.unpack(Share.pack(v));
+  while(!v.revival && v.tick<year*V.yearLength) {V.step(v);V.step(copy);}
+  assert.ok(v.revival && v.gathering[1]===heir);
+  assert.equal(V.seasonAt(v.tick),season);
+  assert.equal(Share.pack(v),Share.pack(copy));
+  assert.equal(Share.pack(Share.unpack(Share.pack(v))),Share.pack(v));
+  assert.ok(v.archive.entriesFor({life:heir}).some(e=>e[1].includes('revived') && e[4]===origin));
+});
+
+test('personal and cottage chronicles follow identities through ownership, vacant years and handovers',()=>{
+  const v=V.create(1729,0);
+  const book=v.archive=new Chronicle(v);
+  const [a,b]=v.people;
+  const cottage=a.home;
+  const deed=book.entriesFor({cottage}).find(e=>e[1].includes(' added a '));
+  assert.equal(deed[2],a.id);
+  book.record([0,'A birthday.',b.id,cottage,a.id]);
+  book.record([0,'An unrelated entry.',b.id,null]);
+  const lines=book.entriesFor({life:a.id});
+  assert.equal(lines.at(-1)[1],'A birthday.');
+  while (v.tick<60*V.yearLength) V.step(v);
+  for (const site of V.homes(v)) {
+    const rows=book.entriesFor({cottage:site.id});
+    const improvements=rows.filter(e=>e[1].includes(' added a '));
+    assert.ok(improvements.length<=3);
+    for (const entry of improvements) assert.ok(book.entriesFor({life:entry[2]}).includes(entry));
+  }
+  assert.ok(book.entriesFor({cottage}).includes(deed));
+  assert.ok([...book.chapters.values()].some(page=>page.rows.some(e=>e[1].includes('long quarrel'))));
+});
+
+test('old saves and individual archive pages change calendars without lengthening a journey',()=>{
+  const v=V.create(1);
+  for(let i=0;i<12;i++) V.step(v);
+  const state=JSON.parse(Share.pack(v)).slice(0,17);
+  const copy=Share.unpack(JSON.stringify(state));
+  assert.equal(copy.tick,60);
+  assert.equal(copy.people[0].arrive-copy.tick,v.people[0].arrive-v.tick);
+  const saved={village:new Chronicle(v).village,year:1,people:[],rows:[[5,'An early visit.',1,null,0]]};
+  const book=new Chronicle(copy,[saved]);
+  assert.equal(book.entriesFor({life:1})[0][0],25);
+  assert.equal(new Chronicle(copy,[...book.chapters.values()]).entriesFor({life:1})[0][0],25);
+});
+
+test('trees leave room for the full canopy beside the sail arc and axle on both plots',()=>{
+  for (const kind of [0,1,2]) {
+    const map=Land.make(1729,kind);
+    for (const id of [map.oldMill,map.newMill]) {
+      const {sweep,axle}=map.sites[id].rotor;
+      for (const b of [sweep,axle]) {
+        assert.equal(Land.treeHeight(map,b.x,b.z,5.7),0);
+        const h=Land.treeHeight(map,b.x+b.a*(b.rz+2),b.z+b.c*(b.rz+2),5.7);
+        assert.ok(h<=1.751);
+      }
+    }
+  }
+});
+
+test('lanes unfold with foundations, including infill across different founding settlements',()=>{
+  const layouts=new Set(), bends=new Set(), sizes=new Set();
+  let infill=false;
+  for(let seed=0;seed<30;seed++) {
+    const v=V.create(seed,0), m=v.map;
+    assert.equal(m.revision,4);
+    sizes.add(V.homes(v).length);
+    for (const site of V.homes(v)) assert.equal(v.people.filter(p=>p.home===site.id).length,3);
+    assert.ok(v.people.every(p=>p.parents.every(id=>V.relative(v,id).home===p.home)));
+    assert.equal(V.fields(v).length,3);
+    layouts.add(V.homes(v).map(s=>s.id).join());
+    bends.add(m.points[m.sites[m.outskirts+8].door].z.toFixed(1));
+    infill ||= m.sites.some(s=>s.type==='Cottage' && s.required && s.id<9);
+    const now=Land.openRoads(m,v.built);
+    const next=Land.openRoads(m,[...v.built,v.project.id]);
+    const grown=Land.openRoads(m,m.sites.map(s=>s.id));
+    assert.ok(next.every((open,i)=>open||!now[i]));
+    assert.ok(next.some((open,i)=>open&&!now[i]));
+    assert.ok(grown.filter(Boolean).length>next.filter(Boolean).length+20);
+    const copy=Share.unpack(Share.pack(v));
+    assert.deepEqual(next,Land.openRoads(copy.map,[...copy.built,copy.project.id]));
+  }
+  assert.deepEqual([...sizes].sort(),[4,5,6,7,8]);
+  assert.ok(infill && layouts.size>=12 && bends.size>=4);
+  const old=V.create(4,2,2);
+  assert.deepEqual(Share.unpack(Share.pack(old)).map.points,old.map.points);
 });
