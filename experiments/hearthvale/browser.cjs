@@ -40,7 +40,7 @@ async function run() {
         return route.abort();
       }
       const file=path.join(process.env.EXPERIMENT_OUTPUT || 'dist', 'index.html');
-      if (process.argv.includes('--neighbours') || process.argv.includes('--encourage')) return route.fulfill({
+      if (['--neighbours','--encourage','--square','--poll'].some(flag=>process.argv.includes(flag))) return route.fulfill({
         body:fs.readFileSync(file,'utf8')
           .replace('    return angle;', '    window.frameDetail={focus,people,radius,center,target,sight,t,v}; return angle;'),
         contentType:'text/html',
@@ -224,6 +224,11 @@ async function run() {
       find(()=>V.vows(v));
       await show('vows');
       assert.match(await page.innerText('#gathering'),/Wedding vows/);
+      const positions=await page.evaluate(()=>[...window.frameDetail.people.values()]
+        .filter(g=>g.userData.wedding && g.visible).map(g=>[g.position.x,g.position.z]));
+      assert.equal(positions.length,2);
+      assert.ok(positions[0][0]*positions[1][0]<0);
+      assert.ok(positions.every(([x,z])=>Math.hypot(x,z-0.22)<0.35));
       return;
     }
     if (process.argv.includes('--neighbours')) {
@@ -487,9 +492,12 @@ async function run() {
       return;
     }
     if (process.argv.includes('--poll')) {
-      const V=require('./src/village'), v=V.create();
+      const V=require('./src/village'), v=V.create(Number(process.env.VILLAGE_SEED || 1729),0);
+      const until=Number(process.env.VILLAGE_TICK || 0);
+      assert.ok(Number.isSafeInteger(until) && until>=0);
+      while(v.tick<until) V.step(v);
       for (const scene of ['vote','oath']) {
-        while (v.tick<700 && !(v.poll && (scene==='vote' ?
+        while (v.tick<until+900 && !(v.poll && (scene==='vote' ?
             v.poll.papers.some(p=>p[1]===v.tick && p[3]) : V.green(v).left===10))) V.step(v);
         assert.ok(v.poll);
         await visit(origin+'/'+await Share.encode(v));
@@ -498,6 +506,13 @@ async function run() {
         assert.match(await page.innerText('#body'),/ballots cast/);
         await shot(scene);
         if (scene==='oath') {
+          const guests=v.people.filter(p=>V.attending(v,p) && p.id!==v.mayor).map(p=>p.id);
+          assert.ok(guests.length>3);
+          const poses=await page.evaluate(ids=>ids.map(id=>{
+            const {spine,limbs}=window.frameDetail.people.get(id).userData;
+            return {bend:spine.rotation.x,raised:limbs.some(l=>l.shoulder.rotation.x< -1.9)};
+          }),guests);
+          assert.ok(poses.every(p=>p.bend<0.1) && poses.some(p=>p.raised));
           await click('[data-person="'+v.mayor+'"]');
           assert.match(await page.innerText('#job'),/Mayor/);
           await click('#follow');

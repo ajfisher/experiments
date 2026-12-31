@@ -837,6 +837,78 @@ test('harvest feasts seat the village with space for aisles and staged market ch
   assert.equal(Share.pack(Share.unpack(Share.pack(v))),Share.pack(v));
 });
 
+test('the walk from the eastern landmark reaches the aisle past the pasture fence',()=>{
+  for(const kind of [0,1,2]) {
+    const v=V.create(33,kind), {map}=v;
+    const [a,b]=v.people.filter(p=>p.partner).slice(0,2);
+    a.partner=b.id; b.partner=a.id;
+    const from=map.walks[1], route=map.routes[from][0];
+    const rails=map.rails.filter(r=>['Field','Pasture'].includes(map.sites[r.id].type));
+    for(let i=1;i<route.path.length;i++)
+      assert.ok(rails.every(r=>!Land.crosses(route.path[i-1],route.path[i],r,0.25)));
+    Object.assign(a,{from,to:0,depart:0,arrive:11,until:50});
+    Object.assign(b,{from:b.home,to:0,depart:0,arrive:5,until:50});
+    v.gathering=['Celebrating the wedding of',a.id,0,50,[a.id,b.id]];
+    const tracks=new Map(), avoid=q=>Land.keepClear(q,rails);
+    for(let frame=0;frame<27*12;frame++) {
+      const t=frame/12;
+      v.tick=Math.floor(t);
+      const pair=[a,b].map(p=>({...V.position(v,p,t),p,radius:0.25,previous:tracks.get(p.id)}));
+      pair.forEach(avoid);
+      V.steer(pair,avoid,rails,t);
+      for(const q of pair) {
+        const prev=q.previous;
+        if (!q.walk && prev) Land.detour(q,prev,rails);
+        const next=q.walk || V.advanceWalk(q,prev,t);
+        if (prev) assert.ok(Math.hypot(next.x-prev.x,next.z-prev.z)<0.22,'continuous approach');
+        tracks.set(q.p.id,next);
+        if (t>=15 && t<16) assert.ok(Math.hypot(next.x,next.z-2.35)<0.4);
+        if (V.vows(v)) assert.ok(Math.hypot(next.x,next.z-0.22)<0.35);
+      }
+      if (V.vows(v)) assert.ok(pair[0].x*pair[1].x<0);
+    }
+  }
+});
+
+test('spectators give way on the actual step and keep their new position',()=>{
+  const mover={x:1,z:0,previous:{x:-0.55,z:0,t:0},moving:true,priority:true};
+  const guest={x:0,z:0,previous:{x:0,z:0,t:0},spectator:true};
+  V.steer([mover,guest],()=>{},[],0.08);
+  assert.ok(guest.x>0.1 && guest.x-mover.x>=0.49);
+  const room=guest.x;
+  const settled={x:0,z:0,previous:guest.walk,spectator:true};
+  V.steer([settled],()=>{},[],0.16);
+  assert.equal(settled.x,room);
+});
+
+test('uninvited traffic stays outside weddings and elections even on a change of road',()=>{
+  const v=V.create(), m=v.map;
+  const p=v.people.find(p=>p.age>=18);
+  const trips=m.sites.filter(s=>s.id && s.door && m.routes[0][s.id].length>6);
+  const from=trips[0].id, to=trips.find(s=>m.routes[from][s.id].path.includes(m.points[0])).id;
+  for(const election of [false,true]) {
+    v.poll=election ? {papers:[],candidates:[]} : null;
+    v.gathering=[election ? 'Mayoral election' : 'Celebrating the wedding of',0,0,50,[]];
+    let prev, passing=0, depart=5;
+    for(const [start,end] of [[from,to],[to,0],[0,from]]) {
+      Object.assign(p,{from:start,to:end,depart,arrive:depart+12,until:depart+13});
+      for(let i=0;i<144;i++) {
+        const t=depart+i/12;
+        v.tick=Math.floor(t);
+        const q=V.position(v,p,t);
+        q.previous=prev;
+        V.steer([q],()=>{},[],t);
+        prev=q.walk || V.advanceWalk(q,prev,t);
+        const radius=Math.hypot(q.x,q.z);
+        assert.ok(radius>=(election ? 3.8 : 3.6));
+        if (radius<4) passing++;
+      }
+      depart+=12;
+    }
+    assert.ok(passing>10);
+  }
+});
+
 test('wedding guests approach around the outside without crossing the couple', () => {
   const v=V.create();
   let arrivals=0;

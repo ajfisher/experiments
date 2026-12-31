@@ -242,5 +242,5 @@ const Trades = (() => {
       data.kit.act(time+p.id,mode.watch);
     } else if (mode.oars && mode.boat.board===1 && !mode.boat.net) row(g,mode.oars);
   }
-  return {station,animate};
+  return {station,animate,grip};
 })();

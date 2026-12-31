@@ -687,7 +687,10 @@ const Land = (() => {
     const lane = node(9.79, -5.05, approachLane);
     plot('Brewhouse', 9.62, -7.19, lane, 24, 0.1);
     const meadow = node(11.45, -4.83, lane);
-    plot('Pasture', 12.15, -7.45, meadow, 26, -0.14);
+    // Leave room for both walking lanes on the turn back from the
+    // eastern landmark. The old pasture rail crossed the path here,
+    // trapping pedestrians against the corner of the field.
+    plot('Pasture', 12.15, -8.86, meadow, 26, -0.14);
     // Move the junction and both gateposts with each field. Offsetting
     // a field alone leaves a diagonal public path across the crop rows.
     for (const s of sites.filter(s=>s.type==='Field')) {
@@ -717,7 +720,7 @@ const Land = (() => {
     const trail = node(17.38, 7.16, stableGate);
     const stile = node(16.91, 11.65, trail);
     const walks = [];
-    for (const [x,z,near,angle] of [[14.25,14.15,stile,Math.PI],[16.6,-8.47,node(13.02,-6.91,meadow),-0.29]]) {
+    for (const [x,z,near,angle] of [[14.25,14.15,stile,Math.PI],[16.6,-8.86,node(13.02,-7.04,meadow),-0.29]]) {
       const i = walks.length;
       walks.push(sites.length);
       plot('Landmark',x,z,near,0,angle);

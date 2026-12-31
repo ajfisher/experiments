@@ -606,7 +606,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         pos.x += (stall.x + (selling ? (v.map.square ? -1.08 : 1.08) : (p.id%3-1)*0.44) - pos.x)*mix;
         pos.z += (stall.z + (selling ? -0.18 : -0.96) - pos.z)*mix;
       }
-      if (pos.basket && p.to === 0 && !pos.moving && !V.attending(v, p)) {
+      if (layout.market===1 && pos.basket && p.to === 0 && !pos.moving && !V.attending(v, p)) {
         const stall = v.map.stalls[lot ?? order[1]];
         const mix = clamp(Math.min(t - p.arrive, p.until - t), 0, 1);
         pos.stall = stall;
@@ -631,15 +631,16 @@ function valleyView(canvas, onPick, onPan, onMove) {
       if (!pos.horse) Land.keepClear(pos,barriers);
     };
     crowd.forEach(avoid);
-    V.separate(crowd,avoid);
+    if (v.poll || V.weddingPhase(v)) V.steer(crowd,avoid,fixed,t);
+    else V.separate(crowd,avoid);
     for (const p of v.people) {
       const g = people.get(p.id);
       if (!g) continue;
       const pos=offsets.get(p.id);
       // A smoothed step must not cut a corner of the bridleway or
       // interpolate a pedestrian back through the moving horse.
-      if (!pos.horse && pos.previous && t>pos.previous.t) Land.detour(pos,pos.previous,fixed);
-      const walk=V.advanceWalk(pos,pos.horse ? null : g.userData.walk,t);
+      if (!pos.walk && !pos.horse && pos.previous && t>pos.previous.t) Land.detour(pos,pos.previous,fixed);
+      const walk=pos.walk || V.advanceWalk(pos,pos.horse ? null : g.userData.walk,t);
       if (!pos.horse) {
         Land.keepClear(pos,fixed);
         if (horseBox) Land.keepClear(pos,[horseBox]);

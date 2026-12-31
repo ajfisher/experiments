@@ -19,6 +19,7 @@ test:
 
 check-dist: dist portable
 	$(guard) focused node browser.cjs --square
+	$(guard) focused node browser.cjs --poll
 	$(guard) focused node browser.cjs --neighbours
 	$(guard) focused node browser.cjs
 

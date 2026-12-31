@@ -92,6 +92,27 @@ test('watching keeps the current animal in place and continues across quiet inte
   }
 });
 
+test('election applause brings palms together, raises hands and leaves the mayor upright',()=>{
+  const pose=(id,trait,winner=false)=>{
+    const p={...adult,id,trait};
+    const g=Models.citizen(p,material,'Farmer');
+    const {limbs,spine}=g.userData;
+    const samples=[];
+    for(let i=0;i<60;i++) {
+      Models.animate(g,p,i/30,{oath:0.3+i/140,winner});
+      assert.ok(Math.abs(spine.rotation.x)<0.1,'no ceremonial bow');
+      const [a,b]=limbs.map(palm);
+      samples.push({gap:a.distanceTo(b),height:Math.max(a.y,b.y)});
+    }
+    return samples;
+  };
+  const claps=pose(4,1), other=pose(5,2), cheers=pose(3,0), mayor=pose(3,0,true);
+  assert.ok(claps.filter(({gap})=>gap<0.05).length>=4);
+  assert.ok(claps.some(({gap},i)=>gap>0.29 && other[i].gap<0.12));
+  assert.ok(cheers.some(({height})=>height>0.84));
+  assert.ok(mayor.every(({gap,height})=>gap>0.2 && height<0.83));
+});
+
 test('sheep, cattle and horses bend their legs without losing hoof contact',()=>{
   const turf=(x,z)=>0.12*x-0.16*z;
   for (const kind of ['horse','cow','sheep']) {

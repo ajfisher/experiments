@@ -124,14 +124,17 @@ The square stays even if the population falls. An older village already
 at 50 or more makes the change on the first tick after resuming.
 
 For weddings, the guests hurry to the square. The couple waits until the
-party has arrived before walking the aisle together. The vows go into
+party has arrived before walking the aisle together. Passers-by take the
+outside path while guests make room for one another. The vows go into
 the chronicle, then come dancing and a supper. Watch the dance
 circle for side steps, skips, turns and heel flicks. Every third autumn,
 if stores permit and the green is free, neighbours hold a harvest feast.
 The green can seat up to 48. In Years 50, 100 and every 50 years after,
 the whole village is invited to dance around a ribboned maypole for
 Founding Day. Every six years, adults elect a mayor from among their
-neighbours. Select the green to see ballots being counted, then look for
+neighbours. New weddings leave the three seasons before an election free.
+Voters approach the chest from both sides and clap or cheer for the new
+mayor. Select the green to see ballots being counted, then look for
 the winner’s red robe and chain. Any gathering underway finishes first.
 
 Descendants sometimes visit an ancestor’s grave. The parish opens a second churchyard after twelve burials, then

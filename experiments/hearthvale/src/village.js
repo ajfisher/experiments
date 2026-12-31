@@ -202,9 +202,9 @@ const Village = ((land) => {
     gather(v, 'Celebrating the wedding of', a, 0);
   }
   function canMarry(v, a, b) {
-    // A full wedding with distant guests can use the square for a year.
-    // Leave the anniversary free rather than holding up Founding Day.
-    if (yearAt(v.tick)%50===49 || v.foundingDue) return false;
+    // Distant guests can keep the square busy for more than a year.
+    // Leave time for a procession and supper before civic gatherings.
+    if (untilElection(v.tick)<=45 || yearAt(v.tick)%50===49 || v.foundingDue) return false;
     if (
       a.age < 18 ||
       b.age < 18 ||
@@ -430,6 +430,9 @@ const Village = ((land) => {
   const founding = v=>v.gathering?.[0]==='Founding Day';
   const festivalLength=44;
   const pollLength=52;
+  // The second season of every sixth year, starting with Year 6.
+  const electionPeriod=6*60, firstElection=5*60+15;
+  const untilElection=t=>(firstElection+electionPeriod-t%electionPeriod)%electionPeriod;
   // Each adult can vote once. Familiarity, affection and shared work
   // influence the vote. The private draw also breaks ties reproducibly.
   function startPoll(v) {
@@ -449,6 +452,18 @@ const Village = ((land) => {
       p:person(v,id),votes:v.poll.papers.filter(row=>row[3]===id).length,
     })).filter(row=>row.p).sort((a,b)=>b.votes-a.votes);
   }
+  // Leave the space in front of the ballot chest open. Fill successive
+  // arcs at about a shoulder's width, even for a town of a hundred.
+  function pollSpot(index,count) {
+    let places=17, r=1.57;
+    while (index>=places) {
+      index-=places; count-=places;
+      places+=6; r+=0.535;
+    }
+    const a=(index+0.37)*2*Math.PI/Math.min(count,places);
+    return {x:r*Math.sin(a),z:r*Math.cos(a)};
+  }
+  const ballotPlace=slot=>({x:(slot%3-1)*0.65,z:slot<3 ? 0.57 : -0.57});
   function ballot(v,p,t) {
     const paper=v.poll?.papers.find(row=>row[0]===p.id);
     if (!paper) return null;
@@ -456,7 +471,7 @@ const Village = ((land) => {
     const d=t-cast;
     if (d< -3 || d>2) return null;
     const f=ease(Math.min((d+3)/2.35,(2-d)/1.65));
-    return {x:(slot%3-1)*0.65,z:slot<3 ? 0.57 : -0.57,
+    return {...ballotPlace(slot),
       approach:f*f*(3-2*f),reach:ease(1-Math.abs(d)*1.7),d};
   }
   function conductPoll(v) {
@@ -465,11 +480,23 @@ const Village = ((land) => {
     // Six places at the ballot chest. Give each wave time to come
     // forward, put the papers through the slots and step away.
     if (left<=48 && left>=18 && left%2===0) {
-      let slot=0;
-      for (const p of v.people) {
-        if (p.age<18 || !attending(v,p) || papers.some(row=>row[0]===p.id)) continue;
-        papers.push([p.id,v.tick+3,slot++,0]);
-        if (slot===6) break;
+      // Draw a wave from each side, keeping left-to-right order. A voter
+      // shouldn't have to cut through the chest or the next line to vote.
+      const ids=v.gathering[4];
+      const ready=v.people.filter(p=>p.age>=18 && attending(v,p) && !papers.some(row=>row[0]===p.id))
+        .map(p=>({id:p.id,...pollSpot(ids.indexOf(p.id),ids.length)}));
+      const sides=[ready.filter(p=>p.z>0),ready.filter(p=>p.z<=0)];
+      for (const [side,line] of sides.entries()) {
+        const row=line.splice(0,3);
+        // Use vacant slots on the far side if the remaining waves would
+        // otherwise leave someone behind.
+        const other=sides[1-side], capacity=3*((left-18)/2+1-side);
+        if (other.length>capacity) row.push(...other.splice(0,Math.min(3-row.length,other.length-capacity)));
+        row.sort((a,b)=>a.x-b.x);
+        for (const [i,p] of row.entries()) {
+          const offset=row.length===3 ? i : row.length===2 ? 2*i : Math.round(1+Math.max(-1,Math.min(1,p.x)));
+          papers.push([p.id,v.tick+3,side*3+offset,0]);
+        }
       }
     }
     for (const paper of papers) if (paper[1]===v.tick) {
@@ -555,14 +582,19 @@ const Village = ((land) => {
     const layout=green(v);
     for (let i=start;i<ids.length;i++) {
       const slot=wedding(v) ? weddingSpot(v,party[i],v.tick+9) :
-        v.poll ? festivalSpot(i+24,ids.length+24,0) : founding(v) ? festivalSpot(i,ids.length,0) : feast(v) ? chairAt(layout,i) : {x:Math.sin(i*2*Math.PI/ids.length),z:Math.cos(i*2*Math.PI/ids.length)};
-      open.push({i,angle:bearing(slot)});
+        v.poll ? pollSpot(i,ids.length) : founding(v) ? festivalSpot(i,ids.length,0) : feast(v) ? chairAt(layout,i) : {x:Math.sin(i*2*Math.PI/ids.length),z:Math.cos(i*2*Math.PI/ids.length)};
+      open.push({i,angle:bearing(slot),radius:Math.hypot(slot.x,slot.z)});
     }
     const lane=p=>v.map.routes[p.to || p.from][0].path;
-    const order=party.slice(start).sort((a,b)=>a.arrive-b.arrive);
+    // The current walk may lead away from the square. Include the trip
+    // back so early arrivals can fill the inside, close to their own lane.
+    const audience=wedding(v) || v.poll;
+    const eta=p=>audience ? Math.max(v.tick,p.arrive)+v.map.routes[p.to][0].length/1.65 : p.arrive;
+    const order=party.slice(start).sort((a,b)=>eta(a)-eta(b));
     for (const p of order) {
       const a=bearing(lane(p).at(-2) || v.map.sites[p.home]);
-      open.sort((b,c)=>Math.cos(c.angle-a)-Math.cos(b.angle-a));
+      const cost=q=>1-Math.cos(q.angle-a)+(audience ? 0.31*q.radius : 0);
+      open.sort((b,c)=>cost(b)-cost(c));
       ids[open.shift().i]=p.id;
     }
   }
@@ -606,11 +638,16 @@ const Village = ((land) => {
     const ids = v.gathering[4], index = ids.indexOf(p.id);
     const couple = newlywed(v, p);
     const n = Math.max(1, ids.length - 2);
-    const j = Math.max(0, index - 2);
-    const row = Math.floor(j/12);
+    // Shorter inner arcs have fewer openings, leaving room for the
+    // arch and keeping the two sides of the aisle equally accessible.
+    let j=Math.max(0,index-2), row=0, remaining=n;
+    for (const places of [8,11,14]) {
+      if (j<places) break;
+      j-=places; remaining-=places; row++;
+    }
     const side = p.id === v.gathering[1] ? -1 : 1;
-    const a = 2 * Math.PI * (j%12) / Math.min(12, n-row*12);
-    const r = 1.12 + row*0.47;
+    const a=2*Math.PI*(j+0.5)/Math.min(8+3*row,remaining);
+    const r=1.28+row*0.51;
     const left = v.gathering[3] - t;
     const mix = Math.max(0, Math.min(1, (left-29) / 5));
     // Leave a south-facing aisle between the two banks of guests.
@@ -619,9 +656,10 @@ const Village = ((land) => {
     let x = couple ? side*0.31 : r*Math.sin(walk);
     let z = couple ? 0.22+mix*2.13 : r*Math.cos(walk);
     if (left <= 22) {
-      const turn = (22 - Math.max(17,left)) * 0.63;
-      const dance = (couple ? side * Math.PI/2 : a) + (row % 2 ? -turn : turn);
-      const radius = couple ? 0.45 : r;
+      const beat=22-Math.max(17,left);
+      const turn=beat*0.63;
+      const dance=(couple ? side*Math.PI/2 : turnTo(walk,a,ease(beat/1.5))) + (row%2 ? -turn : turn);
+      const radius=couple ? 0.45 : r;
       x = radius*Math.sin(dance);
       z = radius*Math.cos(dance);
     }
@@ -1469,7 +1507,7 @@ const Village = ((land) => {
       const party=v.people.filter(p=>invited(v,p));
       // Freeze the event clock at the aisle until both partners and the
       // remaining guests have reached it. Keep the deadline in the save.
-      if (party.some(p=>!attending(v,p) || p.arrive+2>v.tick)) {
+      if (party.some(p=>!attending(v,p) || p.arrive+(newlywed(v,p) ? 4 : 2)>v.tick)) {
         const finish=++v.gathering[3];
         for(const p of party) if(p.to===0) p.until=Math.max(finish,p.until);
       }
@@ -1485,7 +1523,7 @@ const Village = ((land) => {
       v.gathering=null;
       delete v.poll;
     }
-    if (v.tick%60===15 && yearAt(v.tick)%6===0) v.electionDue=true;
+    if (untilElection(v.tick)===0) v.electionDue=true;
     // Honour a gathering already in progress, even across a save/reload.
     if (v.tick%60===0 && yearAt(v.tick)%50===0) v.foundingDue=true;
     if (v.foundingDue && !v.gathering) {
@@ -1667,7 +1705,10 @@ const Village = ((land) => {
           const d = Math.hypot(dx,dz);
           const u = d ? dx/d : Math.cos(i*2.4+j);
           const w = d ? dz/d : Math.sin(i*2.4+j);
-          const f = a.horse ? 0 : b.horse ? 1 : pass >= 4 || a.moving === b.moving ? 0.5 : a.moving ? 0.83 : 0.17;
+          const f = a.horse || a.aisle ? 0 : b.horse || b.aisle ? 1 :
+            a.priority!==b.priority ? (a.priority ? 0.05 : 0.95) :
+            a.spectator!==b.spectator ? (a.spectator ? 0.68 : 0.32) :
+            pass>=4 || a.moving===b.moving ? 0.5 : a.moving ? 0.83 : 0.17;
           const push = gap-d+0.002;
           a.x += u*push*f; a.z += w*push*f;
           b.x -= u*push*(1-f); b.z -= w*push*(1-f);
@@ -1676,6 +1717,78 @@ const Village = ((land) => {
       }
       if (constrain) for (const p of crowd) constrain(p);
       if (!changed) break;
+    }
+  }
+  // Resolve the next footstep, not just the eventual destinations. Otherwise
+  // two perfectly clear destinations can still put walkers through each other.
+  // This history belongs to the view, never the saved simulation.
+  function steer(crowd,constrain,fixed,t) {
+    for (const a of crowd) {
+      const prev=a.previous, dt=t-prev?.t;
+      if (a.horse || (Math.hypot(a.x,a.z)>5.5 &&
+          !(a.perimeter && dt<0.5 && Math.hypot(prev.x,prev.z)<5.5))) continue;
+      a.nearby=true;
+      // The pair shares a choreographed path from the aisle to the arch.
+      // A late frame or an old detour must never hold one partner back.
+      if (a.aisle || !(dt>=0 && dt<0.5)) continue;
+      a.limit=dt*2.55;
+      if (a.perimeter && Math.hypot(prev.x,prev.z)>1) {
+        // Changing roads on a new errand mustn't cut a chord through the
+        // audience. Lead the walker along the shorter arc instead.
+        const start=bearing(prev);
+        const turn=turnTo(start,bearing(a),1)-start;
+        if (Math.abs(turn)>0.28) {
+          const angle=start+Math.sign(turn)*0.28;
+          a.x=a.perimeter*Math.sin(angle); a.z=a.perimeter*Math.cos(angle);
+        }
+      }
+      if (dt) land.detour(a,prev,fixed);
+      const dx=a.x-prev.x, dz=a.z-prev.z, distance=Math.hypot(dx,dz);
+      // Leave a little slack. Once someone makes room for a neighbour they
+      // can stay there, instead of constantly pushing back into the gap.
+      const slack=a.spectator ? 0.21 : 0;
+      const move=Math.min(a.limit,Math.max(0,distance-slack)*(1-Math.exp(-dt*(slack ? 5 : 18))));
+      const scale=distance ? move/distance : 0;
+      // Carry a little of the last stride through a change of direction.
+      // Give a walker time to brake rather than spinning on the spot.
+      const coast=move && prev.vx!=null && !a.priority && !a.spectator && !a.voting
+        ? Math.exp(-dt*12)*ease(distance/0.18) : 0;
+      a.x=prev.x+dx*scale*(1-coast)+(prev.vx||0)*dt*coast;
+      a.z=prev.z+dz*scale*(1-coast)+(prev.vz||0)*dt*coast;
+    }
+    separate(crowd,a=>{
+      if (a.perimeter) {
+        const r=Math.hypot(a.x,a.z);
+        if (r>0 && r<a.perimeter) {
+          a.x*=a.perimeter/r; a.z*=a.perimeter/r;
+        }
+      }
+      if (a.limit!=null) {
+        const prev=a.previous, dx=a.x-prev.x, dz=a.z-prev.z;
+        const distance=Math.hypot(dx,dz);
+        if (distance>a.limit) {
+          a.x=prev.x+dx*a.limit/distance; a.z=prev.z+dz*a.limit/distance;
+        }
+      }
+      constrain(a);
+    });
+    for (const a of crowd) if (a.nearby) {
+      const prev=a.previous;
+      const dx=a.x-prev?.x, dz=a.z-prev?.z;
+      const step=prev ? Math.hypot(dx,dz) : 0;
+      if (a.aisle && a.moving) {
+        a.heading=Math.PI;
+      } else if (a.limit===0) {
+        a.heading=prev.heading; a.moving=prev.moving;
+      } else if (a.limit && step>(t-prev.t)*0.26) {
+        a.moving=true;
+        a.heading=Math.atan2(dx,dz);
+      }
+      a.walk={x:a.x,z:a.z,t,heading:a.heading,moving:a.moving,travel:(prev?.travel||0)+step};
+      if (a.limit) {
+        a.walk.vx=dx/(t-prev.t);
+        a.walk.vz=dz/(t-prev.t);
+      }
     }
   }
   function position(v, p, t) {
@@ -1776,6 +1889,7 @@ const Village = ((land) => {
         angle = s.angle + (repair ? side * 0.347 : Math.PI);
       }
     }
+    let spectator=false, priority=false, aisle=false, voting=false, perimeter=0;
     if (v.gathering?.[2]===0) {
       const ids=v.gathering[4], index=ids.indexOf(p.id);
       const layout=green(v,t), tableTime=feast(v) || (wedding(v) && layout.left<=17);
@@ -1791,9 +1905,17 @@ const Village = ((land) => {
         // opening instead of cutting across the other dancers or vows.
         const guest=()=>{
           const phase=2*Math.PI*index/ids.length+age*0.69;
-          const dest=v.poll ? festivalSpot(index+24,ids.length+24,0) :
+          const dest=v.poll ? pollSpot(index,ids.length) :
             founding(v) ? festivalSpot(index,ids.length,age) :
             wedding(v)?weddingSpot(v,p,t):{x:Math.sin(phase),z:Math.cos(phase)};
+          if ((wedding(v) && layout.left>22) || v.poll) {
+            const join=ease(Math.min(elapsed+1.75,age)/2.65);
+            // Follow the rim to the near side of the group before turning
+            // in. Let people settle a little either side of their opening.
+            const theta=turnTo(outside,bearing(dest),ease(join*1.54));
+            const r=3.42+(Math.hypot(dest.x,dest.z)-3.42)*ease((join-0.38)/0.62);
+            return {x:r*Math.sin(theta),z:r*Math.cos(theta)};
+          }
           const join=ease(Math.min(elapsed+1.7,age)/2.65);
           const theta=turnTo(outside,bearing(dest),join);
           const r=3.32+(Math.hypot(dest.x,dest.z)-3.32)*join;
@@ -1817,19 +1939,61 @@ const Village = ((land) => {
           dest=guest();
           moving=elapsed<1.2 || (newlywed(v,p) && weddingPhase(v)==='Procession');
         }
+        if (wedding(v) && layout.left>22) {
+          priority=newlywed(v,p);
+          aisle=priority && layout.left<=34;
+          spectator=!priority && !moving;
+        }
         if (v.poll) {
           const vote=ballot(v,p,t);
-          const takingOffice=layout.ceremony && p.id===v.mayor;
+          voting=!!vote;
+          const takingOffice=layout.left<=13 && p.id===v.mayor;
           if (vote || takingOffice) {
             const mix=vote ? vote.approach : ease((13-layout.left)/1.9);
-            dest.x+=((vote?.x ?? 0)-dest.x)*mix;
-            dest.z+=((vote?.z ?? 0.83)-dest.z)*mix;
+            const goal=vote || {x:0,z:0.83};
+            // Round the end of the ballot chest when the near side is full.
+            const crossing=goal.z*dest.z<0;
+            if (crossing) {
+              const side=Math.sign(dest.x || goal.x || 1);
+              const around=4*mix*(1-mix);
+              dest.x+=side*(1.39-Math.abs(dest.x))*around;
+              dest.x+=(goal.x-dest.x)*ease((mix-0.52)/0.48);
+            } else dest.x+=(goal.x-dest.x)*mix;
+            dest.z+=(goal.z-dest.z)*mix;
+            if (vote && !crossing) {
+              // Fan out on the approach and return. Sliding along the
+              // chest would block the adjacent slot and the next voter.
+              const bow=4*mix*(1-mix);
+              dest.z+=Math.sign(goal.z)*0.82*bow;
+            }
+            priority=mix>0.45 && (!vote || vote.d<0.4);
             moving=mix<1;
-          }
+          } else spectator=!moving;
         }
         angle=Math.atan2(dest.x-x,dest.z-z);
-        const blend=(elapsed>=0?1:enter)*depart*ease(age/1.6);
+        const joining=(v.poll || wedding(v)) && !tableTime;
+        const blend=(joining || elapsed>=0 ? 1 : enter)*depart*ease(age/1.6);
         x+=(dest.x-x)*blend; z+=(dest.z-z)*blend;
+      } else if ((wedding(v) || v.poll) && p.exit==null) {
+        // This trip isn't joining the event. Both through traffic and
+        // callers to the closed market keep outside the last row.
+        const r=v.poll ? 3.94 : 3.74;
+        const f=ease(Math.min(layout.age,layout.left)/2.6);
+        perimeter=r*f;
+        let theta=near>0.01 ? Math.atan2(x,z) : p.id*2.4;
+        if (atGate && near<4.6) {
+          const before=route.path[mid-1] || route.path[mid+1];
+          const after=route.path[mid+1] || before;
+          if (before) {
+            const along=a===origin ? left : left-Math.hypot(b.x-a.x,b.z-a.z);
+            const arc=turnTo(bearing(before),bearing(after),ease(0.5+along/(2*r)));
+            theta=turnTo(theta,arc,f*ease((4.6-near)/0.8));
+          }
+        }
+        if (near<4.6) {
+          const distance=Math.max(near,perimeter);
+          x=distance*Math.sin(theta); z=distance*Math.cos(theta);
+        }
       } else if (atGate && near<3.49 && !horse) {
         // Passing traffic takes the perimeter of the green.
         const before=route.path[mid-1] || route.path[mid+1];
@@ -1890,7 +2054,7 @@ const Village = ((land) => {
     const px = Math.abs(z - edge.bz) < 0.96 ? Math.max(edge.end + 0.09, x) : x;
     const pace=t<p.arrive && !(v.gathering?.[2]===0 && Math.hypot(x,z)<3.5)
       ? route.length/(p.arrive-p.depart) : 0;
-    return { work, study, x: px, z, y: v.map.ground(px, z), angle, moving, pace, running:pace>1.7 };
+    return { work, study, x: px, z, y: v.map.ground(px, z), angle, moving, pace, running:pace>1.7, spectator, priority, aisle, voting, perimeter };
   }
   return {
     first,
@@ -1920,7 +2084,7 @@ const Village = ((land) => {
     stone,
     graveAt, epitaph,
     attending,
-    registerLimit, restoreMill, openSquare, lesson, recess, yardDuty, gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
+    registerLimit, restoreMill, openSquare, lesson, recess, yardDuty, gardenVisit, threshold, yieldToHorse, separate, steer, advanceWalk, walkFacing, playmate, journey,
     step,
     position,
     person,

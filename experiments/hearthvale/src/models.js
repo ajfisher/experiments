@@ -2006,7 +2006,14 @@ const Models = (() => {
     spine.rotation.x = bend + 0.017 * sin(beat * 0.47);
     if (p.age >= 65) spine.rotation.x += 0.061;
     if (vote) spine.rotation.x+=vote.reach*0.63;
-    if (oath) spine.rotation.x+=0.23*sin(PI*oath);
+    // Some neighbours cheer with one or both hands raised. The others
+    // clap in their own time. Fade in as the mayor comes forward.
+    const applause=oath && !mode.winner ? Math.max(0,Math.min(1,
+      (oath-0.025*(p.id%7))*7,(1-oath)*9)) : 0;
+    const cheer=applause && (p.id%3===0 || (p.trait===0 && p.id%2===1));
+    const clap=applause && !cheer;
+    const rhythm=time*(12+0.87*(p.id%6))+p.id*2.4;
+    if (oath) spine.rotation.x=0.025-0.065*applause;
     spine.scale.y = 1 + 0.011 * sin(time * 2.7 + p.id);
     spine.rotation.y = walk ? -stride * 0.204 : dance ? sway * 0.32 : working ? -0.28 * pull : 0;
     spine.rotation.z = dance ? 0.157 * sway : walk ? -0.087*weight : lean;
@@ -2019,6 +2026,7 @@ const Models = (() => {
           : casting
             ? 0.12
             : 0.032 * sway;
+    if (applause) head.rotation.x-=applause*(cheer ? 0.14 : 0.045);
     head.rotation.z = -spine.rotation.z * 0.67;
     head.rotation.y = moving ? -(spine.rotation.y+pelvis.rotation.y) * 0.75+0.108*sin(0.25*beat) : casting ? 0 : 0.24 * sin(0.37 * beat);
     g.userData.basket.visible = !!mode.basket;
@@ -2104,10 +2112,15 @@ const Models = (() => {
         shoulder.rotation.z=0.12;
         elbow.rotation.x=-0.56+0.44*vote.reach;
       }
-      if (oath) {
-        shoulder.rotation.z=side*(mode.winner ? 0.26 : 0.6);
-        shoulder.rotation.x=mode.winner ? (side===1 ? -1.72 : -0.08) : -1.57+0.32*sin(time*5+p.id);
-        elbow.rotation.x=mode.winner ? -0.84 : -0.71;
+      if (oath && mode.winner) {
+        shoulder.rotation.z=side*0.26;
+        shoulder.rotation.x=side===1 ? -1.72 : -0.08;
+        elbow.rotation.x=-0.84;
+      } else if (cheer && (p.id%4===0 || side===(p.id%2 ? 1 : -1))) {
+        const wave=sin(rhythm*0.37+side*0.58);
+        shoulder.rotation.z+=side*applause*(0.24+wave*0.16);
+        shoulder.rotation.x-=applause*(2.26+0.24*wave);
+        elbow.rotation.x-=applause*(0.47+0.13*wave);
       }
       if (figure) {
         const {style,accent,energy,lead}=figure;
@@ -2255,6 +2268,17 @@ const Models = (() => {
         dance ? 0.3*cos(beat-0.5)*side : chatting ? 0.26*sin(beat+side) : 0.055;
       wrist.rotation.z=free ? -side*(0.097+0.062*sin(beat*0.7)) : 0;
       wrist.rotation.y=free && chatting ? side*(0.61+0.29*sway) : 0;
+    }
+    if (clap) {
+      // Target the palms together, not two independent arm swings. Keep
+      // their contact point in front of the chest across different builds.
+      const open=(1-cos(rhythm))*0.5;
+      for (const {side,wrist} of limbs) {
+        const target=new T.Vector3(side*(0.018+0.144*open),
+          0.625+0.035*sin(rhythm*0.51),0.216-0.044*open);
+        if (applause<1) target.lerp(g.worldToLocal(wrist.localToWorld(new T.Vector3(0,-0.03,0))),1-applause);
+        Trades.grip(g,side,target);
+      }
     }
     if (working) {
       // Keep the supporting boot on the soil throughout the crouch.
