@@ -26,8 +26,9 @@ const Share = ((land, sim) => {
         return [h.built, h.keeper, h.improved, h.changed, ...(h.vacant==null ? [] : [h.vacant])];
       }),
       [v.stock, v.baskets, v.ride],
-      ...(v.register?.length || v.mayor || v.poll || v.electionDue || v.foundingDue ? [[
+      ...(v.register?.length || v.mayor || v.poll || v.electionDue || v.foundingDue || v.map.square ? [[
         v.mayor||0, v.electionDue?1:0, v.foundingDue?1:0, v.poll ? [v.poll.candidates,v.poll.papers] : null,
+        ...(v.map.square ? [v.map.square] : []),
       ]] : []),
       ...(v.register?.length ? [v.register.map(p=>memorialKeys.map(k=>p[k]))] : []),
     ]);
@@ -194,7 +195,11 @@ const Share = ((land, sim) => {
     }
     if (state.length>=16) {
       const civic=state[15];
-      check(Array.isArray(civic) && civic.length===4);
+      check(Array.isArray(civic) && (civic.length===4 || civic.length===5));
+      if (civic.length===5) {
+        check(int(civic[4],tick,1));
+        sim.openSquare(v,civic[4]);
+      }
       const [mayor,due,founding,poll]=civic;
       check(int(mayor,next-1) && (!mayor || sim.person(v,mayor)?.age>=18) && int(due,1) && int(founding,1));
       if (mayor) v.mayor=mayor;

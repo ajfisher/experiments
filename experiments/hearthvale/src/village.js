@@ -10,8 +10,10 @@ const Village = ((land) => {
   const traits = ['Outgoing', 'Diligent', 'Reflective'];
   const wishes = [
     'Their own way', 'Seek company', 'Lend a hand', 'Find quiet',
-    'Go fishing', 'Start an impromptu celebration', 'Take a country walk',
+    'Go fishing', 'Start an impromptu celebration', 'Take a country walk', 'Go to work',
   ];
+  // Append new wishes to preserve the numeric values in existing share links.
+  const workWish=wishes.indexOf('Go to work');
   const hasRod = (v, p) => p.job === v.map.fishing || p.wish === 4;
   // Personal tastes use their own stream so dressing a resident never
   // advances the village simulation or binds a cut to a given name.
@@ -197,10 +199,12 @@ const Village = ((land) => {
   function marry(v,a,b) {
     a.partner = b.id;
     b.partner = a.id;
-    note(v, name(a) + ' and ' + name(b) + ' wed at the Market green.', a.id, 0, b.id);
     gather(v, 'Celebrating the wedding of', a, 0);
   }
   function canMarry(v, a, b) {
+    // A full wedding with distant guests can use the square for a year.
+    // Leave the anniversary free rather than holding up Founding Day.
+    if (yearAt(v.tick)%50===49 || v.foundingDue) return false;
     if (
       a.age < 18 ||
       b.age < 18 ||
@@ -438,7 +442,7 @@ const Village = ((land) => {
       .sort((a,b)=>b[1]-a[1]).slice(0,3).map(row=>row[0]);
     v.poll={candidates,papers:[]};
     gather(v,'Mayoral election',null,0);
-    note(v,'The villagers opened the ballot for mayor on the Market green.',0,0);
+    note(v,'The villagers opened the ballot for mayor on the '+v.map.sites[0].label+'.',0,0);
   }
   function tally(v) {
     return v.poll.candidates.map(id=>({
@@ -489,7 +493,7 @@ const Village = ((land) => {
       }
       v.mayor=winner.p.id;
       note(v,name(winner.p)+' was elected mayor with '+winner.votes+
-        (winner.votes===1?' vote':' votes')+' on the Market green.',v.mayor,0);
+        (winner.votes===1?' vote':' votes')+' on the '+v.map.sites[0].label+'.',v.mayor,0);
     }
   }
   function anniversary(v) {
@@ -565,7 +569,7 @@ const Village = ((land) => {
   function weddingPhase(v) {
     if (!wedding(v)) return '';
     const left = v.gathering[3] - v.tick;
-    return left > 29 ? 'Procession' : left > 22 ? 'Wedding vows' : left > 15 ? 'Wedding dance' : 'Wedding supper';
+    return left > 34 ? 'Gathering' : left > 29 ? 'Procession' : left > 22 ? 'Wedding vows' : left > 15 ? 'Wedding dance' : 'Wedding supper';
   }
   // Moving around the circle is part of the dance. Crowd steering can
   // change a dancer's velocity without turning that step into a walk.
@@ -609,7 +613,9 @@ const Village = ((land) => {
     const r = 1.12 + row*0.47;
     const left = v.gathering[3] - t;
     const mix = Math.max(0, Math.min(1, (left-29) / 5));
-    const walk = a + mix * 0.74;
+    // Leave a south-facing aisle between the two banks of guests.
+    const opening=Math.asin(Math.min(1,0.89/r));
+    const walk=opening+(2*Math.PI-2*opening)*a/(2*Math.PI);
     let x = couple ? side*0.31 : r*Math.sin(walk);
     let z = couple ? 0.22+mix*2.13 : r*Math.cos(walk);
     if (left <= 22) {
@@ -679,7 +685,8 @@ const Village = ((land) => {
         p.exit!=null ? 'Leaving the celebrations' : 'Gathering for Founding Day';
       const stage=green(v).label;
       if (stage) return stage;
-      if (weddingPhase(v) === 'Procession') return 'Joining the wedding procession';
+      if (weddingPhase(v)==='Gathering') return newlywed(v,p) ? 'Waiting at the aisle' : 'Waiting for the wedding procession';
+      if (weddingPhase(v)==='Procession') return newlywed(v,p) ? 'Walking down the aisle' : 'Watching the wedding procession';
       if (danceStep(v,p,v.tick)!=null && wedding(v)) return 'Dancing at the wedding';
       if (weddingPhase(v) === 'Wedding supper') return 'Sharing the wedding supper';
       if (vows(v)) return newlywed(v, p) ? 'Exchanging vows' : 'Witnessing the marriage';
@@ -927,7 +934,10 @@ const Village = ((land) => {
   function employ(v) {
     const work = buildings(v).filter((s) => s.type in trades);
     const adults = v.people.filter((p) => p.age >= 16 && p.age < 65);
-    for (const p of v.people) if (!adults.includes(p)) p.job = 0;
+    for (const p of v.people) if (!adults.includes(p)) {
+      p.job = 0;
+      if (p.wish===workWish) p.wish=0;
+    }
     // Keep specialists in their posts and fill vacancies from the farms.
     for (const s of work.filter((s) => s.type !== 'Field')) {
       if (adults.some((p) => p.job === s.id)) continue;
@@ -1018,11 +1028,16 @@ const Village = ((land) => {
       angle:Math.atan2(1.14*Math.cos(phase),-0.91*Math.sin(phase)),f,
       label:n>1 ? 'Playing chase in the schoolyard' : 'Running in the schoolyard'};
   }
+  function yardDuty(v,t) {
+    const present=v.people.filter(q=>q.to===v.map.school && pupil(q) && q.arrive<=t && t<q.until);
+    return present.length>0 && present.every(q=>recess(v,q,t));
+  }
   function lesson(v,p,t=v.tick) {
     if (p.to!==v.map.school || t<p.arrive || !v.built.includes(p.to)) return;
     const play=recess(v,p,t);
     if (play) return play.label;
-    if (p.job===p.to) return 'Teaching letters and numbers';
+    if (p.job===p.to) return yardDuty(v,t)
+      ? 'Watching the children at play' : 'Teaching letters and numbers';
     if (pupil(p)) return v.people.some(q=>q.job===p.to && q.to===p.to && q.arrive<=t)
       ? 'Learning letters and numbers' : 'Practising letters';
   }
@@ -1031,7 +1046,7 @@ const Village = ((land) => {
     if (invited(v, a) || netTrip(v,a) || graveAt(v, a.to)) return;
     if (a.wish === 5 && a.to === 0 && !v.gathering && roll(v) < 0.8) {
       gather(v, 'Dancing with', a, 0);
-      note(v, name(a) + ' started a dance at the Market green.', a.id, 0);
+      note(v, name(a) + ' started a dance at the '+v.map.sites[0].label+'.', a.id, 0);
       return;
     }
     const child = a.to===0 && a.age<16 && !v.gathering;
@@ -1135,7 +1150,7 @@ const Village = ((land) => {
     const other = person(v, p.withId);
     if (other?.withId === p.id) other.withId = 0;
     p.withId = 0;
-    const preference = p.wish || p.trait + 1;
+    const preference = p.wish && p.wish!==workWish ? p.wish : p.trait+1;
     const choices = [0, p.home, p.job, p.job];
     if (p.age >= 16 && p.age < 65 && v.built.includes(v.map.stables) && !v.ride && (v.tick+p.id)%4 === 0)
       choices.push(v.map.stables);
@@ -1174,14 +1189,21 @@ const Village = ((land) => {
     const school=v.map.school;
     const term=v.tick%60<18 && v.built.includes(school) && (p.job===school || pupil(p));
     if (term && p.from!==school) p.to=school;
-    if (v.baskets.some(([id]) => id === p.id)) p.to = p.home;
-    if (invited(v, p) && !(p.exit!=null && p.from===0)) p.to = v.gathering[2];
+    const deliveryDue=v.baskets.some(([id])=>id===p.id);
+    const expected=invited(v,p) && !(p.exit!=null && p.from===0);
+    if (deliveryDue) p.to=p.home;
+    if (expected) p.to=v.gathering[2];
     // A single saddle horse can be out on loan. Its rider brings it back
     // before accepting another errand, even if a celebration has started.
     if (v.ride?.[0] === p.id) {
       p.to = v.map.stables;
+    } else if (p.wish===workWish && p.job && p.from!==p.job && !deliveryDue && !expected) {
+      // A single visit after the current errand. Use the ordinary route,
+      // arrival and work timers, then let the villager choose freely again.
+      p.to=p.job;
+      p.wish=0;
     } else if (!v.ride && p.from === v.map.stables && v.built.includes(p.from) &&
-        p.age >= 16 && p.job !== p.from && !invited(v,p) && !v.baskets.some(([id]) => id === p.id)) {
+        p.age >= 16 && p.job !== p.from && !invited(v,p) && !deliveryDue) {
       const routes=land.bridleways(v.map).routes;
       const stops=buildings(v).filter(s => routes.has(s.id));
       if (stops.length) {
@@ -1191,7 +1213,10 @@ const Village = ((land) => {
     }
     p.depart = v.tick;
     const riding=v.ride?.[0]===p.id;
-    p.arrive = v.tick + (riding?4:0) + Math.max(1, Math.ceil(journey(v,p).length / (riding ? 2.15 : 1.65)));
+    const length=journey(v,p).length;
+    const hurry=wedding(v) && p.age>=6 && p.age<65 && length>5 &&
+      ((p.to===0 && expected) || (p.from===0 && p.exit!=null));
+    p.arrive=v.tick+(riding?4:0)+Math.max(1,Math.ceil(length/(riding ? 2.15 : hurry ? 2.12 : 1.65)));
     p.until = p.arrive + 3 + Math.floor(roll(v) * 5);
     if (p.to === v.map.fishing && p.job === p.to && (p.arrive+p.id)%3 !== 0) p.until += 10;
     if (term && p.to===school) p.until=Math.max(p.arrive+6,v.tick-v.tick%60+43);
@@ -1225,7 +1250,7 @@ const Village = ((land) => {
       if (q.withId === p.id) q.withId = 0;
       if (q.partner === p.id) q.partner = 0;
     }
-    if (v.gathering?.[1] === p.id) v.gathering = null;
+    if (v.gathering?.[1]===p.id || (wedding(v) && p.partner===v.gathering[1])) v.gathering=null;
     if (v.mayor===p.id) delete v.mayor;
     const { id, first, last, home, age, trade, trait, partner, parents } = p;
     const record = { id, first, last, home, age, trade, trait, partner, parents };
@@ -1293,7 +1318,7 @@ const Village = ((land) => {
       if (host) {
         gather(v, 'Feasting with', host, 0);
         v.food -= v.gathering[4].length * 0.5;
-        note(v, name(host) + ' laid a harvest feast on the Market green.', host.id, 0);
+        note(v, name(host) + ' laid a harvest feast on the '+v.map.sites[0].label+'.', host.id, 0);
       }
     }
     if (seasonAt(v.tick) === 0) {
@@ -1421,6 +1446,16 @@ const Village = ((land) => {
     tendHouses(v);
     plan(v);
   }
+  // Keep the original road junction and site number for journeys in progress
+  // and links in older chronicles. The square survives a fall in population.
+  function openSquare(v,tick) {
+    v.map.square=tick;
+    v.map.sites[0].label='Town square';
+    const [grain,veg,cart]=v.map.stalls;
+    Object.assign(grain,{x:1.77,z:-2.73});
+    Object.assign(veg,{x:-1.71,z:-2.73});
+    Object.assign(cart,{x:2.79,z:-0.67});
+  }
   function step(v) {
     v.tick++;
     // Existing towns may already be past the milestone. Catch up even
@@ -1429,6 +1464,19 @@ const Village = ((land) => {
     if (v.tick % 120 === 5) {
       const guest = visitor(v);
       note(v, name(guest) + ', a travelling ' + guest.occupation + ', took a room at The Stag Inn.', 0, guest.inn.id);
+    }
+    if (wedding(v) && v.gathering[3]-v.tick===34) {
+      const party=v.people.filter(p=>invited(v,p));
+      // Freeze the event clock at the aisle until both partners and the
+      // remaining guests have reached it. Keep the deadline in the save.
+      if (party.some(p=>!attending(v,p) || p.arrive+2>v.tick)) {
+        const finish=++v.gathering[3];
+        for(const p of party) if(p.to===0) p.until=Math.max(finish,p.until);
+      }
+    }
+    if (wedding(v) && v.gathering[3]-v.tick===29) {
+      const a=person(v,v.gathering[1]), b=person(v,a?.partner);
+      if(a && b) note(v,name(a)+' and '+name(b)+' wed at the '+v.map.sites[0].label+'.',a.id,0,b.id);
     }
     if (wedding(v) && v.gathering[3] - v.tick === 15)
       v.food = Math.max(0, v.food - 0.18 * v.gathering[4].length);
@@ -1444,7 +1492,7 @@ const Village = ((land) => {
       delete v.foundingDue;
       gather(v,'Founding Day',null,0);
       note(v,v.map.name+' marked Founding Day in Year '+yearAt(v.tick)+
-        ' with a ribbon dance on the Market green.',0,0);
+        ' with a ribbon dance on the '+v.map.sites[0].label+'.',0,0);
     }
     if (v.electionDue && !v.gathering) {
       delete v.electionDue;
@@ -1491,6 +1539,10 @@ const Village = ((land) => {
       }
     }
     if (v.tick % 15 === 0) season(v);
+    if (!v.map.square && v.people.length>=50) {
+      openSquare(v,v.tick);
+      note(v,'The neighbours paved the Town square and moved the market stalls to the green just north of it.',0,0);
+    }
   }
   // A trip into the garden starts and ends inside the home, so it never
   // turns the enclosed back yard into a shortcut between public roads.
@@ -1645,7 +1697,8 @@ const Village = ((land) => {
     const radius = spread(p.from) * (1 - progress) + spread(p.to) * progress;
     let x = a.x + Math.sin(angle) * left;
     let z = a.z + Math.cos(angle) * left;
-    if (horse) return { x, z, y:v.map.ground(x,z), angle, moving, horse:true, radius:0.51 };
+    if (horse) return { x, z, y:v.map.ground(x,z), angle, moving, horse:true, radius:0.51,
+      ridden:route.length*progress, stride:ease(Math.min(progress,1-progress)*route.length/0.42) };
     const end = graveAt(v, p.to) && v.map.sites[p.to];
     const start = graveAt(v, p.from) && v.map.sites[p.from];
     const yard=land.churchyard;
@@ -1762,7 +1815,7 @@ const Village = ((land) => {
           moving=sit<1;
         } else {
           dest=guest();
-          moving=elapsed<1.2 || weddingPhase(v)==='Procession' && layout.left<34;
+          moving=elapsed<1.2 || (newlywed(v,p) && weddingPhase(v)==='Procession');
         }
         if (v.poll) {
           const vote=ballot(v,p,t);
@@ -1837,13 +1890,13 @@ const Village = ((land) => {
     const px = Math.abs(z - edge.bz) < 0.96 ? Math.max(edge.end + 0.09, x) : x;
     const pace=t<p.arrive && !(v.gathering?.[2]===0 && Math.hypot(x,z)<3.5)
       ? route.length/(p.arrive-p.depart) : 0;
-    return { work, study, x: px, z, y: v.map.ground(px, z), angle, moving, pace };
+    return { work, study, x: px, z, y: v.map.ground(px, z), angle, moving, pace, running:pace>1.7 };
   }
   return {
     first,
     last,
     traits,
-    wishes,
+    wishes, workWish,
     story,
     wardrobe, outfit, clothingSeason,
     hasRod,
@@ -1867,7 +1920,7 @@ const Village = ((land) => {
     stone,
     graveAt, epitaph,
     attending,
-    registerLimit, restoreMill, lesson, recess, gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
+    registerLimit, restoreMill, openSquare, lesson, recess, yardDuty, gardenVisit, threshold, yieldToHorse, separate, advanceWalk, walkFacing, playmate, journey,
     step,
     position,
     person,

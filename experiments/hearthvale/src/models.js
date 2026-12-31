@@ -869,6 +869,45 @@ const Models = (() => {
     b.pole(timber, x, 1.9, z, 0.023, 0.67);
     b.triangle(c, [x, 2.21, z], [x, 1.95, z], [x + 0.43, 2.03, z + 0.067]);
   }
+  function paving(b,map) {
+    // Stagger the courses and keep the surface flush for the dance and
+    // trestle tables. Two triangles per flagstone keep the whole floor cheap.
+    const roll=Land.random(map.seed+6301);
+    const colours=[0xc2ac91,0xb8a184,0xcdb99e,0xb9a794,0xd2bfa1,0xa89c8e];
+    b.box(0x928572,0,0,0.4,5.2,0.022,4.8);
+    for (let row=0;row<16;row++) {
+      let x=-2.6;
+      const z=-2+row*0.3;
+      for (let col=0;col<10;col++) {
+        const edge=col===0 || col===9 || row===0 || row===15;
+        const next=col===9 ? 2.6 : -2.6+0.52*(col+1)+(row%2 ? 0.14 : -0.14);
+        const c=edge ? (col+row)%2 ? 0x8f644c : 0xb78360 : colours[Math.floor(roll()*colours.length)];
+        const a=[x+0.01,0.02,z+0.01], d=[next-0.01,0.02,z+0.29];
+        b.triangle(c,a,[x+0.01,0.02,z+0.29],d);
+        b.triangle(c,a,d,[next-0.01,0.02,z+0.01]);
+        x=next;
+      }
+    }
+    // Inlaid eight-pointed star in the middle of the square.
+    const point=(a,r)=>[sin(a)*r,0.033,cos(a)*r];
+    for (let i=0;i<8;i++) {
+      const a=i*PI/4, tip=point(a,i%2 ? 0.64 : 0.88);
+      b.triangle(0x97533b,point(0,0),point(a-PI/8,0.32),tip);
+      b.triangle(0xffdf9e,point(0,0),tip,point(a+PI/8,0.32));
+    }
+    for (const side of [-1,1]) {
+      const x=side*2.54;
+      b.pole(timber,x,1.13,2.76,0.04,2.26);
+      b.orb(0xe0b258,x,2.29,2.76,0.078);
+      b.triangle(side<0 ? 0x984337 : 0x426668,[x,2.2,2.76],[x,1.86,2.76],[x+0.56,2.04,2.82]);
+      const stall=map.stalls[side<0 ? 1 : 0];
+      b.box(0x88944e,stall.x,0,stall.z,2.43,0.036,1.45);
+      for(let i=0;i<15;i++) {
+        const dx=stall.x+side*(1.03+roll()*0.18), z=stall.z+roll()-0.5;
+        b.orb(i%3 ? 0xffda74 : 0xffeee2,dx,0.052,z,0.041,0.033,0.04);
+      }
+    }
+  }
   function market(well, map, roll, stock, group) {
     const parts=group.userData.stalls=[];
     const store=(b,x,z)=>{
@@ -930,6 +969,7 @@ const Models = (() => {
     }
     store(b,cx,cz);
     b=well;
+    if (map.square) paving(b,map);
     // A shingled well, two awnings and trays of produce around the green.
     for (let i = 0; i < 12; i++) {
       const a = (i * PI) / 6;
@@ -1160,13 +1200,15 @@ const Models = (() => {
         }
       }
       hull.beam(timber,[0,0.028,side*0.82],[0,0.54,side*1.018],0.063);
-      hull.pole(0x453527,side*0.423,0.362,0,0.022,0.11);
+      hull.pole(0x453527,side*0.423,0.362,0.116,0.022,0.11);
       hull.box(lightWood,0,0.258,side*0.4,0.635,0.052,0.155);
       const oar = new Batch(mat);
-      oar.beam(lightWood,[-side*0.27,0.19,0],[side*0.638,-0.298,0],0.035);
-      oar.box(timber,side*0.61,-0.28,0,0.32,0.035,0.14,0,0,-side*0.47);
+      const handle=new T.Vector3(-side*0.313,0.192,0);
+      oar.beam(lightWood,handle.toArray(),[side*0.638,-0.394,0],0.035);
+      oar.box(timber,side*0.61,-0.376,0,0.32,0.035,0.14,0,0,-side*0.55);
       const blade = oar.mesh();
-      blade.position.set(0.337*side,0.31,0);
+      blade.position.set(0.423*side,0.365,0.116);
+      blade.userData.handle=handle;
       group.add(blade);
       oars.push(blade);
     }
@@ -1281,13 +1323,14 @@ const Models = (() => {
     body.orb(coat,0,0.571,-0.304,0.213,0.223,0.267,true);
     body.orb(0x692925,0,0.755,-0.062,0.235,0.085,0.221,true);
     body.orb(0x563226,0,0.789,-0.043,0.199,0.089,0.175,true);
-    body.beam(dark,[0,0.703,-0.46],[0,0.181,-0.673],0.091);
+    const mane=new Batch(mat);
+    mane.beam(dark,[0,0,0],[0,-0.454,-0.196],0.071);
+    mane.orb(dark,0,-0.37,-0.162,0.058,0.155,0.066,true);
     head.pole(coat,0,0.178,0.057,0.198,0.514,0.11,10,0.438);
     head.beam(dark,[0,0.014,-0.145],[0,0.461,0.085],0.081);
     head.orb(coat,0,0.396,0.215,0.134,0.148,0.163,true);
     head.orb(coat,0,0.317,0.354,0.098,0.105,0.171,true);
     head.orb(0x49332a,0,0.271,0.474,0.1,0.067,0.09,true);
-    const legs = [];
     for (const side of [-1,1]) {
       body.beam(dark,[side*0.139,0.788,-0.018],[side*0.235,0.567,0.045],0.024);
       body.beam(0x54483a,[side*0.226,0.54,-0.011],[side*0.226,0.54,0.098],0.023);
@@ -1295,21 +1338,11 @@ const Models = (() => {
       head.pole(coat,side*0.071,0.552,0.16,0.043,0.148,0.009);
       head.orb(dark,side*0.118,0.411,0.263,0.022);
       head.beam(dark,[side*0.116,0.456,0.19],[side*0.087,0.288,0.446],0.022);
-      for (const end of [-1,1]) {
-        const leg = new Batch(mat);
-        leg.pole(coat,0,-0.111,0,0.042,0.34,0.102);
-        leg.pole(coat,0,-0.351,0,0.031,0.223,0.044);
-        leg.pole(dark,0,-0.481,0.012,0.059,0.074,0.039);
-        const foot = leg.mesh();
-        foot.position.set(side*0.116,0.516,end*0.311);
-        legs.push({foot, side, end});
-        g.add(foot);
-      }
     }
-    const neck = head.mesh();
+    const neck=head.mesh(), tail=mane.mesh();
     neck.position.set(0,0.622,0.293);
-    g.add(neck, body.mesh());
-    g.userData = {legs,neck};
+    tail.position.set(0,0.703,-0.46);
+    Wildlife.hooves(g,body.mesh(),neck,tail,'horse',coat,dark);
     return g;
   }
   function stable(b, group, mat, roll) {
@@ -1847,7 +1880,7 @@ const Models = (() => {
         elbow = cuff.mesh();
       hip.scale.x=0.799+build*0.21;
       shoulder.scale.x=(fitted ? 0.81 : 0.89)+build*0.21;
-      shoulder.scale.z=shoulder.scale.x;
+      shoulder.scale.z=shoulder.userData.width=shoulder.scale.x;
       hip.position.set(side*hipWidth*0.46,0,0);
       knee.position.set(0,-0.193,0);
       shoulder.position.set(side*(shoulders-0.031),-0.019,0);
@@ -1956,7 +1989,8 @@ const Models = (() => {
           : p.age >= 65
             ? 0.105
             : 0.01;
-    if (moving) g.position.y -= stride * stride * (skirt ? 0.01 : 0.027) * g.scale.y;
+    if (mode.running) g.position.y+=0.043*g.scale.y*stride**2;
+    else if (moving) g.position.y -= stride * stride * (skirt ? 0.01 : 0.027) * g.scale.y;
     const relaxed = !(moving || seated || dance || working || mourning || casting || mode.vows || meal);
     const lean = relaxed ? (p.id % 2 ? 1 : -1) * (0.045 + 0.03 * sin(beat * 0.19)) : 0;
     // Weight passes over the planted leg as the free hip comes forward.
@@ -1989,7 +2023,7 @@ const Models = (() => {
     head.rotation.y = moving ? -(spine.rotation.y+pelvis.rotation.y) * 0.75+0.108*sin(0.25*beat) : casting ? 0 : 0.24 * sin(0.37 * beat);
     g.userData.basket.visible = !!mode.basket;
     hoe.visible = work === 1;
-    hammer.visible = work === 3 || !!mode.smithing;
+    hammer.visible = work === 3;
     scatter.visible = work === 0 && cos(time * 3.2 + p.id) < 0;
     if (scatter.visible) scatter.position.set(-0.09 + 0.36 * stroke, 0.07 + 0.37 * stroke, 0.72 - 0.54 * stroke);
     sickle.visible = work === 2;
@@ -2030,6 +2064,8 @@ const Models = (() => {
           : working
             ? 0.43 * pull
             : 0.085 + Math.max(0, shift * 2.93);
+      shoulder.scale.x=shoulder.scale.z=shoulder.userData.width;
+      shoulder.rotation.y=elbow.rotation.y=0;
       shoulder.rotation.z = side * (dance ? 0.75 + 0.28 * sway : working ? 0.1 : 0.152 + 0.035 * sway) - lean;
       shoulder.rotation.x = moving
         ? -0.35 * sin(phase-0.15)*side + 0.092
@@ -2088,6 +2124,14 @@ const Models = (() => {
         elbow.rotation.x=style===4 ? -1.25+0.28*accent : high ? -0.47 : -0.64-0.41*accent;
         elbow.rotation.z=style===4 ? -0.48*side : 0;
       }
+      if (mode.running) {
+        spine.rotation.x=0.23;
+        head.rotation.x=-0.14;
+        hip.rotation.x+=0.24*swing-0.19*swingFoot;
+        knee.rotation.x+=0.52*swingFoot;
+        shoulder.rotation.x=-0.67*swing+0.22;
+        elbow.rotation.x=-1.23+0.19*swing;
+      }
       if (mode.playing) {
         shoulder.rotation.z=side*(0.83+0.26*stride);
         shoulder.rotation.x=-0.38+0.49*swing;
@@ -2132,7 +2176,7 @@ const Models = (() => {
         shoulder.rotation.x=(-1.08+0.39*stroke)*board;
         shoulder.rotation.z=side*(step*0.87+0.13);
         elbow.rotation.x=-0.68+0.49*stroke;
-        spine.rotation.x=0.21-0.21*row*(1-net)+net*0.19;
+        spine.rotation.x=0.14+0.26*row*(1-net)+net*0.19;
         spine.rotation.y=net*0.21*haul*side;
       }
       if (mode.picnic) {
@@ -2183,7 +2227,7 @@ const Models = (() => {
         hoe.rotation.x = -bend - shoulder.rotation.x - elbow.rotation.x;
         sickle.rotation.x = hoe.rotation.x - 0.64;
       }
-      if ((work === 3 || mode.smithing) && side === 1) {
+      if (work === 3 && side === 1) {
         shoulder.rotation.x = -1.47 + 0.97 * stroke;
         elbow.rotation.x = -1.03 + 0.39 * stroke;
         hammer.rotation.x = -1.59 + 0.95 * stroke;
@@ -2202,7 +2246,7 @@ const Models = (() => {
         cup.rotation.x = -shoulder.rotation.x - elbow.rotation.x - 0.7 * raise;
         head.rotation.x = -0.19 * raise;
       }
-      const free=!(working || mode.mounted || casting || mode.boat || mode.smithing ||
+      const free=!(working || mode.mounted || casting || mode.boat || mode.trade ||
         vote || mode.vows || mode.basket && side<0 || meal && side>0);
       const liftArm=Math.max(0,-shoulder.rotation.x-0.6);
       clavicle.rotation.z=free ? side*(0.11*liftArm+0.024*sin(beat*0.42+side)) : 0;
@@ -2228,6 +2272,7 @@ const Models = (() => {
         hoe.quaternion.setFromUnitVectors(shaft.normalize(), target.normalize());
       }
     }
+    Trades.animate(g,p,time,mode);
     // Let the woven panels follow the hips and knees, with a looser hem.
     // Rest coordinates keep motion reversible on pause and after a change of task.
     const { garment, drapeRest: rest } = g.userData;

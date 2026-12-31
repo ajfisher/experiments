@@ -12,7 +12,10 @@ keep your current village.
 
 Watch the windmill, choose a person from the green
 or **Villagers**, then **Follow** them to work. The **Encourage** menu gives a
-small bias to their next choices. Try **Go fishing** for an occasional trip
+small bias to their next choices. For a single visit, choose **Go to work**.
+They finish their current errand, then head to their workplace on their next
+free trip. The menu returns to **Their own way** when they set out.
+**Lend a hand** keeps favouring work over time. Try **Go fishing** for an occasional trip
 to the water, or **Start an impromptu celebration** for a chance to lead a
 dance on the green. Friends and outgoing neighbours are more likely to join.
 Choose **Their own way** to clear the preference.
@@ -43,6 +46,10 @@ Drag to orbit, scroll to zoom and hold Space and drag to pan. Right-drag and Shi
 pan and pinch on touchscreens. The compass returns to the opening view.
 Arrow keys orbit, WASD pans, + and − zoom, C recentres, V opens Villagers, B opens Buildings,
 J opens the chronicle, tapping Space pauses and Esc closes the panel.
+
+Select a villager to read both sides of a conversation. Choose **Villagers → Find an animal**
+to follow a woodland animal, a grazing sheep or cow, or the riding horse
+once the stables open. Select the animal again to stop following it.
 
 Choose the camera, press **P** or use **Share → Take a picture** to preview
 the view without labels or controls. Time stands still while you decide.
@@ -82,6 +89,12 @@ woven borders and long kirtles laced up the front.
 Look for swallows gliding over the rooftops and rabbits, deer or a fox
 moving between the trees. A bear visits the woodland more rarely. Wildlife
 follows the village clock and has no effect on food or population.
+While you watch a woodland animal, it stays in its glade between crossings.
+You can find it even when the game is paused.
+
+At work, the baker kneads dough, the miller turns a hand quern, and the
+smith and farrier strike hot iron on their anvils. Watch the shuttle pass
+across the loom or follow the teacher as the last pupils head out to play.
 
 Cottages keep their shape as families come and go. Each home has an adult
 keeper who chooses the garden and shutter colours. A successor may add a
@@ -105,7 +118,14 @@ even after nearby plots fill in. At 60 residents the next project is an eastern 
 The miller moves when it opens. A grain keeper uses the old tower as a
 granary. Older settlements that already qualify catch up on resuming.
 
-Weddings have a procession, vows, dancing and a supper. Watch the dance
+At 50 residents the neighbours pave the **Town square** and move the
+market to the green on its north side. Both views are in **Buildings**.
+The square stays even if the population falls. An older village already
+at 50 or more makes the change on the first tick after resuming.
+
+For weddings, the guests hurry to the square. The couple waits until the
+party has arrived before walking the aisle together. The vows go into
+the chronicle, then come dancing and a supper. Watch the dance
 circle for side steps, skips, turns and heel flicks. Every third autumn,
 if stores permit and the green is free, neighbours hold a harvest feast.
 The green can seat up to 48. In Years 50, 100 and every 50 years after,
@@ -182,7 +202,9 @@ Use a modern WebGL browser with Compression Streams support.
 From the project directory, `make test-life` exercises 200 years across nine
 villages. `make test` also covers sharing, walking and motivation changes.
 For hosted and offline Chrome checks use `make browser NAME=hearthvale`
-at the repository root with Playwright on NODE_PATH. Set
+at the repository root with Playwright on NODE_PATH. On macOS the test
+process skips scheduling Google Updater so the updater cannot hold the
+browser output streams open after Chrome exits. Set
 `HEARTHVALE_PREVIEWS=1` to keep local captures under the project’s ignored
 build directory. For close-ups of workshops, highlands and seasons use
 `HEARTHVALE_DETAILS=1 make preview` inside this project with the same NODE_PATH.

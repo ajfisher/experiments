@@ -93,6 +93,29 @@ test('a preference changes choices and walking follows connected paths', () => {
   }
   assert.ok(changed);
 });
+test('Go to work schedules one ordinary trip after delivering a market basket',()=>{
+  const v=V.create(1729,0);
+  assert.equal(V.wishes[2],'Lend a hand');
+  assert.equal(V.wishes[V.workWish],'Go to work');
+  const worker=v.people.find(p=>p.job && p.age<50);
+  Object.assign(worker,{to:0,from:worker.home,depart:0,arrive:0,until:2,withId:0,wish:V.workWish});
+  v.baskets.push([worker.id,0]);
+  const next=Share.unpack(Share.pack(v));
+  const p=V.person(next,worker.id);
+  assert.equal(p.wish,V.workWish);
+  V.step(next);
+  assert.equal(p.to,0);
+  V.step(next);
+  assert.equal(p.to,p.home);
+  assert.equal(p.wish,V.workWish);
+  const free=p.until;
+  while(next.tick<free) V.step(next);
+  assert.equal(p.to,p.job);
+  assert.equal(p.from,p.home);
+  assert.ok(p.arrive>next.tick);
+  assert.equal(p.wish,0);
+  assert.equal(next.baskets.some(([id])=>id===p.id),false);
+});
 test('encouragement lets neighbours fish or lead a dance without changing their trade', () => {
   for (let kind = 0; kind < 3; kind++) {
     const v = V.create(1729, kind);
@@ -461,6 +484,37 @@ test('the chronicle turns recorded harvests and visits into linked history', () 
   assert.ok(V.story(guest)[1].includes('The Stag Inn'));
 });
 
+test('50 villagers pave a lasting town square and move the existing traders north',()=>{
+  for (const kind of [0,1,2]) {
+    const v=V.create(1729,kind);
+    const product=v.map.stalls[2].product;
+    while (v.people.length<50 && v.tick<6000) {
+      assert.equal(v.map.sites[0].label,'Market green');
+      V.step(v);
+    }
+    const opening=v.tick;
+    assert.equal(v.map.square,opening);
+    assert.equal(v.map.sites[0].label,'Town square');
+    assert.equal(v.news[0][3],0);
+    assert.match(v.news[0][1],/paved the Town square/);
+    assert.equal(v.map.stalls[2].product,product);
+    assert.ok(v.map.stalls.slice(0,2).every(s=>s.z<-2.5 && Math.abs(s.x)>1.6));
+    const data=Share.pack(v), copy=Share.unpack(data);
+    assert.equal(Share.pack(copy),data);
+    assert.deepEqual(copy.map.stalls,v.map.stalls);
+    V.step(copy);
+    assert.equal(copy.map.square,opening);
+    assert.equal(copy.news.filter(n=>n[1].includes('paved')).length,1);
+    const old=JSON.parse(data);
+    old[15][4]=opening+1;
+    assert.throws(()=>Share.unpack(JSON.stringify(old)),/Invalid village/);
+    old[15].pop();
+    const legacy=Share.unpack(JSON.stringify(old));
+    V.step(legacy);
+    assert.equal(legacy.map.square,opening+1);
+  }
+});
+
 test('market deliveries replenish the stalls and neighbours bring purchases home', () => {
   const v = V.create();
   let replenished = false, delivered = false, saved = false;
@@ -518,6 +572,31 @@ test('siblings share one family branch regardless of parent order', () => {
   ] });
 });
 
+test('a late partner delays the whole procession, including after a reload',()=>{
+  const v=V.create();
+  // Keep the fixture clear of the new-year mortality roll.
+  while(v.tick<4000 && !(V.weddingPhase(v)==='Gathering' && V.green(v).age===0 && v.tick%60<29)) V.step(v);
+  assert.ok(v.tick<4000);
+  const couple=v.people.filter(p=>V.newlywed(v,p));
+  assert.equal(couple.length,2);
+  const [late]=couple;
+  while(late.to!==0 && V.green(v).left>35) V.step(v);
+  late.arrive=v.gathering[3]-28;
+  while(v.tick<late.arrive) {
+    assert.equal(V.weddingPhase(v),'Gathering');
+    assert.equal(V.danceStep(v,late,v.tick),null);
+    V.step(v);
+  }
+  const copy=Share.unpack(Share.pack(v));
+  for (let i=0;i<60 && V.weddingPhase(copy)==='Gathering';i++) V.step(copy);
+  assert.equal(V.weddingPhase(copy),'Procession');
+  const start=V.position(copy,V.person(copy,late.id),copy.tick);
+  assert.ok(copy.people.filter(p=>copy.gathering[4].includes(p.id)).every(p=>V.attending(copy,p)));
+  assert.ok(copy.people.filter(p=>V.newlywed(copy,p)).every(p=>V.attending(copy,p)));
+  for(let i=0;i<5;i++) V.step(copy);
+  assert.equal(V.weddingPhase(copy),'Wedding vows');
+  assert.ok(V.position(copy,V.person(copy,late.id),copy.tick).z<start.z-1.8);
+});
 test('the market clears for a procession, wedding vows, dancing and supper', () => {
   const v = V.create(), phases = new Set();
   for (let i=0; i<4000; i++) {
@@ -531,7 +610,7 @@ test('the market clears for a procession, wedding vows, dancing and supper', () 
     }
     if (phase === 'Wedding supper') break;
   }
-  assert.deepEqual([...phases],['Procession','Wedding vows','Wedding dance','Wedding supper']);
+  assert.deepEqual([...phases],['Gathering','Procession','Wedding vows','Wedding dance','Wedding supper']);
 });
 
 test('specialist market stalls have local produce and associated errands', () => {
@@ -765,7 +844,7 @@ test('wedding guests approach around the outside without crossing the couple', (
     V.step(v);
     // Guests already on the green when the wedding starts step out
     // with the market crowd before the procession reaches them.
-    if (!['Procession','Wedding vows'].includes(V.weddingPhase(v)) || V.green(v).age===0) continue;
+    if (!['Gathering','Procession','Wedding vows'].includes(V.weddingPhase(v)) || V.green(v).age===0) continue;
     for (const p of v.people) {
       if (p.to!==0 || V.newlywed(v,p) || !v.gathering[4].includes(p.id) || p.arrive!==v.tick) continue;
       for(const elapsed of [0,0.25,0.5,0.75]) {
@@ -840,8 +919,9 @@ test('motion in repeated weddings and feasts faces forward without two post-supp
     if (!stage.tables.length || stage.age!==0) continue;
     if (V.weddingPhase(v)) weddings++;
     else feasts++;
-    const tracks=new Map(), end=v.gathering[3], ids=v.gathering[4];
-    for(;v.tick<end+5;V.step(v)) for(let f=0;f<12;f++) {
+    // Late arrivals can push supper back after invitations go out.
+    const tracks=new Map(), gathering=v.gathering, ids=gathering[4];
+    for(;v.tick<gathering[3]+5;V.step(v)) for(let f=0;f<12;f++) {
       const t=v.tick+f/12, layout=V.green(v,t);
       const tables=layout.cover>0.1 ? layout.tables.map(z=>Land.box({x:0,z},1.66,0.35)) : [];
       const crowd=v.people.filter(p=>ids.includes(p.id)).map(p=>({...V.position(v,p,t),p}));
@@ -855,7 +935,7 @@ test('motion in repeated weddings and feasts faces forward without two post-supp
         next.yaw=V.walkFacing(a,prev?.yaw??target,target,0.596);
         tracks.set(a.p.id,next);
         if (!prev || Math.hypot(a.x,a.z)>4.5) continue;
-        if (end-t<6 && Math.abs(Math.abs(a.x)-2.19)<0.08) inLine++;
+        if (gathering[3]-t<6 && Math.abs(Math.abs(a.x)-2.19)<0.08) inLine++;
         const dx=a.x-prev.x, dz=a.z-prev.z;
         if (Math.hypot(dx,dz)<0.04) continue;
         assert.ok(dx*Math.sin(next.yaw)+dz*Math.cos(next.yaw)>0);

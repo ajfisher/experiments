@@ -11,7 +11,10 @@ const errors = [];
 async function run() {
   const browser = await chromium.launch({
     channel: 'chrome',
-    args: ['--hearthvale-worker', '--disable-background-networking'],
+    // On macOS the updater inherits Chrome's output pipes after about
+    // 20 seconds, leaving Playwright waiting for EOF even after Chrome exits.
+    args: ['--hearthvale-worker', '--disable-background-networking',
+      ...(process.platform === 'darwin' ? ['--disable-updater-scheduler'] : [])],
   });
   try {
     const page = await browser.newPage({
@@ -37,6 +40,11 @@ async function run() {
         return route.abort();
       }
       const file=path.join(process.env.EXPERIMENT_OUTPUT || 'dist', 'index.html');
+      if (process.argv.includes('--neighbours') || process.argv.includes('--encourage')) return route.fulfill({
+        body:fs.readFileSync(file,'utf8')
+          .replace('    return angle;', '    window.frameDetail={focus,people,radius,center,target,sight,t,v}; return angle;'),
+        contentType:'text/html',
+      });
       if (process.argv.includes('--hillside')) return route.fulfill({
         body:fs.readFileSync(file,'utf8').replace('    paint(scene, camera, v.map, radius);',
           '    camera.position.set(22,13,3); camera.lookAt(13,1.3,15); paint(scene, camera, v.map, radius);'),
@@ -155,6 +163,127 @@ async function run() {
         image.src = link.href;
         await image.decode();
       });
+    }
+    if (process.argv.includes('--neighbours') || process.argv.includes('--encourage')) {
+      const V=require('./src/village'), world=V.create(1729,0);
+      const worker=world.people.find(p=>p.job);
+      Object.assign(worker,{from:worker.home,to:worker.home,depart:0,arrive:0,until:2});
+      await visit(origin+'/'+await Share.encode(world));
+      await click('#roster');
+      await click('[data-person="'+worker.id+'"]');
+      await page.selectOption('#wish',{label:'Go to work'});
+      assert.ok((await page.innerText('#wishHint')).includes(world.map.sites[worker.job].label));
+      const destination=()=>page.evaluate(id=>window.frameDetail.v.people.find(p=>p.id===id).to,worker.id);
+      assert.equal(await destination(),worker.home);
+      await click('#pause');
+      await page.waitForFunction(()=>document.getElementById('wish').value==='0');
+      assert.equal(await destination(),worker.job);
+      await click('#pause');
+      await click('#back');
+      const pupil=world.people.find(p=>p.age>=6 && p.age<16);
+      await click('[data-person="'+pupil.id+'"]');
+      assert.equal(await page.locator('#wish option[value="'+V.workWish+'"]').count(),0);
+      await shot('encourage-work');
+      if (process.argv.includes('--encourage')) return;
+    }
+    if (process.argv.includes('--square')) {
+      const V=require('./src/village');
+      const v=V.create(Number(process.env.VILLAGE_SEED || 1729),0);
+      const until=Number(process.env.VILLAGE_TICK || 2400);
+      const find=test=>{
+        for(let i=0;i<12000;i++) {
+          if(test()) return;
+          V.step(v);
+        }
+        assert.fail('Missing scene '+test);
+      };
+      const show=async name=>{
+        await visit(origin+'/'+await Share.encode(v));
+        await click('#places');
+        assert.equal(await page.locator('[data-market]').count(),1);
+        await click('#body [data-place="0"]');
+        assert.equal(await page.innerText('#heading'),'Town square');
+        await page.waitForTimeout(950);
+        await shot(name);
+      };
+      find(()=>v.tick>=until && v.map.square && !v.gathering);
+      await show('town-square');
+      await click('[data-market]');
+      assert.equal(await page.innerText('#heading'),'Market green');
+      assert.match(await page.innerText('#body'),/On the stalls/);
+      await page.waitForTimeout(950);
+      await shot('north-green');
+      await click('#body [data-place="0"]');
+      assert.equal(await page.innerText('#heading'),'Town square');
+      find(()=>V.weddingPhase(v)==='Gathering' && v.gathering[3]-v.tick===35);
+      await show('waiting-at-aisle');
+      assert.match(await page.innerText('#gathering'),/Guests arriving/);
+      find(()=>V.weddingPhase(v)==='Procession' && v.gathering[3]-v.tick===32);
+      await show('procession');
+      assert.match(await page.innerText('#gathering'),/Procession/);
+      find(()=>V.vows(v));
+      await show('vows');
+      assert.match(await page.innerText('#gathering'),/Wedding vows/);
+      return;
+    }
+    if (process.argv.includes('--neighbours')) {
+      const V=require('./src/village');
+      const v=V.create(Number(process.env.VILLAGE_SEED || 1729),0);
+      const until=Number(process.env.VILLAGE_TICK || 2400);
+      assert.ok(Number.isSafeInteger(until) && until>=0);
+      while(v.tick<until) V.step(v);
+      const pause=async()=>visit(origin+'/'+await Share.encode(v));
+      const follow=async p=>{
+        await click('#roster');
+        await click('[data-person="'+p.id+'"]');
+        await click('#follow');
+        await page.waitForFunction(id=>window.frameDetail?.focus===id && window.frameDetail.radius<6.55,p.id);
+      };
+      await pause();
+      await click('#roster');
+      await click('#animals');
+      const kinds=await page.locator('[data-animal]').evaluateAll(rows=>rows.map(b=>b.dataset.animal));
+      assert.ok(['fox','rabbit','deer','bear'].every(kind=>kinds.includes(kind)));
+      for(const kind of kinds) {
+        await click('[data-animal="'+kind+'"]');
+        await page.waitForFunction(kind=>{
+          const d=window.frameDetail;
+          return d?.focus===kind && d.center.distanceTo(d.target)<0.012;
+        },kind);
+        assert.equal(await page.evaluate(()=>window.frameDetail.t),v.tick);
+        await shot('follow-'+kind);
+      }
+      await click('#back');
+      assert.equal(await page.locator('#animals').count(),1);
+      await click('#close');
+      const previewTrades=process.env.HEARTHVALE_PREVIEWS;
+      const trades=new Set(previewTrades ? ['Smith','Baker','Farrier','Miller','Teacher','Innkeeper'] : ['Baker']);
+      for(let i=0;i<1000 && trades.size;i++) {
+        V.step(v);
+        const p=v.people.find(p=>trades.has(V.role(v,p)) && p.job===p.to && !p.withId && p.arrive+2<=v.tick && p.until>v.tick+1);
+        if(!p) continue;
+        await pause();
+        await follow(p);
+        assert.equal(await page.evaluate(id=>!!window.frameDetail.people.get(id).userData.kit?.root.visible,p.id),true,V.role(v,p));
+        await page.mouse.move(900,450);
+        await page.mouse.wheel(0,-520);
+        await page.waitForTimeout(490);
+        await shot('trade-'+V.role(v,p));
+        trades.delete(V.role(v,p));
+      }
+      assert.equal(trades.size,0);
+      let speaker;
+      for(let i=0;i<200 && !speaker;i++) {
+        V.step(v);
+        speaker=v.people.find(p=>V.words(v,p));
+      }
+      assert.ok(speaker);
+      await pause();
+      await follow(speaker);
+      assert.equal(await page.locator('#activity q').count(),2);
+      assert.deepEqual(errors,[]);
+      console.log('Verified animal tracking, work and dialogue in the villager panel');
+      return;
     }
     if (process.argv.includes('--wildlife')) {
       const V=require('./src/village'), W=require('./src/wildlife'), v=V.create();
@@ -1144,6 +1273,7 @@ async function run() {
     await picture(() => click('#takePicture'));
   } finally {
     await browser.close();
+    console.log('Closed test browser');
   }
 }
 run().catch((e) => {

@@ -7,7 +7,10 @@ async function run() {
   const url = process.argv[2];
   const browser = await chromium.launch({
     channel: 'chrome',
-    args: ['--' + project + '-worker', '--disable-background-networking'],
+    // On macOS the updater inherits Chrome's output pipes after about
+    // 20 seconds, leaving Playwright waiting for EOF even after Chrome exits.
+    args: ['--' + project + '-worker', '--disable-background-networking',
+      ...(process.platform === 'darwin' ? ['--disable-updater-scheduler'] : [])],
   });
   try {
     const errors = [];

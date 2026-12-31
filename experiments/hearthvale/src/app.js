@@ -2,6 +2,7 @@
   const $ = (id) => document.getElementById(id),
     V = Village;
   const paths = {
+    paw:'M5 18Q5 15 9 13Q12 8 15 13Q19 15 19 18Q19 22 14 20Q12 19 10 20Q5 22 5 18ZM4 8C1 8 2 14 5 13C7 13 6 8 4 8ZM9 3C6 3 7 9 9 9S12 3 9 3ZM15 3C12 3 13 9 15 9S18 3 15 3ZM20 8C18 8 17 13 19 13C22 14 23 8 20 8Z',
     people:
       'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M16 4a3.5 3.5 0 0 1 0 7m1 3q5 1 5 6v1',
     house: 'M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7',
@@ -140,7 +141,7 @@
         if (!arrival.hidden) return;
         if (selection) practice('Select');
         if (selection?.person) inspect(selection.person);
-        else if (selection) site(selection.site);
+        else if (selection) open('site',selection);
         else if (panel !== 'tour') dismiss();
       },
       () => {
@@ -184,7 +185,7 @@
       const spouse = p && V.relative(v, p.partner);
       const label = V.green(v).label || (
         occasion === 'Celebrating the wedding of' && spouse
-          ? V.first[p.first] + ' & ' + V.first[spouse.first] + ' · ' + V.weddingPhase(v)
+          ? V.first[p.first] + ' & ' + V.first[spouse.first] + ' · ' + (V.weddingPhase(v)==='Gathering' ? 'Guests arriving' : V.weddingPhase(v))
           : occasion + ' ' + V.name(p));
       gathering.innerHTML = icon('people') + label + icon('next');
       gathering.onclick = () => goTo(where);
@@ -225,7 +226,7 @@
     selection = subject;
     panel = type;
     if (panel === 'news' && !back) chapter = null;
-    for (const id of ['roster', 'places', 'news']) $(id).setAttribute('aria-expanded', String(panel === id));
+    for (const id of ['roster', 'places', 'news']) $(id).setAttribute('aria-expanded', String(panel === id || (id==='roster' && panel==='animals')));
     $('panel').hidden = false;
     const resume = $('resumeGuide');
     resume.hidden = !detour;
@@ -299,6 +300,7 @@
     `<button class="row" data-person="${p.id}">${face(p)}<span>${V.name(p)}<small>${sub || occupation(p) + ' · Age ' + p.age}</small></span>${icon('next')}</button>`;
   const placeButton = (id, sub, jump = false) =>
     `<button class="row" data-${jump ? "place" : "site"}="${id}">${icon('house')}<span>${v.map.sites[id].label}<small>${sub}</small></span>${icon('next')}</button>`;
+  const marketButton=()=>`<button class="row" data-market>${icon('house')}<span>Market green<small>North of the square</small></span>${icon('next')}</button>`;
   function conversation(p) {
     const words = V.words(v, p);
     const other = V.person(v, p.withId);
@@ -323,7 +325,8 @@
     for (const site of location != null
       ? [v.map.sites[location]]
       : v.map.sites.slice(0, v.map.yard + 1)) {
-      if ((v.built.includes(site.id) || v.project?.id === site.id) && match(site.label, 'place', site.id))
+      if ((v.built.includes(site.id) || v.project?.id === site.id) &&
+          (match(site.label, 'place', site.id) || (site.id===0 && v.map.square && match('Market green','place',0))))
         break;
     }
     let at = 0;
@@ -474,9 +477,9 @@
     if (p.age < 3) view.locate(v.map.sites[p.home]);
     else toggleFollow();
   }
-  function goTo(id) {
-    site(id);
-    view.locate(v.map.sites[id]);
+  function goTo(id,market=false) {
+    open('site',{site:id,market});
+    view.locate(v.map.sites[id],market);
   }
   const collapsed = new Set();
   let reading = false, chapter = null;
@@ -490,12 +493,48 @@
     current.focus({preventScroll:true});
     current.scrollIntoView({block:'nearest'});
   }
+  // Small cut-paper portraits sit alongside the villagers' cameos.
+  const beasts={
+    fox:['Red fox','Woodland', '#b4562e','M6 10 15 14Q20 12 25 14L34 10 31 21Q27 26 20 33Q13 26 9 21Z'],
+    rabbit:['Rabbit','Woodland','#a18465','M13 18Q3 3 11 3Q16 4 18 16H22Q24 3 29 3Q36 4 27 18C37 36 3 36 13 18Z'],
+    deer:['Stag','Woodland','#b87441','M14 20Q6 20 5 13L15 16Q20 13 25 16L35 13Q34 20 26 20L24 31Q20 35 16 31Z'],
+    bear:['Brown bear','Woodland','#79523b','M10 15C2 8 13 4 15 11Q20 9 25 11C27 4 38 8 30 15C43 38-3 38 10 15Z'],
+    sheep:['Sheep','Pasture','#685344','M13 20Q4 24 5 16L13 15Q20 9 27 15L35 16Q36 24 27 20C27 37 13 37 13 20Z'],
+    cow:['Cow','Pasture','#b0673a','M12 17Q5 21 3 13L12 14Q20 7 28 14L37 13Q35 21 28 17L27 31H13Z'],
+    horse:['Riding horse','Stables','#80492b','M12 4 17 12Q22 10 24 12L29 4 28 18 24 32H16L12 18Z'],
+  };
+  function beastRow(kind) {
+    const [name,place,coat,outline]=beasts[kind];
+    const active=following && selection?.animal===kind;
+    const extra={
+      deer:'<path d="M16 16Q9 11 12 4M12 10L7 7M24 16Q31 11 28 4M28 10L33 7" fill="none" stroke="#694123" stroke-width="2"/>',
+      sheep:'<path fill="#fff5db" d="M10 16Q6 11 13 10Q13 4 20 8Q27 4 27 10Q34 11 30 16Q26 19 20 16Q14 19 10 16"/>',
+      fox:'<path fill="#ffe7bc" d="M9 21Q16 21 20 28Q24 21 31 21L20 33Z"/>',
+      horse:'<path fill="#ffecd2" d="M17 12 22 11 20 26Z"/>',
+    };
+    return `<button class="row" data-animal="${kind}" aria-pressed="${active}">
+      <svg class="face" viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="${coat}" d="${outline}"/>${extra[kind] || ''}
+        <ellipse fill="#ffe4b8" cx="20" cy="28" rx="${kind==='cow' ? 8 : 4}" ry="4"/>
+        <path fill="#362619" d="M17 26h6q-3 6-6 0"/>
+        <circle cx="16" cy="20" r="1.3" fill="#241810"/><circle cx="24" cy="20" r="1.3" fill="#241810"/>
+      </svg><span>${name}<small>${active ? 'Following · Stop' : place+' · Follow'}</small></span>
+      ${icon(active ? 'paw' : 'next')}</button>`;
+  }
   function turnTo(year) {
     const keyboard = document.activeElement?.matches(':focus-visible');
     chapter = year;
     refresh(true);
     $('body').scrollTop = 0;
     if (keyboard) $('years')?.focus({ preventScroll: true });
+  }
+  function wishHint(p) {
+    if (p.wish===V.workWish && p.job) {
+      const place=v.map.sites[p.job].label;
+      return p.to===p.job ? 'Already working or on the way. Another visit will follow the next errand.'
+        : 'Next free trip to '+place+'. Then they’ll choose their own way.';
+    }
+    return 'A gentle preference for future visits.';
   }
   function refresh(force = false) {
     if (!panel) return;
@@ -555,6 +594,10 @@
         if ($('follow'))
           $('follow').innerHTML =
             icon('follow') + (following ? 'Stop following' : 'Follow ' + V.first[p.first]);
+        if ($('wish') && Number($('wish').value)!==p.wish) {
+          $('wish').value=p.wish;
+          $('wishHint').textContent=wishHint(p);
+        }
         $('job').textContent = occupation(p) + ' · Age ' + p.age;
         const ties = relations(p);
         if (ties !== refresh.ties) $('relations').innerHTML = refresh.ties = ties;
@@ -568,8 +611,9 @@
             ? `<button class="primary" data-place="${p.home}">${icon('house')}Visit home</button>`
             : `<button class="primary" id="follow">${icon('follow')}${following ? 'Stop following' : 'Follow ' + V.first[p.first]}</button>
         <label for="wish">Encourage</label>
-        <select id="wish">${V.wishes.map((t, i) => `<option value="${i}" ${i === p.wish ? 'selected' : ''}>${t}</option>`).join('')}</select>
-        <small>A gentle preference for future visits.</small>`
+        <select id="wish" aria-describedby="wishHint">${V.wishes.map((t, i) =>
+          i===V.workWish && !p.job ? '' : `<option value="${i}" ${i === p.wish ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <small id="wishHint" aria-live="polite">${wishHint(p)}</small>`
         }
         <div id="relations">${(refresh.ties = relations(p))}</div>${placeButton(p.home, 'Home')}${p.job ? placeButton(p.job, 'Workplace') : ''}`;
     } else if (panel === 'record') {
@@ -581,8 +625,11 @@
     } else if (panel === 'site') {
       const s = v.map.sites[selection.site],
         building = s.id === v.project?.id;
-      title = s.label;
-      const list = v.people.filter((p) => p.home === s.id || (p.job === s.id && p.job) || p.to === s.id);
+      title = selection.market ? 'Market green' : s.label;
+      const list = selection.market
+        ? v.people.filter(p=>p.to===0 && !V.attending(v,p) && (V.marketTask(v,p) ||
+            V.delivery(v,p)!=null || v.baskets.some(([buyer])=>buyer===p.id)))
+        : v.people.filter((p) => p.home === s.id || (p.job === s.id && p.job) || p.to === s.id);
       const g = V.graveAt(v, s.id);
       if (s.type === 'Graveyard') {
         html =
@@ -611,16 +658,22 @@
           '</h3><p>St Anne’s grew with the parish beside the old burial ground.</p>';
         if (s.id === 0) history = '<h3>On the stalls</h3><p>' + v.stock[0] + ' grain · ' +
           v.stock[1] + ' vegetables · ' + v.map.stalls[2].product + '<br>' + v.baskets.length + ' baskets sold and on their way home</p>';
-        if (s.id===0 && (V.founding(v) || V.green(v).tables.length)) {
+        if (s.id===0 && v.map.square && !selection.market) history =
+          '<p>Paved in Year '+V.yearAt(v.map.square)+'. The market now stands on the green to the north.</p>';
+        if (s.id===0 && !selection.market && (V.founding(v) || V.green(v).tables.length)) {
           const layout=V.green(v);
           const guests=v.people.filter(p=>V.attending(v,p)).length;
           history='<h3>'+(layout.label || V.weddingPhase(v) || 'Harvest feast')+'</h3><p>'+
-            guests+' of '+v.gathering[4].length+' guests on the green</p>';
+            guests+' of '+v.gathering[4].length+' guests at the '+s.label+'</p>';
         }
-        if (s.id===0 && v.poll) {
+        if (s.id===0 && !selection.market && v.poll) {
           const total=v.poll.papers.filter(ballot=>ballot[3]).length;
           history='<h3>'+V.green(v).label+'</h3><p>'+total+' ballots cast</p>'+
             V.tally(v).map(({p,votes})=>row(p,(p.id===v.mayor?'Mayor · ':'')+votes+(votes===1?' vote':' votes'))).join('');
+        }
+        if (s.id===0 && v.map.square) {
+          if (selection.market && V.green(v).market<0.5) history='<p>The traders have packed away for the gathering.</p>'+history;
+          history+=selection.market ? placeButton(0,'Return to the square',true) : marketButton();
         }
         const guest = s.id===V.visitor(v)?.inn.id && V.visitor(v);
         if (guest) history = '<h3>Passing through</h3><p>' + V.name(guest) + ' · ' + guest.occupation +
@@ -651,6 +704,7 @@
                 p,
                 p.home === s.id
                   ? 'Resident'
+                  : selection.market ? V.action(v,p)
                   : p.job && p.job === s.id
                     ? V.role(v, p)
                     : V.lesson(v,p) || (p.arrive > v.tick
@@ -663,7 +717,7 @@
     } else if (panel === 'places') {
       const places = v.map.sites.filter(s => s.type !== 'Grave' &&
         (v.built.includes(s.id) || s.id === v.project?.id));
-      title = 'Buildings · ' + places.length;
+      title = 'Buildings · ' + (places.length + (v.map.square ? 1 : 0));
       const groups = new Map();
       for (const s of places.sort((a,b) => a.label.localeCompare(b.label))) {
         const home = s.type === 'Cottage';
@@ -673,17 +727,21 @@
         const sub = s.id === v.project?.id ? 'Under construction' : home ? V.vacancy(v,s) || n + (n === 1 ? ' resident' : ' residents')
           : n ? n + (n === 1 ? ' worker' : ' workers') : s.type;
         if (!groups.has(group)) groups.set(group, []);
-        groups.get(group).push(placeButton(s.id, sub, true));
+        groups.get(group).push(placeButton(s.id, !s.id && v.map.square ? 'Civic gatherings' : sub, true));
+        if (!s.id && v.map.square) groups.get(group).push(marketButton());
       }
       html = [...groups].map(([label,rows]) =>
         `<details class="directory" data-group="${label}" ${collapsed.has(label)?'':'open'}><summary>${label} · ${rows.length}</summary>${rows.join('')}</details>`).join('');
     } else if (panel === 'roster') {
       title = 'Villagers · ' + v.people.length;
-      html = v.people
+      html = `<button class="row" id="animals">${icon('paw')}<span>Find an animal</span>${icon('next')}</button>` + v.people
         .slice()
         .sort((a, b) => V.name(a).localeCompare(V.name(b)))
         .map((p) => row(p))
         .join('');
+    } else if (panel === 'animals') {
+      title = 'Animals';
+      html = Object.keys(beasts).filter(view.hasAnimal).map(beastRow).join('');
     } else if (panel === 'news') {
       title = 'Chronicle';
       const spans = archive.ranges();
@@ -756,7 +814,8 @@
     } else if (panel === 'help') {
       title = 'Field guide';
       html = `<button id="walkStart" class="primary">${icon('compass')}Take a village walk</button>
-      <h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Select a building to find its residents and visitors.</p>
+      <h3>Watch a life unfold</h3><p>Choose a villager on the map or in Villagers. Follow them, meet their neighbours or encourage a change of routine. Their panel shows both sides of a conversation. Select a building to find its residents and visitors.</p>
+      <h3>Along the woodland trails</h3><p>Open Villagers and choose Find an animal. Pick a portrait to follow a woodland animal or visit the pasture. Pick it again to stop following.</p>
       <h3>Family and friends</h3><p>Open a villager’s details and choose View family tree. Select a relative, then Trace branch to follow their line. Under Neighbours you can see who the villager likes or dislikes. Choose a name to meet them.</p>
       <h3>Village memories</h3><p>Infants stay at home until age three. Follow a name or place in the chronicle to visit. After twelve burials the parish opens a second churchyard. After 24, older stones are reused. The local parish register keeps family connections. Use the Chronicle year picker to revisit earlier decades.</p>
       <h3>Look around</h3><p>Drag to orbit. Hold Space and drag to pan, or use right-drag or Shift-drag. Tap Space to pause or resume. Scroll or pinch to zoom. Use two fingers to pan. Tap the compass to return to the village.</p>
@@ -913,6 +972,16 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.id==='animals') return open('animals',{});
+    if (b.dataset.animal) {
+      const kind=b.dataset.animal;
+      following=!following || selection.animal!==kind;
+      selection.animal=kind;
+      view.follow(following ? kind : null);
+      refresh();
+      $('body').querySelector('[data-animal="'+kind+'"]').focus({preventScroll:true});
+      return;
+    }
     if (b.id === 'takePicture') return takePicture();
     if (b.id === 'walkStart') return walk();
     if (b.id === 'walkNext') return selection.step===lastStop ? close() : walk(selection.step+1,selection.person);
@@ -937,11 +1006,12 @@
       $('body').querySelector('[data-edition][aria-pressed=true]').focus({ preventScroll: true });
     } else if (b.id === 'depth') showTree(V.recorded(v, Number(b.dataset.root)));
     else if (b.dataset.jump) jump(Number(b.dataset.jump));
+    else if (b.hasAttribute('data-market')) goTo(0,true);
     else if (b.dataset.place) goTo(Number(b.dataset.place));
     else if (b.dataset.person) inspect(Number(b.dataset.person));
     else if (b.dataset.site) site(Number(b.dataset.site));
     else if (b.id === 'follow') toggleFollow();
-    else if (b.id === 'locate') view.locate(v.map.sites[selection.site]);
+    else if (b.id === 'locate') view.locate(v.map.sites[selection.site],selection.market);
     else if (b.id === 'choose') showArrival(true);
     else if (b.id === 'copy') {
       const code = $('code');
@@ -965,7 +1035,9 @@
   };
   $('body').onchange = (e) => {
     if (e.target.id === 'wish') {
-      V.person(v, selection.person).wish = Number(e.target.value);
+      const person=V.person(v,selection.person);
+      person.wish=Number(e.target.value);
+      $('wishHint').textContent=wishHint(person);
       save();
     }
   };

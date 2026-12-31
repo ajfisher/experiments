@@ -13,10 +13,13 @@ test-life:
 	$(guard) focused node --test --test-name-pattern='generations' village.test.cjs
 
 test:
+	$(guard) focused node --test motion.test.cjs
 	$(guard) focused node --test village.test.cjs
 	$(guard) focused node --check browser.cjs
 
 check-dist: dist portable
+	$(guard) focused node browser.cjs --square
+	$(guard) focused node browser.cjs --neighbours
 	$(guard) focused node browser.cjs
 
 preview: dist

@@ -256,6 +256,14 @@ const Landscape = (() => {
     geo.computeVertexNormals();
     const ground = new T.Mesh(geo, mat.ground);
     ground.receiveShadow = true;
+    // Sample the triangles the eye sees, including the coarser outer slopes.
+    ground.userData.surface=(x,z)=>{
+      const cell=u=>u<-24 ? Math.floor(u)+80 : u<24 ? 200+Math.floor(u*6) : 344+Math.floor(u-24);
+      const i=cell(x), j=cell(z), k=j*n+i;
+      const u=(x-coords[i])/(coords[i+1]-coords[i]), w=(z-coords[j])/(coords[j+1]-coords[j]);
+      const y=index=>geo.attributes.position.getY(index);
+      return y(k)*(1-max(u,w))+y(k+n+1)*min(u,w)+y(k+(u>w?1:n))*abs(u-w);
+    };
     return ground;
   }
   function stream(map) {
@@ -629,7 +637,8 @@ const Landscape = (() => {
     const group = new T.Group(),
       road = roadMap(map);
     const water = stream(map);
-    group.add(terrain(map, mat, road, rand), water);
+    const turf=terrain(map, mat, road, rand);
+    group.add(turf,water);
     bridge(map, b);
     const paths=Wildlife.clearings(map);
     const trunks=[], woods = forest(map, mat, road, b, rand,trunks,paths);
@@ -647,17 +656,8 @@ const Landscape = (() => {
       const wool = new Batch(mat.solid), face = new Batch(mat.solid), animal = new T.Group();
       const body = cow ? 0x9e4928 : 0xf3e6c9, dark = cow ? 0x643121 : 0x594735;
       wool.orb(body, 0, 0.365, 0, 0.222, 0.24, cow ? 0.425 : 0.349, true);
-      const legs = [];
+      const tuft=new Batch(mat.solid);
       for (const side of [-1, 1]) {
-        for (const sign of [-1, 1]) {
-          const leg = new Batch(mat.solid);
-          leg.pole(dark, 0, -0.148, 0, 0.037, 0.311, 0.052, 6);
-          leg.pole(0x362b25, 0, -0.282, 0.01, 0.043, 0.05);
-          const foot = leg.mesh();
-          foot.position.set(side * 0.119, 0.305, sign * (cow ? 0.252 : 0.19));
-          legs.push({ foot, phase: sign * side });
-          animal.add(foot);
-        }
         face.orb(dark, side * 0.128, 0.016, 0.048, 0.075, 0.031, 0.044);
         face.orb(0x271c15, side * 0.08, 0.005, 0.163, 0.016);
         if (cow) {
@@ -669,18 +669,21 @@ const Landscape = (() => {
       face.orb(body, 0, 0.057, 0.052, 0.118, 0.089, 0.122);
       if (cow) {
         face.orb(0xca8876, 0, -0.113, 0.202, 0.102, 0.061, 0.065);
-        wool.beam(dark, [0, 0.431, -0.396], [0, 0.145, -0.484], 0.028);
+        tuft.beam(dark,[0,0,0],[0,-0.281,-0.078],0.025);
+        tuft.orb(0x492920,0,-0.277,-0.079,0.024,0.059,0.024,true);
         animal.scale.setScalar(1.46);
       }
-      const nod = face.mesh();
+      if (!cow) tuft.orb(body,0,-0.047,-0.02,0.048,0.08,0.045,true);
+      const nod=face.mesh(), tail=tuft.mesh();
+      tail.position.set(0,0.431,cow ? -0.396 : -0.326);
       nod.position.set(0, 0.408, cow ? 0.392 : 0.308);
-      animal.add(wool.mesh(), nod);
+      Wildlife.hooves(animal,wool.mesh(),nod,tail,cow ? 'cow' : 'sheep',body,dark);
       group.add(animal);
-      flock.push({ x, z, cow, nod, animal, legs });
+      flock.push({ x, z, cow, animal });
     }
     group.add(b.mesh());
-    const wildlife=Wildlife.create(map,paths,mat,group);
-    return { group, water, flock, leaves, trunks, wildlife };
+    const wildlife=Wildlife.create(map,paths,mat,group,turf.userData.surface);
+    return { group, water, flock, leaves, trunks, wildlife, surface:turf.userData.surface };
   }
   return { materials, scenery, field };
 })();
