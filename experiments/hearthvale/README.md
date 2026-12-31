@@ -12,7 +12,9 @@ keep your current village.
 
 New villages start with four to eight households and three fields. The seed
 varies which families start near the green, beside the fields or
-along an outlying lane. The later high street follows a sweep, hollow,
+along an outlying lane. Eight street plans change how the roads meet the
+green. A second group of homes may grow beyond the churchyard or across
+the eastern fields. The later high street follows a sweep, hollow,
 dogleg or winding contour. Look for a fresh path as foundations go down,
 including cottages that fill an earlier gap. Existing settlements retain
 their original plots, and the introductory river valley keeps its familiar
@@ -36,7 +38,12 @@ follow that person through the surviving decades. Star a person or family
 and return to them from **Villagers**. Select the star again to remove it.
 Favourites belong to the current local village. During a shared visit
 they last for that visit only. **House history** traces changes of keeper,
-moves and improvements. Select a named feature to meet its maker.
+moves and improvements. The deeds list the construction year and the names
+and dates behind surviving additions. The parish register supplies deaths
+by last address. Select a named feature to meet its maker. Newlyweds can
+move in together when there is a free bed and children have care at home.
+Both addresses record a marriage move. Earlier records may lack a date
+or maker for a surviving improvement.
 **Buildings** groups every home, workplace and landmark. Collapse a section
 or choose a place to fly to its residents, workers and visitors. **Chronicle**
 keeps a local archive by decade. **Facts** opens at the latest news and
@@ -46,7 +53,9 @@ Earlier saves can supply cottage dates, recorded deaths and birth years
 calculated from the ages of villagers with known parents. The year picker
 marks missing spans. Lost accounts of past events cannot be recovered.
 **View family tree** opens a larger view with pan, zoom and links to
-relatives and memorials. Select a relative for details. **Trace branch**
+relatives and memorials. Find a name in the picker to centre their branch
+at reading size, or switch to **By generation** for a scrollable family
+record with named parents and partners. Select a relative for details. **Trace branch**
 centres the tree on that person. Use the compass on their card to visit
 them, their grave or the former home of someone in the parish register. The clock holds still while you explore the tree.
 
@@ -119,11 +128,13 @@ smith and farrier strike hot iron on their anvils. Watch the shuttle pass
 across the loom or follow the teacher as the last pupils head out to play.
 
 Cottages keep their shape as families come and go. Each home has an adult
-keeper who chooses the garden and shutter colours. A successor may add a
-porch, scullery or rose arbour. Residents tend flowers, herbs and fruit
+keeper who chooses the garden and shutter colours. Each keeper can leave a
+project for the next household. Look for porches, sculleries, rose arbours,
+painted crests, rain barrels, window boxes, door lanterns, chimney crowns
+and grapevines. A cottage has room for five. Residents tend flowers, herbs and fruit
 trees, sit on garden benches and sometimes fish from a riverside deck.
-Earlier improvements stay in place. Moss
-and weathering spread at different rates across the village. Select a
+Earlier improvements stay in place. Some roofs bleach in the sun, while
+others darken with moss. Vines spread up the walls as the years pass. Select a
 cottage to see its construction, additions and most recent renovation.
 Earlier saves have no record of past alterations or the dates of later builds.
 
@@ -138,7 +149,11 @@ leads lessons for ages six to fifteen. Look for a game of chase in the yard
 after class. The mill cap faces a gap between roofs so the sails can turn
 even after nearby plots fill in. At 60 residents the next project is an eastern windmill.
 The miller moves when it opens. A grain keeper uses the old tower as a
-granary. Older settlements that already qualify catch up on resuming.
+granary. At 75 villagers, neighbours lay foundations for a **Town hall**
+opposite the school once the current project finishes. The mayor still has
+a trade and visits the hall to discuss road repairs, fair stalls, the harvest
+and winter stores. Look in **Buildings → Around the parish** to see who is
+there. Older settlements that already qualify catch up on resuming.
 
 At 50 residents the neighbours pave the **Town square** and move the
 market to the green on its north side. Both views are in **Buildings**.
@@ -178,12 +193,15 @@ Trees shed leaves through late autumn and snow settles in winter.
 Chimney smoke, leaves and snow follow a slowly turning breeze. Watch
 the smoke rise straight up when the air grows still.
 Seeds vary the street plan, meanders, tributaries and slopes. Try river
-valley seed 3 for riverside rows or 27 for a long street. Earlier saves retain
+valley seed 3 for a riverside street, 6 for a crossroads, 15 for a horseshoe
+or 20 for a road to the bridge. Compare Pine highlands 2, 13 and 25
+or Sheltered coast 1, 7 and 20 to see the roads grow in different directions.
+Earlier saves retain
 plot IDs. Buildings may shift slightly to clear roads and bridge landings.
 Summer warmth influences yields and cold winters draw on the stores.
 Poor harvests can prompt departures. An empty home is boarded up after
 one year, becomes a grain store after three and may later reopen.
-From 21 residents, a prosperous village can grow a northern street,
+A prosperous village can grow a northern street,
 a second inn and a second bakehouse. Up to 25 cottages support 87 people
 in the highlands, 96 on the coast and 100 in a river valley. These are game parameters inspired by the farmland and trade
 support ideas in S. John Ross’s [Medieval Demographics Made Easy](https://donjon.bin.sh/fantasy/demographics/medieval-demographics-made-easy.pdf).

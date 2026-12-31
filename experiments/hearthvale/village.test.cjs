@@ -220,6 +220,21 @@ test('the family view includes recorded relatives once across generations', () =
   assert.equal(ids.length, new Set(ids).size);
   assert.ok(ids.includes(10));
 });
+test('large family trees group siblings and keep partners alongside their own branch',()=>{
+  const v=V.create();
+  const person=(id,parents=[],partner=0)=>({id,parents,partner});
+  v.people=[person(1),person(2,[1],3),person(3,[],2),person(4,[1],5),person(5,[],4)];
+  for(let i=0;i<48;i++) v.people.push(person(100+i,i%2?[3,2]:[4,5]));
+  const rows=V.familyTree(v,v.people[0]);
+  assert.deepEqual(rows.map(row=>row.length),[1,4,48]);
+  const parents=rows[1].map(n=>n.p.id);
+  assert.equal(Math.abs(parents.indexOf(2)-parents.indexOf(3)),1);
+  assert.equal(Math.abs(parents.indexOf(4)-parents.indexOf(5)),1);
+  const families=rows[2].map(n=>n.p.parents.join());
+  assert.notEqual(families[0],families[24]);
+  assert.equal(new Set(families.slice(0,24)).size,1);
+  assert.equal(new Set(families.slice(24)).size,1);
+});
 test('personal wardrobes stay stable across roles, names and saved villages', () => {
   const v = V.create();
   const looks = v.people.map(V.wardrobe);
@@ -263,8 +278,29 @@ test('cottages weather independently and pass improvements to the next household
   const prior = Share.unpack(JSON.stringify(JSON.parse(Share.pack(world)).slice(0, 13)));
   assert.equal(prior.map.revision, world.map.revision);
   assert.equal(Object.keys(prior.houses).length, V.homes(prior).length);
-  record[13][0][2] = 8;
+  record[13][0][2] = 1<<V.additions.length;
   assert.throws(() => Share.unpack(JSON.stringify(record)));
+});
+
+test('successive keepers choose distinct improvements and preserve signed deeds',()=>{
+  const features=new Set(), collections=new Set();
+  for (let seed=10;seed<18;seed++) {
+    const v=V.create(seed,0);
+    const houses=V.homes(v);
+    for (let i=0;i<7;i++) {
+      for(const p of v.people) p.home=houses[(houses.findIndex(h=>h.id===p.home)+1)%houses.length].id;
+      V.tendHouses(v);
+    }
+    for(const h of Object.values(v.houses)) {
+      collections.add(h.improved);
+      assert.equal(h.deeds.length,5);
+      assert.equal(h.deeds.reduce((mask,d)=>mask|(1<<d[0]),0),h.improved);
+      h.deeds.forEach(d=>features.add(d[0]));
+    }
+    assert.deepEqual(Share.unpack(Share.pack(v)).houses,v.houses);
+  }
+  assert.equal(features.size,V.additions.length);
+  assert.ok(collections.size>10);
 });
 
 test('original saves restore founder families, keep infants indoors and preserve plot IDs', () => {
@@ -315,9 +351,9 @@ test('different street plans keep homes, workplaces and all routes above water',
         }
       }
     }
-  assert.equal(patterns.size, 6);
+  assert.equal(patterns.size, 8);
   assert.deepEqual(shores.map((s) => s.size), [4, 4, 4]);
-  assert.deepEqual(layouts.map((s) => s.size), [6, 6, 6]);
+  assert.deepEqual(layouts.map((s) => s.size), [8, 8, 8]);
   // A legacy household must originate from the legacy plot arrangement.
   const old = JSON.parse(Share.pack(V.create(19, 1, 0))).slice(0, 12);
   const prior = V.create(19, 1, 1);
@@ -330,11 +366,16 @@ test('different street plans keep homes, workplaces and all routes above water',
 
 test('funeral guests stand clear of the graves and the neighbouring row', () => {
   const v = V.create();
-  for (let t = 0; t < 18000; t++) {
-    V.step(v);
-    if (v.gathering?.[0] !== 'Remembering') continue;
-    const crowd = v.people.filter((p) => V.attending(v, p));
-    if (crowd.length < 5) continue;
+  // Exercise a full row even when relatives live too far apart to
+  // arrive together within a randomly generated funeral.
+  const guests=v.people.slice(0,6);
+  v.tick=30;
+  for (const grave of v.graves) {
+    const dest=V.stone(v,grave);
+    v.gathering=['Remembering',grave.id,dest,40,guests.map(p=>p.id)];
+    for(const p of guests) Object.assign(p,{from:0,to:dest,depart:0,arrive:28,until:40});
+    const crowd=v.people.filter(p=>V.attending(v,p));
+    assert.equal(crowd.length,6);
     const positions = crowd.map((p) => V.position(v, p, v.tick));
     for (const a of positions) {
       for (const g of v.graves) {
@@ -343,9 +384,7 @@ test('funeral guests stand clear of the graves and the neighbouring row', () => 
       }
       for (const b of positions) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.4);
     }
-    return;
   }
-  assert.fail('Expected a gathering in the graveyard');
 });
 
 test('new births have two recorded parents of similar ages', () => {
@@ -1369,6 +1408,34 @@ test('small gardens fit each home, with varied boundaries, tending, rest and fis
   assert.equal(visits.size,3);
 });
 
+test('town hall opens at 75 and seasonal business brings the mayor and neighbours together',()=>{
+  const v=V.create(), {hall}=v.map;
+  for (let i=0;i<45000 && v.project?.id!==hall;i++) V.step(v);
+  assert.equal(v.project?.id,hall);
+  assert.ok(v.people.length>=75);
+  const site=Share.unpack(Share.pack(v));
+  assert.equal(site.project.id,hall);
+  for(let i=0;i<1200 && !site.built.includes(hall);i++) V.step(site);
+  assert.ok(site.built.includes(hall));
+  const sessions=new Set();
+  let recorded=false, elsewhere=false;
+  for(let i=0;i<V.yearLength*10;i++) {
+    V.step(site);
+    const mayor=V.person(site,site.mayor);
+    if(!mayor) continue;
+    assert.notEqual(mayor.job,hall);
+    if(!V.atHall(site,mayor)) { elsewhere=true;continue; }
+    sessions.add(V.hallSession(site)[0]);
+    if (!recorded && mayor.withId && site.news[0][3]===hall && site.news[0][4]===mayor.withId) {
+      assert.equal(V.action(site,mayor),V.hallSession(site)[1]);
+      assert.equal(V.words(site,mayor),V.hallSession(site)[4]);
+      assert.equal(Share.pack(Share.unpack(Share.pack(site))),Share.pack(site));
+      recorded=true;
+    }
+  }
+  assert.ok(recorded && elsewhere && sessions.size>=2);
+});
+
 test('school opens for shared lessons with a teacher and school-age children',()=>{
   const v=V.create(), id=v.map.school;
   assert.ok(!v.built.includes(id));
@@ -1655,7 +1722,7 @@ test('windmill sails sweep clear of current and future roofs on both mill plots'
     assert.deepEqual(copy.map.points[mill.door],m.points[mill.door]);
   }
   for (const kind of [0,1,2]) {
-    for (const revision of [0,1,2,3,4]) {
+    for (const revision of [0,1,2,3,4,5]) {
       for (const seed of [Land.firstSeed,0,3,7,19,43,46,92,156,290]) check(Land.make(seed,kind,revision));
     }
   }
@@ -1752,7 +1819,8 @@ test('personal and cottage chronicles follow identities through ownership, vacan
   for (const site of V.homes(v)) {
     const rows=book.entriesFor({cottage:site.id});
     const improvements=rows.filter(e=>e[1].includes(' added a '));
-    assert.ok(improvements.length<=3);
+    assert.ok(improvements.length<=5);
+    assert.equal(improvements.length,v.houses[site.id].deeds?.length??0);
     for (const entry of improvements) assert.ok(book.entriesFor({life:entry[2]}).includes(entry));
   }
   assert.ok(book.entriesFor({cottage}).includes(deed));
@@ -1787,11 +1855,11 @@ test('trees leave room for the full canopy beside the sail arc and axle on both 
 });
 
 test('lanes unfold with foundations, including infill across different founding settlements',()=>{
-  const layouts=new Set(), bends=new Set(), sizes=new Set();
+  const layouts=new Set(), bends=new Set(), sizes=new Set(), entrances=new Set();
   let infill=false;
   for(let seed=0;seed<30;seed++) {
     const v=V.create(seed,0), m=v.map;
-    assert.equal(m.revision,4);
+    assert.equal(m.revision,5);
     sizes.add(V.homes(v).length);
     for (const site of V.homes(v)) assert.equal(v.people.filter(p=>p.home===site.id).length,3);
     assert.ok(v.people.every(p=>p.parents.every(id=>V.relative(v,id).home===p.home)));
@@ -1800,6 +1868,9 @@ test('lanes unfold with foundations, including infill across different founding 
     bends.add(m.points[m.sites[m.outskirts+8].door].z.toFixed(1));
     infill ||= m.sites.some(s=>s.type==='Cottage' && s.required && s.id<9);
     const now=Land.openRoads(m,v.built);
+    // Compare the paths actually visible at founding, independent of
+    // the name of the plan or the position of each cottage.
+    entrances.add(m.edges.filter(([a],i)=>a===0 && now[i]).map(([,b])=>b).join());
     const next=Land.openRoads(m,[...v.built,v.project.id]);
     const grown=Land.openRoads(m,m.sites.map(s=>s.id));
     assert.ok(next.every((open,i)=>open||!now[i]));
@@ -1810,6 +1881,48 @@ test('lanes unfold with foundations, including infill across different founding 
   }
   assert.deepEqual([...sizes].sort(),[4,5,6,7,8]);
   assert.ok(infill && layouts.size>=12 && bends.size>=4);
-  const old=V.create(4,2,2);
-  assert.deepEqual(Share.unpack(Share.pack(old)).map.points,old.map.points);
+  assert.equal(entrances.size,8);
+  for (const revision of [2,3,4]) {
+    const old=V.create(4,2,revision);
+    assert.deepEqual(Share.unpack(Share.pack(old)).map.points,old.map.points);
+  }
+});
+
+test('house history joins deeds, last addresses and marriage moves without inventing old makers',()=>{
+  const v=V.create();
+  const book=v.archive=new Chronicle(v), first=v.people[0], home=first.home;
+  assert.ok(book.houseHistory(v,home).rows.some(e=>e[0]===0 && e[1].includes('founding cottages')));
+  const legacy=JSON.parse(Share.pack(v));
+  legacy[8]=[];
+  for(const row of legacy[13]) row.length=4;
+  const old=Share.unpack(JSON.stringify(legacy));
+  const unknown=new Chronicle(old).houseHistory(old,home);
+  assert.ok(unknown.features.length && unknown.features.every(f=>!f.name && f.tick==null));
+  assert.ok(unknown.rows.some(e=>e[0]===null && e[5]==='undated' && e[1].includes('gained a')));
+  let move;
+  while(v.tick<60*V.yearLength) {
+    V.step(v);
+    if(!move) move=v.news.find(e=>e[1].includes(' moved into ') && e[1].includes(' after marrying '));
+    if(move?.[0]===v.tick) {
+      assert.equal(V.person(v,move[2]).home,move[3]);
+      assert.equal(V.person(v,move[4]).home,move[3]);
+      assert.ok(v.news.some(e=>e[2]===move[2] && e[3]!==move[3] && e[1].includes(' left ')));
+    }
+  }
+  assert.ok(move && book.houseHistory(v,move[3]).rows.includes(move));
+  const former=[...book.residents.values()].filter(p=>p.died);
+  assert.ok(former.length>3);
+  for (const p of former) {
+    const history=book.houseHistory(v,p.home);
+    const death=history.rows.filter(e=>e[2]===p.id && e[0]===p.died && e[5]==='register');
+    assert.equal(death.length,1);
+    assert.ok(death[0][1].includes(V.name(p)));
+  }
+  const copy=Share.unpack(Share.pack(v)), short=new Chronicle(copy);
+  const signed=short.houseHistory(copy,home);
+  assert.ok(signed.features.some(f=>f.name===V.name(first) && f.tick===0));
+  assert.equal(signed.rows.filter(e=>e[1].includes(' added a ')).length,signed.features.length);
+  const newHome=V.homes(v).find(s=>v.houses[s.id].built>0);
+  const deeds=book.houseHistory(v,newHome.id);
+  assert.ok(deeds.rows.some(e=>e[0]===v.houses[newHome.id].built && e[1].includes(' finished ')));
 });

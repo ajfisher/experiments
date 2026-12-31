@@ -214,6 +214,8 @@ async function run() {
       assert.ok(await page.locator('.maker').count());
       await click('[data-cottage]');
       await click('[data-edition=facts]');
+      assert.match(await page.innerText('.deeds'),/Founding cottage · Year 1/);
+      assert.ok((await page.innerText('.deeds')).includes(V.name(first)));
       await shot('cottage-history');
       await click('.entry [data-jump="1"]');
       assert.equal(await page.innerText('#heading'),V.name(first));
@@ -250,6 +252,60 @@ async function run() {
       await click('[data-life]');
       assert.equal(await page.innerText('#heading'),V.name(p));
       await shot('memorial-story');
+      await click('#back');
+      await click('[data-site="'+p.home+'"]');
+      await click('[data-cottage]');
+      assert.match(await page.innerText('#body'),/died aged .* while living at/);
+      assert.equal(await page.locator('.entry [data-jump="'+p.id+'"]').count()>0,true);
+      await shot('parish-household');
+      const parish=V.create(1729,0);
+      const hall=parish.map.hall;
+      while(parish.tick<120*V.yearLength) {
+        V.step(parish);
+        const mayor=V.person(parish,parish.mayor);
+        if (mayor && V.atHall(parish,mayor) && mayor.withId) break;
+      }
+      assert.ok(parish.built.includes(hall));
+      await visit(origin+'/'+await Share.encode(parish));
+      await click('#places');
+      await click('#body [data-place="'+hall+'"]');
+      await page.waitForTimeout(920);
+      assert.equal(await page.innerText('#heading'),'Town hall');
+      assert.ok((await page.innerText('#body')).includes(V.hallSession(parish)[0]));
+      assert.ok((await page.innerText('#body')).includes(V.name(V.person(parish,parish.mayor))));
+      await shot('hall-session');
+      while(parish.tick<120*V.yearLength) V.step(parish);
+      const rows=parish.people.map(q=>V.familyTree(parish,q)).sort((a,b)=>b.flat().length-a.flat().length)[0];
+      const family=rows.flat(), root=family.find(n=>n.level===0 && n.tie==='Selected').p;
+      const other=family.find(n=>n.p.id!==root.id).p;
+      assert.ok(family.length>20);
+      await visit(origin+'/'+await Share.encode(parish));
+      await click('#roster');
+      await click('[data-person="'+root.id+'"]');
+      await click('#depth');
+      assert.equal(await page.locator('#findKin option').count(),family.length);
+      await click('#fitTree');
+      assert.ok(await page.locator('#branches').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await page.selectOption('#findKin',String(other.id));
+      assert.equal(await page.innerText('#relativeCard strong'),V.name(other));
+      await shot('family-branch');
+      await click('#byGeneration');
+      assert.equal(await page.locator('#pedigree h3:visible').count(),rows.length);
+      assert.equal(await page.locator('#pedigree button').count(),family.length);
+      assert.ok(await page.locator('.kinLine:visible').count()>0);
+      await shot('family-rows');
+      await page.setViewportSize({width:360,height:700});
+      await page.selectOption('#findKin',String(root.id));
+      for (const id of ['#tree','#branches','#treeTools']) {
+        assert.ok(await page.locator(id).evaluate(el=>el.scrollWidth<=el.clientWidth+1),id);
+      }
+      await shot('family-phone');
+      await click('#byGeneration');
+      assert.equal(await page.getAttribute('#pedigree [aria-pressed=true]','data-jump'),String(root.id));
+      assert.ok(await page.locator('#pedigree .root').evaluate(el=>{
+        const r=el.getBoundingClientRect(), a=el.closest('#branches').getBoundingClientRect();
+        return r.left>=a.left-1 && r.right<=a.right+1 && r.top>=a.top-1 && r.bottom<=a.bottom+1;
+      }));
       return;
     }
     if (process.argv.includes('--neighbours') || process.argv.includes('--encourage')) {
@@ -1128,7 +1184,7 @@ async function run() {
       await click('#locate');
       await page.waitForTimeout(750);
       await shot('quarry');
-      for (const [i, pattern] of ['Riverside rows', 'Long street'].entries()) {
+      for (const [i, pattern] of ['Riverside street', 'Three forks'].entries()) {
         let demo;
         for (let seed = 1; seed < 40; seed++) {
           demo = V.create(seed);

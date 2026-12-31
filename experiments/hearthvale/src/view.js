@@ -261,6 +261,23 @@ function valleyView(canvas, onPick, onPan, onMove) {
     yaw = village?.map.entry ?? -0.42;
     pitch = 0.61;
     zoom = clamp(50 / camera.aspect, 29.8, 42);
+    if (village?.map.district) {
+      // Frame the settled plots in camera space. A distant cluster can
+      // otherwise start completely off screen, even in the map picker.
+      pitch=0.87;
+      const s=Math.sin(yaw), c=Math.cos(yaw);
+      const plots=[village.map.sites[0],...V.homes(village),...V.fields(village)];
+      const across=plots.map(p=>p.x*c-p.z*s), toward=plots.map(p=>p.x*s+p.z*c);
+      const mid=a=>(Math.max(...a)+Math.min(...a))/2;
+      const u=mid(across), w=mid(toward)+1.6;
+      target.set(u*c+w*s,1.6,w*c-u*s);
+      const half=Math.tan(camera.fov*Math.PI/360);
+      zoom=clamp(Math.max(...across.map((x,i)=>{
+        const z=toward[i]-w;
+        const span=Math.max((Math.abs(x-u)+3)/camera.aspect,Math.abs(z)*Math.sin(pitch)+4);
+        return z*Math.cos(pitch)+span/(half*0.84);
+      })),38,95);
+    }
     if (instant) {
       radius = zoom;
       angle = yaw;
@@ -342,6 +359,10 @@ function valleyView(canvas, onPick, onPan, onMove) {
     target.set(s.x, village.map.ground(s.x, s.z) + 0.97, s.z);
     zoom = s.type === 'Grave' ? 4 : s.type === 'Graveyard' ? 9 : 12;
     if (s.type.startsWith('Grave')) target.y -= 0.54;
+    if (s.type==='Town hall') {
+      target.y+=0.98;
+      zoom=12.8;
+    }
     if (s.type==='Schoolhouse') {
       target.x+=1.48;
       target.z+=1.11;
@@ -385,7 +406,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     const x = target.x + unit * (Math.cos(yaw) * dx + Math.sin(yaw) * dz);
     const z = target.z + unit * (-Math.sin(yaw) * dx + Math.cos(yaw) * dz);
     target.x = clamp(x, -25, 33);
-    target.z = clamp(z, -28, 25);
+    target.z = clamp(z, -32, 32);
     target.y = Math.max(0.4, village.map.ground(target.x, target.z) + 0.51);
   }
   function magnify(k) {
@@ -781,7 +802,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       g.scale.set(width * size, height * size, width * size);
       Models.animate(g, p, clock, {
         trade:!moving && phase.turn>0.5 ? trade : null, watch, oars:boat && landscape.boat.userData.oars,
-        running:pos.running && moving, studying:pos.study && !moving && !trade, dance, figure, vote, oath, winner, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
+        running:pos.running && moving, studying:!moving && !trade && (pos.study || (V.atHall(v,p) && p.id===v.mayor && !partner)), dance, figure, vote, oath, winner, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
         playing: !!V.playmate(v,p) || !!V.recess(v,p,t), boat, picnic, mounted, basket, vows: gathering && V.vows(v), seated:garden?.sit || seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && (!wedding || wedding==='Wedding dance'), mourning, working:working || garden?.tend, work:garden?.tend ? 0 : work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
         meal: moving || (chair!==null && seated<0.95) ? null : V.meal(v, p),

@@ -23,7 +23,8 @@ const Share = ((land, sim) => {
       v.map.revision,
       sim.homes(v).map(({ id }) => {
         const h = v.houses[id];
-        return [h.built, h.keeper, h.improved, h.changed, ...(h.vacant==null ? [] : [h.vacant])];
+        return [h.built, h.keeper, h.improved, h.changed,
+          ...(h.deeds ? [h.vacant??null,h.deeds] : h.vacant==null ? [] : [h.vacant])];
       }),
       [v.stock, v.baskets, v.ride],
       [
@@ -70,7 +71,7 @@ const Share = ((land, sim) => {
         food <= 150,
     );
     const revision = state.length >= 13 ? state[12] : 0;
-    check(int(revision, 4));
+    check(int(revision, 5));
     const map = land.make(seed, kind, revision);
     const plot = (n) => int(n, map.sites.length - 1);
     check(
@@ -249,16 +250,25 @@ const Share = ((land, sim) => {
       const history = state[13];
       check(Array.isArray(history) && history.length === homes.length);
       homes.forEach(({ id }, i) => {
-        check(Array.isArray(history[i]) && [4,5].includes(history[i].length));
+        check(Array.isArray(history[i]) && [4,5,6].includes(history[i].length));
         const [built, keeper, improved, changed] = history[i];
         check(
           (built === null || int(built, tick)) &&
             int(keeper, next - 1) &&
-            int(improved, 7) &&
+            int(improved, (1<<sim.additions.length)-1) &&
             (changed === 0 || int(changed, tick, built ?? 0)),
         );
         v.houses[id] = { built, keeper, improved, changed };
-        if (history[i].length===5) {
+        if (history[i].length===6) {
+          const deeds=history[i][5];
+          check(Array.isArray(deeds) && deeds.length<=sim.additions.length && deeds.every(row=>Array.isArray(row) &&
+            row.length===5 && int(row[0],sim.additions.length-1) && (improved & (1<<row[0])) &&
+            int(row[1],tick,built??0) && int(row[2],next-1,1) &&
+            int(row[3],sim.first.length-1) && int(row[4],sim.last.length-1)) &&
+            new Set(deeds.map(row=>row[0])).size===deeds.length);
+          v.houses[id].deeds=deeds;
+        }
+        if (history[i].length===5 || history[i][4]!=null) {
           check(int(history[i][4],tick,built??0) && !v.people.some(p=>p.home===id));
           v.houses[id].vacant=history[i][4];
         }
@@ -299,6 +309,7 @@ const Share = ((land, sim) => {
       for (const p of [...v.graves,...v.register]) p.died*=ratio;
       for (const h of Object.values(v.houses)) {
         for (const key of ['built','changed','vacant']) if (h[key]!=null) h[key]*=ratio;
+        for (const deed of h.deeds||[]) deed[1]*=ratio;
       }
       if (project) project.work*=ratio;
       if (map.square) map.square*=ratio;

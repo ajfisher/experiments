@@ -375,7 +375,7 @@ const Land = (() => {
     }
     return map.edges.map(([a,b])=>used.has(key(a,b)));
   }
-  function make(seed, kind, revision = 4) {
+  function make(seed, kind, revision = 5) {
     const roll = random(seed),
       jitter = (v) => (2 * roll() - 1) * v;
     const pick = (a) => a[Math.floor(roll() * a.length)];
@@ -393,6 +393,21 @@ const Land = (() => {
     const evolving=revision>=3 && !original;
     const settle=random(Math.imul(seed^39073,2654435761)^Math.imul(kind+1,41593));
     const district=evolving ? Math.floor(settle()*4) : 0;
+    // Each break cuts the rim AFTER the numbered junction. Every
+    // resulting arm has a route to market via one of the listed spokes.
+    const forms=[
+      ['Crossroads',[0,3,6,9],[1,4,7,10],'east'],
+      ['Riverside street',[0,6],[3,9],'north'],
+      ['Bridge road',[3,9],[0,6],'east'],
+      ['Three forks',[0,3,9],[1,5,10],'north'],
+      ['Horseshoe',[6,9],[2],'south'],
+      ['Parish lanes',[0,6,9],[2,7,10],'south'],
+      ['Market crescent',[0,3,6],[1,4,8],'north'],
+      ['East end',[3,6],[1,4],'east'],
+    ];
+    const shape=revision>=5 && !original
+      ? forms[Math.floor(settle()*forms.length)]
+      : null;
     const terrain = random(Math.imul(seed ^ 7631, 901243) ^ Math.imul(kind + 7, 25731));
     const alternate = fresh && terrain() < 0.53;
     const shore = fresh ? Math.floor(terrain() * 4) : 0;
@@ -462,6 +477,7 @@ const Land = (() => {
     const lift = varied ? (high ? 1.95 : 1.03) * (0.6 + design() * 0.7) : 0;
     const hillX = fresh ? terrain() * 13 - 6.5 : -3.8;
     const hillZ = fresh ? shelf * (4 + terrain() * 4) : -6.3;
+    const east=shape?.[3]==='east', south=shape?.[3]==='south';
     const reliefAt = (x, z) => {
       const d = hypot(x, z),
         r = river(x, z);
@@ -470,7 +486,8 @@ const Land = (() => {
       const beyondFields = Math.max(0, Math.min(
         Math.max(-10-x, x-25, -16-z, z-21.5),
         Math.max(-5-x, x-29, -26-z, z+14),
-        Math.max(15-x, x-34, -9-z, z-9),
+        Math.max(15-x, x-34, -9-z, z-(east?23:9)),
+        south ? Math.max(1-x, x-21, 17-z, z-33) : Infinity,
       ));
       const hills = Math.min(Math.max(0, d - 17), beyondFields);
       const knoll = Math.max(0, 1 - ((x - hillX) ** 2 + (z - hillZ) ** 2) / 25);
@@ -857,17 +874,27 @@ const Land = (() => {
       0.095*i*i, 3.2*sin(PI*i/7), Math.max(0,i-3)*1.24,
       1.15*(1-cos(1.02*i)),
     ][district];
-    let street=northEnd;
+    // A second cluster may grow beside the outer farms or below
+    // the churchyard. Its approach, doorways, gardens and jobs all
+    // use the same street as the residents who live there.
+    const separate=east || south;
+    let street=east ? node(29.55,7.16,trail) : south ? node(5.86,27.1,
+      edges.find(([,b])=>b===sites[annex].door)[0]) : northEnd;
     let cottages=0;
     for(let i=0;i<8;i++) {
-      const x=2.28+i*3.54, z=-21.32-curve(i);
+      const branch=separate && i<3, j=separate ? i-3 : i;
+      if (separate && i===3) street=northEnd;
+      const x=branch ? east ? 29.55+0.27*i : 9.3+3.85*i : (separate?8.4:2.28)+j*3.54;
+      const z=branch ? east ? 10.82+3.86*i : 27.1+0.32*i : -21.32-curve(j);
       street=node(x,z,street);
       for (const side of i===0 ? [-1] : [-1,1]) {
         const inn=i===3 && side<0, bakery=i===4 && side>0;
         const type=inn?'The Stag Inn':bakery?'Bakehouse':'Cottage';
         const req=inn?54:bakery?64:43+cottages*4;
         const setback=evolving ? settle()*0.66 : 0;
-        plot(type,x,z+side*(2.96+jitter(0.18)+setback),street,req,side===1?PI:0);
+        const spacing=side*(2.96+jitter(0.18)+setback);
+        if (branch && east) plot(type,x+spacing,z,street,req,-side*PI/2);
+        else plot(type,x,z+spacing,street,req,side===1?PI:0);
         const s=sites.at(-1);
         if (inn) s.label='The White Hart';
         else if (bakery) s.label='North Bakehouse';
@@ -889,7 +916,14 @@ const Land = (() => {
         // fourth bed fills. Keep the subsequent growth thresholds intact.
         for(let i=4;i<8;i++) dates[i]=[i<households ? 0 : i*3+2];
       }
-      const lots=cottages.map(s=>({s,rank:hypot(s.x-focus[0],s.z-focus[1])+settle()*16}));
+      const lots=cottages.map(s=>{
+        const rank=hypot(s.x-focus[0],s.z-focus[1])+settle()*16;
+        if(!shape) return {s,rank};
+        // Keep a nucleus near the market in a two-centre village.
+        if (s.id>=outskirts) return {s,rank:separate ? 1+settle()*24 : rank};
+        const along=shape[1].includes(s.z<0?0:6) ? Math.abs(s.x) : Math.abs(s.z);
+        return {s,rank:rank*0.68+along*0.9};
+      });
       lots.sort((a,b)=>a.rank-b.rank).forEach(({s},i)=>{
         s.required=dates[i][0];
         if (dates[i][1]) s.earliest=dates[i][1];
@@ -915,14 +949,33 @@ const Land = (() => {
         sites.at(-1).earliest=64;
       }
     }
+    if (shape) {
+      // The first three farms need not occupy three compass points.
+      // Some clusters share a single long track to the eastern fields.
+      const farms=sites.filter(s=>s.type==='Field');
+      const dates=farms.map(s=>[s.required,s.earliest]).sort((a,b)=>a[0]-b[0]);
+      const focus=east?[20,0]:south?[2,12]:[0,-12];
+      const ranks=farms.map(s=>({s,rank:hypot(s.x-focus[0],s.z-focus[1])+settle()*13}));
+      ranks.sort((a,b)=>a.rank-b.rank).forEach(({s},i)=>{
+        s.required=dates[i][0];
+        if(dates[i][1]) s.earliest=dates[i][1];
+        else delete s.earliest;
+      });
+    }
     // Append civic sites after the last fields to retain historic plot IDs.
     const school=sites.length;
-    plot('Schoolhouse',19.4,13,node(19.4,16.57,rowEnd),52);
+    const schoolLane=node(19.4,16.57,rowEnd);
+    plot('Schoolhouse',19.4,13,schoolLane,52);
     footprints.push(box(sites[school],1.54,1));
     const oldMill=sites.find(s=>s.type==='Windmill').id, newMill=sites.length;
     plot('Windmill',23.4,-10.18,node(20.68,-8.25,eastTurn),62);
     sites[newMill].label='East Windmill';
     footprints.push(box(sites[newMill],1.07,1.07));
+    // The hall faces the school, with a forecourt for parish business.
+    // The planner looks two residents ahead when laying foundations.
+    const hall=sites.length;
+    plot('Town hall',19.4,19.78,schoolLane,77,PI);
+    footprints.push(box(sites[hall],1.84,1.26));
     const memorials=[];
     for (const id of [yard,annex]) {
       const s=sites[id];
@@ -1033,7 +1086,7 @@ const Land = (() => {
       if (natural<=0 || x< -10 || x>40 || Math.abs(z)>35) return natural;
       // Ease the high street into the rising road from the fields.
       const street = Math.max(0,Math.min(1,(x+6)/6,(-z-14)/5,(36+z)/10,(38-x)/8));
-      const meadows = Math.max(0,Math.min(1,(x-17)/6,(40-x)/8,(13-Math.abs(z))/6));
+      const meadows = Math.max(0,Math.min(1,(x-17)/6,(40-x)/8,((east && z>0?28:13)-Math.abs(z))/6));
       const grade = street>0 ? 1.25+(high ? 0.78 : 0)+(shelf<0 ? lift*0.75 : 0) : 1.25+0.18*sin(x*0.55+z*0.4);
       return natural+(grade-natural)*Math.max(street,meadows);
     }
@@ -1074,7 +1127,16 @@ const Land = (() => {
     // Main roads have room for two walkers and a passing neighbour.
     // The last few steps to a cottage or gate stay a narrower footpath.
     const privateEnds=new Set(sites.map(s=>s.door));
-    const streets=edges.filter(([,b])=>!aisles.has(b)).map(([a,b])=>
+    const connects=([a,b])=>{
+      if(!shape) return true;
+      const i=ring.indexOf(a), j=ring.indexOf(b);
+      if (a===0 && j>=0) return shape[1].includes(j);
+      if (a===fork && b===ring[5]) return !shape[2].includes(4);
+      if (i<0 || j<0) return true;
+      return !shape[2].includes((i+1)%12===j ? i : j);
+    };
+    const network=edges.filter(connects);
+    const streets=network.filter(([,b])=>!aisles.has(b)).map(([a,b])=>
       [a,b,privateEnds.has(b) ? 0.55 : a===0 ? 1.09 : 0.93]);
     const gradeRoad=roadGrade(points,streets,hillside);
     function level(x,z) {
@@ -1118,34 +1180,35 @@ const Land = (() => {
     // Precompute shortest walks, so the renderer and simulation can look up
     // the same piecewise path between any pair of sites.
     const N = points.length;
-    const dist = points.map((_, a) => points.map((_, b) => (a === b ? 0 : Infinity)));
-    const via = points.map(() => points.map((_, i) => i));
-    for (const [a, b] of edges)
-      dist[a][b] = dist[b][a] = hypot(points[a].x - points[b].x, points[a].z - points[b].z);
-    function walk(start,end) {
-      let i=start;
-      const path=[points[i]];
-      while(i!==end) {
-        i=via[i][end];
-        path.push(points[i]);
-      }
-      return {path,length:dist[start][end]};
-    }
-    // Process the central junction last so departures can also use
-    // the shortest path around the ring without re-entering the market.
-    let exits;
-    for (let pass = 1; pass <= N; pass++) {
-      const k=pass%N;
-      if (k===0) exits=ring.map(start=>sites.map(s=>walk(start,s.door)));
-      for (let i = 0; i < N; i++)
-        if (Number.isFinite(dist[i][k])) for (let j = 0; j < N; j++) {
-          const d = dist[i][k] + dist[k][j];
-          if (d < dist[i][j]) {
-            dist[i][j] = d;
-            via[i][j] = via[i][k];
+    // On dispersal only, neighbours may cross the grass at the
+    // edges of the green to avoid re-entering the celebration.
+    function paths(links,avoidMarket) {
+      const dist = points.map((_, a) => points.map((_, b) => (a === b ? 0 : Infinity)));
+      const via = points.map(() => points.map((_, i) => i));
+      for (const [a,b] of links)
+        dist[a][b] = dist[b][a] = hypot(points[a].x-points[b].x,points[a].z-points[b].z);
+      for (let pass=1;pass<=N-(avoidMarket?1:0);pass++) {
+        const k=pass%N;
+        for(let i=0;i<N;i++) if(Number.isFinite(dist[i][k])) for(let j=0;j<N;j++) {
+          const d=dist[i][k]+dist[k][j];
+          if(d<dist[i][j]) {
+            dist[i][j]=d;
+            via[i][j]=via[i][k];
           }
         }
+      }
+      return (start,end)=>{
+        let i=start;
+        const path=[points[i]];
+        while(i!==end) {
+          i=via[i][end];
+          path.push(points[i]);
+        }
+        return {path,length:dist[start][end]};
+      };
     }
+    const outside=paths(edges,true), walk=paths(network,false);
+    const exits=ring.map(start=>sites.map(s=>outside(start,s.door)));
     const routes=sites.map(a=>sites.map(b=>walk(a.door,b.door)));
     const fair = random(seed ^ 22591);
     const specialStall = coast ? 'fish' : high ? 'wool' : ['bread', 'pottery', 'herbs'][seed % 3];
@@ -1155,13 +1218,14 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      school, oldMill, newMill, gardens, memorials, rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
+      school, hall, oldMill, newMill, gardens, memorials, rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,
       bank,
       creek,
-      pattern,
+      pattern:shape?.[0] ?? pattern,
+      district:shape?.[3],
       waterside,
       entry,
       revision,

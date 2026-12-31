@@ -97,6 +97,41 @@ class Chronicle {
     return this.years().flatMap(year=>this.chapters.get(year).rows.filter(e=>
       life!=null ? e[2]===life || e[4]===life : e[3]===cottage));
   }
+  // A burial is filed at the churchyard, but the parish also recorded
+  // the last address. Join these sources when reading the house without
+  // writing duplicate deaths or deeds into the village chronicle.
+  houseHistory(v,id) {
+    const sim=typeof module==='undefined'?Village:require('./village');
+    const rows=this.entriesFor({cottage:id}), house=v.houses[id], label=v.map.sites[id].label;
+    const extra=(t,text,person=0,source='deed')=>rows.push([t,text,person,id,0,source]);
+    if (house.built!=null && !rows.some(e=>e[0]===house.built && (e[5]==='deed' || e[1].includes(' finished '))))
+      extra(house.built,house.built===0 ? label+' was one of the founding cottages.' : label+' was built.');
+    if (house.changed && !rows.some(e=>e[0]===house.changed &&
+        (e[5]==='keeper' || / added a | took over the care /.test(e[1])))) {
+      const keeper=sim.recorded(v,house.keeper);
+      extra(house.changed,keeper ? sim.name(keeper)+' took over the care of '+label+'.' :
+        label+' changed hands.',house.keeper,'keeper');
+    }
+    const features=[];
+    for (const [i,feature] of sim.additions.entries()) {
+      if (!(house.improved & (1<<i))) continue;
+      const wording=' added a '+feature.toLowerCase()+' to ';
+      const line=rows.find(e=>e[1].includes(wording));
+      const deed=house.deeds?.find(d=>d[0]===i);
+      const maker=line?.[2] ?? deed?.[2], tick=line?.[0] ?? deed?.[1];
+      const p=maker && sim.recorded(v,maker);
+      const name=p ? sim.name(p) : deed ? sim.name({first:deed[3],last:deed[4]}) : null;
+      if (!line && deed) extra(tick,name+wording+label+'.',maker);
+      if (!line && !deed) extra(null,label+' gained a '+feature.toLowerCase()+
+        '. Neither the date nor the maker is recorded.',0,'undated');
+      features.push({feature,tick,name,id:p?.id});
+    }
+    for(const p of this.residents.values()) {
+      if(p.home!==id || !p.died) continue;
+      extra(p.died,sim.name(p)+' died aged '+p.age+' while living at '+label+'.',p.id,'register');
+    }
+    return {features,rows:rows.sort((a,b)=>(a[0]??-1)-(b[0]??-1))};
+  }
   years() {
     return [...this.chapters].filter(([,p]) => p.rows.length).map(([year]) => year).sort((a,b) => a-b);
   }

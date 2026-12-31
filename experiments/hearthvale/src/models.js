@@ -428,6 +428,47 @@ const Models = (() => {
     }
     windowPane(b, x, y + 0.284, z, 0.29, 0, shutters);
   }
+  // Keep the threshold and garden path clear. The cask sits at the
+  // back corner opposite the scullery. Wall fittings stay under the eaves.
+  function cottageDetails(b,s,house,w,front,h,side,door,accent,wear) {
+    const bits=house.improved, x=-side*(w/2-0.214), edge=w/2;
+    const faded=new T.Color(accent).lerp(new T.Color(0xc7af86),wear*0.072);
+    if (bits & 8) {
+      b.box(timber,edge+0.06,0.95,0,0.12,0.58,0.54);
+      b.box(faded,edge+0.13,0.95,0,0.03,0.51,0.47);
+      b.box(0xf4d788,edge+0.15,0.95,0,0.026,0.231,0.231,PI/4);
+      b.orb(accent,edge+0.176,0.95,0,0.04,0.08,0.08);
+    }
+    if (bits & 16) {
+      barrel(b,x,0,-front-0.211);
+      b.pole(0x68848d,x,0.416,-front-0.211,0.145,0.014,0.145,10);
+      b.beam(lightWood,[x,h,-front-0.14],[x,0.48,-front-0.2],0.065);
+    }
+    if (bits & 32) {
+      const sill=-side*w*0.241, z=-front-0.174;
+      b.box(faded,sill,0.49,z,0.646,0.167,0.217);
+      for(let i=-2;i<=2;i++) {
+        b.orb(i%2?0x465534:0x687942,sill+0.115*i,0.607,z,0.101);
+        b.orb([0xb95147,0xf2c350,0xe8dbea][(s.id+i+3)%3],sill+0.115*i,0.663,z-0.052,0.065);
+      }
+    }
+    if (bits & 64) {
+      const u=door-side*0.448, z=front+0.184;
+      b.box(dark,u,1.079,z,0.045,0.049,0.395);
+      b.pole(0xffce67,u,0.904,z+0.132,0.117,0.21,0.094,6);
+      b.pole(dark,u,1.03,z+0.132,0.144,0.116,0.04,6);
+      b.pole(dark,u,0.79,z+0.132,0.128,0.048,0.12,6);
+    }
+    if (bits & 256) {
+      for(const z of [-0.49,0,0.49]) b.box(timber,-edge-0.06,h*0.46,z,0.069,h*0.92,0.066);
+      const grow=Land.random(s.id*1751);
+      for(let i=0;i<15+wear*3;i++) {
+        const a=i*0.83, y=0.19+grow()*(h-0.27), z=0.52*sin(a);
+        b.orb(i%2?0x476039:0x768141,-edge-0.12,y,z,0.105,0.175,0.186);
+        if (!(i%4)) b.orb(0x493652,-edge-0.202,y-0.08,z,0.059,0.113,0.068);
+      }
+    }
+  }
   function cottage(b, s, roll, house, kind, wear, keeper, group) {
     const inn = s.type === 'The Stag Inn',
       baker = s.type === 'Bakehouse',
@@ -458,9 +499,10 @@ const Models = (() => {
           : style === 3
             ? 0xb4a899
             : [0xf2dfbe, 0xddd1b3, 0xffefcd, 0xe4bf9f, 0xdfd3a7][(s.id + style) % 5];
+    const exposure=(s.id+style*7+kind)%3;
     const limewash = [0xd6b681, 0xd9cbb6, 0xdbc29f, 0xe9d5a9, 0xb68161, 0xb3c2b3, 0xb6aa95, 0xffe8cb];
     const plaster = new T.Color(style >= 10 ? limewash[style - 10] : !high && style === 9 ? 0xe8b29b :
-      !high && style === 8 ? 0xd4d9bd : lime).lerp(new T.Color(0x9e8e71), wear * 0.066);
+      !high && style === 8 ? 0xd4d9bd : lime).lerp(new T.Color([0x9e8e71,0xc69f77,0x7e8473][exposure]), wear * 0.081);
     const palettes = [
       [0xa44c2c, 0xb05733, 0xc16b42, 0xaf5232, 0xa95532],
       [0x6a5f55, 0x756454, 0x67564b, 0x6f5d52],
@@ -473,7 +515,7 @@ const Models = (() => {
           ? [0x465368, 0x515f71, 0x5c6471, 0x526477]
           : [0x525459, 0x6c6767, 0x5f616a]
         : palettes[inn ? 1 : baker ? 0 : thatch ? 2 : [0, 1, 3][(s.id + style) % 3]];
-    const palette = tiles.map((c) => new T.Color(c).lerp(new T.Color(0x655e45), wear * 0.083));
+    const palette = tiles.map((c) => new T.Color(c).lerp(new T.Color([0x655e45,0xb5a187,0x58614c][exposure]), wear * 0.092));
     b.box(stone, 0, -0.13, 0, w + 0.09, 0.75, d + 0.08);
     b.box(plaster, 0, h / 2 + 0.09, 0, w, h - 0.17, d);
     if (jetty) {
@@ -753,7 +795,14 @@ const Models = (() => {
     b.box(masonry, cx, cy - 0.89, cz, 0.32, 1.79, 0.36);
     b.box(0x704835, cx, cy, cz, 0.4, 0.16, 0.44);
     b.box(dark, cx, cy + 0.086, cz, 0.215, 0.025, 0.22);
-    if (style === 7 || style === 9) {
+    const crown=house?.improved & 128;
+    if (crown) {
+      for(const sign of [-1,1]) {
+        b.pole(0x9e4e34,cx+sign*0.123,cy+0.277,cz,0.118,0.427,0.082,8);
+        b.pole(0xe4aa68,cx+sign*0.123,cy+0.45,cz,0.108,0.064,0.11,8);
+        b.pole(dark,cx+sign*0.123,cy+0.494,cz,0.067,0.013);
+      }
+    } else if (style === 7 || style === 9) {
       for (const side of [-1, 1]) {
         b.pole(0xa15438, cx + side * 0.096, cy + 0.183, cz, 0.087, 0.26);
         b.pole(0x773f2d, cx + side * 0.096, cy + 0.323, cz, 0.104, 0.049);
@@ -769,10 +818,11 @@ const Models = (() => {
     if (house) {
       const x = gardenSide * (w * 0.5 - 0.32);
       garden(b, s, house, keeper, gardenSide, x, front + 0.369, accent);
+      cottageDetails(b,s,house,w,front,h,gardenSide,door,accent,wear);
       // The same patches spread over successive years. A new keeper
       // repaints shutters, but moss stays on the old side of the house.
       const moss = Land.random(s.id * 4189 + Math.floor(roll() * 9056));
-      for (let j = 0; j < wear * 7; j++) {
+      for (let j = 0; j < wear * [7,3,10][exposure]; j++) {
         const u = (moss() * (w - 0.25)) / 2 + 0.109;
         const y = 0.132 + moss() * 0.27;
         b.orb(j % 2 ? 0x6a703a : 0x717649, flueSide * u, y, front, 0.147, 0.08, 0.05);
@@ -791,7 +841,39 @@ const Models = (() => {
         );
       }
     }
-    return [cx, cy + (style === 7 || style === 9 ? 0.29 : 0), cz];
+    return [cx, cy + (crown ? 0.46 : style === 7 || style === 9 ? 0.29 : 0), cz];
+  }
+  function townHall(b,roll) {
+    const lime=0xf0dfb7, green=0x315b54, brass=0xd5a657;
+    b.box(stone,0,-0.06,0,3.67,0.54,2.5);
+    b.box(stone,0,0.78,-0.24,3.46,1.22,1.77);
+    b.box(lime,0,1.99,0,3.57,1.32,2.42);
+    const slate=[0x434d59,0x626674,0x596677];
+    hipRoof(b,3.58,2.43,2.66,1.14,slate,roll);
+    for (const sign of [-1,1]) {
+      const z=1.22*sign;
+      for (const y of [1.36,2.57]) b.box(timber,0,y,z,3.7,0.138,0.123);
+      for (const x of [-1.68,-0.58,0.58,1.68]) {
+        b.box(timber,x,1.37,z,0.119,2.56,0.134);
+        b.box(stone,x,0.24,z,0.25,0.43,0.202);
+        for (const u of [-1,1]) if (Math.abs(x+u*0.35)<1.82)
+          b.beam(timber,[x,0.96,z],[x+u*0.35,1.33,z],0.087);
+      }
+      for(const x of [-1.12,0,1.12]) windowPane(b,x,1.99,z,0.445,0,green,sign);
+      for(const x of [-0.54,0.54]) windowPane(b,sign*1.79,2,x,0.394,sign,green);
+      b.box(green,sign*1.13,0.76,0.687,0.78,0.65,0.08);
+      for(const dx of [-0.16,0.12]) b.box(lime,sign*1.13+dx,0.76,0.74,0.212,0.38,0.032,0,0,dx*0.6);
+    }
+    b.box(timber,0,0.72,0.7,0.85,1.15,0.1);
+    for(const sign of [-1,1]) b.box(green,0.19*sign,0.72,0.77,0.36,1.09,0.08);
+    // The bell hangs in an open lantern above the hipped roof.
+    b.box(timber,0,3.74,0,0.81,0.125,0.81);
+    for(const x of [-0.318,0.318]) for(const z of [-0.318,0.318]) b.box(lightWood,x,4.06,z,0.085,0.68,0.085);
+    b.pole(brass,0,4.12,0,0.232,0.36,0.127,10);
+    b.pole(brass,0,3.94,0,0.266,0.066,0.24,10);
+    b.orb(dark,0,3.89,0,0.07);
+    b.pole(green,0,4.67,0,0.742,0.66,0.053,4,0,PI/4);
+    b.orb(brass,0,5.04,0,0.083);
   }
   function schoolhouse(b,roll) {
     const lime=0xe8d4a9, blue=0x435961, brass=0xe2ab51;
@@ -1459,6 +1541,7 @@ const Models = (() => {
     } else if (s.id === 0) market(b, map, roll, stock, group);
     else if (s.type === 'Church') church(b,wear,roll);
     else if (s.type === 'Schoolhouse') schoolhouse(b,roll);
+    else if (s.type === 'Town hall') townHall(b,roll);
     else if (s.type === 'Granary') mill(b,mat,s.rotor,true);
     else if (s.type === 'Landmark') landmark(b,s,roll);
     else if (s.type === 'Stables') stable(b,group,mat,roll);

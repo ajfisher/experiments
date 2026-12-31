@@ -170,17 +170,37 @@ const Village = ((land) => {
         add(q,level,p===root ? tie : 'Family');
     }
     const levels = [...new Set([...known.values()].map((n) => n.level))].sort((a, b) => a - b);
-    return levels.map((level) => {
-      const row = [...known.values()].filter((n) => n.level === level);
-      const grouped = [];
+    // Keep a couple together while ordering each generation by the
+    // positions of its children, then back down by the parents. This
+    // places cousins alongside their own branch instead of interleaving
+    // them with the selected person's siblings.
+    const groups = levels.map(level => {
+      const row = [...known.values()].filter(n=>n.level===level), pairs=[];
       while (row.length) {
-        const n = row.shift();
-        grouped.push(n);
+        const n = row.shift(), pair=[n];
         const partner = row.findIndex(({ p }) => n.p.partner === p.id || p.partner === n.p.id);
-        if (partner >= 0) grouped.push(...row.splice(partner, 1));
+        if (partner >= 0) pair.push(...row.splice(partner,1));
+        pairs.push(pair);
       }
-      return grouped;
+      return pairs;
     });
+    const children=new Map();
+    for (const {p} of known.values()) for (const id of p.parents) {
+      if (!children.has(id)) children.set(id,[]);
+      children.get(id).push(p.id);
+    }
+    function order(i,up) {
+      const positions=new Map(groups[i+(up?1:-1)].flat().map((n,j)=>[n.p.id,j]));
+      const rank=pair=>{
+        const ids=pair.flatMap(({p})=>up ? children.get(p.id)||[] : p.parents)
+          .filter(id=>positions.has(id));
+        return ids.length ? ids.reduce((sum,id)=>sum+positions.get(id),0)/ids.length : Infinity;
+      };
+      groups[i].sort((a,b)=>rank(a)-rank(b));
+    }
+    for(let i=groups.length-2;i>=0;i--) order(i,true);
+    for(let i=1;i<groups.length;i++) order(i,false);
+    return groups.map(row=>row.flat());
   }
   // Build one descent per set of recorded parents, even when the order
   // differs between siblings. The diagram draws a single shared branch.
@@ -207,6 +227,21 @@ const Village = ((land) => {
     a.partner = b.id;
     b.partner = a.id;
     gather(v, 'Celebrating the wedding of', a, 0);
+  }
+  function settleCouple(v,a,b) {
+    if (a.home===b.home) return;
+    // Either partner can move. Keep children with their carers, and
+    // never leave a household with only children or exceed four beds.
+    const household=p=>v.people.filter(q=>q.home===p.home);
+    for (const [mover,host] of [[a,b],[b,a]]) {
+      if (household(host).length>=4) continue;
+      const staying=household(mover).filter(p=>p!==mover);
+      if (staying.some(p=>p.age<16 && p.parents.includes(mover.id)) ||
+          (staying.length && staying.every(p=>p.age<18))) continue;
+      moveHome(v,mover,v.map.sites[host.home],host);
+      tendHouses(v);
+      return;
+    }
   }
   function canMarry(v, a, b) {
     if (untilElection(v.tick)<=quarter || v.electionDue || v.foundingDue ||
@@ -251,11 +286,16 @@ const Village = ((land) => {
   const homes = (v) => buildings(v).filter((s) => s.type === 'Cottage');
   // The building outlives any one household. Keep its original date and
   // improvements without retaining a growing list of former occupants.
-  const additions = ['Porch', 'Scullery', 'Rose arbour'];
-  function moveHome(v,p,site) {
-    note(v,name(p)+' left '+v.map.sites[p.home].label+'.',p.id,p.home);
+  // The first three bits are also present in early cottages. Each
+  // column is a different keeper's preference, from sociable to quiet.
+  const additions = ['Porch', 'Scullery', 'Rose arbour',
+    'Painted crest', 'Rain barrel', 'Window box',
+    'Door lantern', 'Chimney crown', 'Grapevine'];
+  function moveHome(v,p,site,spouse) {
+    const reason=spouse?' after marrying '+name(spouse)+'.':'.';
+    note(v,name(p)+' left '+v.map.sites[p.home].label+reason,p.id,p.home,spouse?.id);
     p.home=site.id;
-    note(v,name(p)+' took lodgings at '+site.label+'.',p.id,p.home);
+    note(v,name(p)+(spouse?' moved into ':' took lodgings at ')+site.label+reason,p.id,p.home,spouse?.id);
   }
   function tendHouses(v, restoring = false) {
     for (const s of homes(v)) {
@@ -282,19 +322,25 @@ const Village = ((land) => {
       const next = residents[0];
       if (!next) continue;
       const before=house.improved;
-      if (!house.keeper) {
-        house.improved = 1 << next.trait;
-      } else {
-        // New keepers favour their own project and retain previous work.
-        const choice = [0, 1, 2]
-          .map((i) => (next.trait + i) % 3)
-          .find((i) => !(house.improved & (1 << i)));
-        if (choice != null) house.improved |= 1 << choice;
-        house.changed = v.tick;
+      // Old records without deeds keep their original founding feature.
+      // Leave some differences between even the oldest houses. There is
+      // room for five projects, and no keeper removes inherited work.
+      const familiar=!house.keeper && (restoring || (v.tick===0 && v.map.seed===land.firstSeed && !v.map.kind));
+      const draw=land.random(v.map.seed ^ (s.id*32791) ^ (next.id*16807));
+      const start=familiar ? 0 : Math.floor(draw()*3);
+      const available=additions.map((_,i)=>(next.trait+Math.floor(i/3))%3 + 3*((start+i)%3));
+      if (available.filter(i=>before & (1<<i)).length<5) {
+        const choice=available.find(i=>!(before & (1<<i)));
+        house.improved |= 1<<choice;
       }
+      if (house.keeper) house.changed = v.tick;
       house.keeper = next.id;
       if (!restoring) {
-        const addition=additions.find((_,i)=>(house.improved^before)&(1<<i));
+        const index=additions.findIndex((_,i)=>(house.improved^before)&(1<<i));
+        const addition=additions[index];
+        // Keep the signed deed even if both the recent news and the
+        // short share-link register eventually lose the maker.
+        if (addition) (house.deeds??=[]).push([index,v.tick,next.id,next.first,next.last]);
         note(v,name(next)+(addition?' added a '+addition.toLowerCase()+' to ':' took over the care of ')+s.label+'.',next.id,s.id);
       }
     }
@@ -733,6 +779,22 @@ const Village = ((land) => {
     const friend=person(v,p.withId);
     if (friend && friend.age>=3 && friend.age<16 && friend.to===0 && friend.withId===p.id) return friend;
   }
+  // Civic business changes with the season. The mayor still has a
+  // trade and walks here between ordinary errands just like a visitor.
+  const hallBusiness=[
+    ['Spring repairs','Hearing requests for repairs','Reporting a worn path',
+      'The lane needs fresh gravel.', 'Let’s mend it before the rains.', 'planned repairs to the lanes'],
+    ['Summer fair','Allotting market pitches','Asking for a stall',
+      'Is there room beside the baker?', 'Aye, by the green.', 'found space for another stall'],
+    ['Harvest tally','Recording the harvest','Reporting the harvest',
+      'The last sheaves are in.', 'I’ll enter them in the tally.', 'recorded the harvest'],
+    ['Winter stores','Reviewing winter stores','Checking the grain list',
+      'How much grain is left?', 'Let’s look at the ledger.', 'checked the winter stores'],
+  ];
+  const hallSession=v=>hallBusiness[seasonAt(v.tick)];
+  function atHall(v,p) {
+    return p.to===v.map.hall && v.built.includes(p.to) && p.arrive<=v.tick;
+  }
   const action = (v, p) => {
     const other = person(v, p.withId);
     if (playmate(v,p)) return 'Playing chase with '+first[other.first];
@@ -772,6 +834,8 @@ const Village = ((land) => {
     const study=lesson(v,p);
     if (study) return study;
     if (grave) return 'Paying respects to ' + name(grave);
+    if (atHall(v,p) && (!other || p.id===v.mayor || other.id===v.mayor))
+      return p.age<16 ? 'Reading the hall notices' : hallSession(v)[p.id===v.mayor?1:2];
     if (other && other.to === p.to && other.until > v.tick)
       return ['Chatting with ', 'Helping ', 'Disagreeing with '][p.meeting] + first[other.first];
     if (v.project?.id === p.to) return 'Helping with construction';
@@ -793,6 +857,8 @@ const Village = ((land) => {
     const other = person(v, p.withId);
     if (!other) return '';
     if (playmate(v,p)) return p.id<other.id ? 'Last one round is it!' : 'Catch me if you can!';
+    if (atHall(v,p) && (p.id===v.mayor || other.id===v.mayor) && p.age>=16 && other.age>=16)
+      return hallSession(v)[p.id===v.mayor?4:3];
     // Both speakers choose the same subject and opposite halves of an exchange.
     // The encounter has its own stable key, independent of the simulation RNG.
     const site = place(v, p);
@@ -1194,6 +1260,7 @@ const Village = ((land) => {
         !p.withId,
     );
     if (!b) return;
+    const council=atHall(v,a) && (a.id===v.mayor || b.id===v.mayor) && a.age>=16 && b.age>=16;
     const working =
       a.age >= 16 &&
       b.age >= 16 &&
@@ -1214,6 +1281,10 @@ const Village = ((land) => {
       const leaveAfter=talkWindow(a,b).end+2;
       a.until=Math.max(a.until,leaveAfter);
       b.until=Math.max(b.until,leaveAfter);
+    }
+    if (council && !clash) {
+      const [mayor,guest]=a.id===v.mayor?[a,b]:[b,a];
+      note(v,'Mayor '+name(mayor)+' and '+name(guest)+' '+hallSession(v)[5]+' at the Town hall.',mayor.id,v.map.hall,guest.id);
     }
     if (working && !clash) v.food = Math.min(150, v.food + 0.135);
     if (
@@ -1296,6 +1367,10 @@ const Village = ((land) => {
     if (v.tick > 0 && (v.tick+p.id)%19 === 0) choices.push(v.map.church);
     if (preference!==6 && v.tick > 0 && seasonAt(v.tick) !== 3 && (v.tick + p.id)%9 === 0)
       choices.push(v.map.walks[(p.id + yearAt(v.tick)) % 2]);
+    const hall=v.map.hall, open=v.built.includes(hall);
+    const mayor=open && person(v,v.mayor);
+    if (open && p.age>=16 && p!==mayor && ((v.tick+p.id)%17===0 ||
+        (mayor?.to===hall && (p.id+yearAt(v.tick))%5===0))) choices.push(hall,hall);
     const biasStart=choices.length;
     if (preference === 6) choices.push(...v.map.walks,...v.map.walks,...v.map.walks);
     else if (preference === 1) {
@@ -1327,6 +1402,9 @@ const Village = ((land) => {
       .find((q) => q?.died != null && stone(v,q)!=null && stone(v, q) !== p.from);
     const visiting=ancestor && roll(v)<0.045;
     if (visiting) p.to = stone(v, ancestor);
+    const office=p===mayor && p.from!==hall && !visiting &&
+      (v.tick+quarter*yearAt(v.tick))%(2*quarter)<36;
+    if (office) p.to=hall;
     // Spring lessons leave time for the longer walk from the high street.
     const school=v.map.school;
     const term=v.tick%yearLength<quarter && v.built.includes(school) && (p.job===school || pupil(p));
@@ -1357,7 +1435,7 @@ const Village = ((land) => {
     p.depart = v.tick;
     const riding=v.ride?.[0]===p.id;
     if (p.wish && p.wish!==workWish && p.wish!==5 && p.wish!==p.trait+1 && !p.intent &&
-        choice>=biasStart && choice<biasEnd && !visiting && !expected && !deliveryDue && !riding &&
+        choice>=biasStart && choice<biasEnd && !office && !visiting && !expected && !deliveryDue && !riding &&
         !(term && p.from!==school)) p.intent=p.wish;
     const length=journey(v,p).length;
     const hurry=(wedding(v) || v.poll || founding(v) || v.gathering?.[0]==='Dancing with') && p.age>=6 && p.age<65 && length>4 &&
@@ -1366,6 +1444,7 @@ const Village = ((land) => {
     p.until = p.arrive + 6 + Math.floor(roll(v) * 6);
     if (p.to === v.map.fishing && p.job === p.to && (p.arrive+p.id)%3 !== 0) p.until += 10;
     if (term && p.to===school) p.until=Math.max(p.arrive+6,v.tick-v.tick%yearLength+quarter+26);
+    if (p.to===hall && open && p===mayor) p.until+=12;
     if (place(v,p).type === 'Landmark') p.until += 4;
     if (p.job === p.to && place(v, p).type === 'Field') p.until += 5;
     if (invited(v, p) && p.to === v.gathering[2]) p.until = Math.max(p.arrive + 1, v.gathering[3]);
@@ -1374,11 +1453,16 @@ const Village = ((land) => {
     v.project = { id: site.id, work: 0 };
     note(v, 'The neighbours laid foundations for ' + site.label + '.', 0, site.id);
   }
+  function hallDue(v) {
+    return !v.project && v.people.length+2>=v.map.sites[v.map.hall].required && !v.built.includes(v.map.hall);
+  }
   function millDue(v) {
     return !v.project && v.people.length+2>=v.map.sites[v.map.newMill].required && !v.built.includes(v.map.newMill);
   }
   function plan(v) {
     if (millDue(v)) return startProject(v,v.map.sites[v.map.newMill]);
+    if (hallDue(v))
+      return startProject(v,v.map.sites[v.map.hall]);
     if (v.project || v.food < 12) return;
     const site = v.map.sites
       .filter((s) => !v.built.includes(s.id) && s.required <= v.people.length + 2 &&
@@ -1610,7 +1694,7 @@ const Village = ((land) => {
     v.tick++;
     // Existing towns may already be past the milestone. Catch up even
     // between seasonal planning rounds, leaving any current build intact.
-    if (millDue(v)) plan(v);
+    if (millDue(v) || hallDue(v)) plan(v);
     if (v.tick % (2*yearLength) === 5) {
       const guest = visitor(v);
       note(v, name(guest) + ', a travelling ' + guest.occupation + ', took a room at The Stag Inn.', 0, guest.inn.id);
@@ -1625,7 +1709,10 @@ const Village = ((land) => {
     }
     if (wedding(v) && v.gathering[3]-v.tick===29) {
       const a=person(v,v.gathering[1]), b=person(v,a?.partner);
-      if(a && b) note(v,name(a)+' and '+name(b)+' wed at the '+v.map.sites[0].label+'.',a.id,0,b.id);
+      if(a && b) {
+        settleCouple(v,a,b);
+        note(v,name(a)+' and '+name(b)+' wed at the '+v.map.sites[0].label+'.',a.id,0,b.id);
+      }
     }
     if (wedding(v) && v.gathering[3] - v.tick === 15)
       v.food = Math.max(0, v.food - 0.18 * v.gathering[4].length);
@@ -2196,7 +2283,7 @@ const Village = ((land) => {
     hasRod,
     catches, afloat,
     meal,
-    visitor, parish, mounted, saddle, mountPose, smithing,
+    visitor, parish, mounted, saddle, mountPose, smithing, hallSession, atHall,
     delivery, marketTask,
     innSeat, sitAt, interaction,
     ballot, tally, pollLength, founding, festivalLength, danceRings, danceStep, danceFigure, vows, weddingPhase, weddingSpot, green, chairAt,

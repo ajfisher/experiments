@@ -991,7 +991,20 @@ input {
 #treeTools, #tree footer { padding: 10px 18px; color: var(--dim); font-size: 12px; }
 #treeTools { display: flex; align-items: center; gap: 6px; }
 #treeTools button { min-width: 38px; border: 1px solid var(--line); color: var(--gold); }
-#fitTree { padding: 0 10px; }
+#fitTree, #byGeneration { padding: 0 10px; white-space: nowrap; }
+#findKin {
+  min-width: 0; width: min(330px, 35vw); min-height: 36px; padding: 0 8px;
+  border: 1px solid var(--line); color: var(--ink); background: #263d31; color-scheme: dark; text-overflow: ellipsis;
+}
+@media(max-width: 850px) {
+  #kinCount { display: none; }
+  #findKin { flex: 1; }
+}
+@media(max-width: 600px) {
+  #treeTools { padding: 7px 10px; flex-wrap: wrap; }
+  #treeTools button { min-width: 32px; font-size: 13px; }
+  #findKin { flex: 1 1 100%; }
+}
 #treeTools span { margin-left: auto; }
 #branches {
   flex: 1; overflow: auto; overscroll-behavior: contain;
@@ -1041,7 +1054,26 @@ input {
   #relativeCard { padding: 9px; gap: 8px; }
   #traceKin span, #visitKin span, #tree footer { display: none; }
 }
-#pedigree .face { width: 38px; height: 38px; }
+#pedigree .face { width: 38px; height: 38px; flex-shrink: 0; }
+#pedigree { cursor: grab; user-select: none; }
+#pedigree:active { cursor: grabbing; }
+#pedigree .traced { stroke-width: 3.5; stroke: #8c3e13; }
+#pedigree .traced.marriage { stroke: #264e3d; }
+#pedigree button.related { border-color: #86421a; box-shadow: 0 1px 5px #703a1a55; }
+#pedigree h3, #pedigree .kinLine { display: none; }
+.generations #treeSize { width: 100%; margin: 0; overflow: visible; }
+.generations #pedigree { padding: 0 18px 20px; cursor: default; }
+.generations #pedigree > svg { display: none; }
+.generations #pedigree section {
+  display: grid; gap: 9px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+.generations #pedigree h3 {
+  display: block; grid-column: 1 / -1; margin: 18px 0 2px; padding-bottom: 6px;
+  font: 650 17px Bitter, Georgia, serif; color: #3d442a; border-bottom: 1px solid #865b3588;
+}
+.generations #pedigree button { position: static; width: auto; height: auto; min-height: 76px; padding: 10px; }
+.generations #pedigree small { display: block; font-size: 12px; }
+.generations #pedigree .kinLine { font-weight: 550; }
 #pedigree small { font: 500 11px/1.4 Schibsted, sans-serif; margin-top: 3px; }
 #gathering {
   left: 50%;

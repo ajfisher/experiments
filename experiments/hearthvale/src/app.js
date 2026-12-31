@@ -386,8 +386,18 @@
     const recorded=q.left!=null || (memorial && V.stone(v,q)==null);
     const where=recorded ? 'Parish register · '+v.map.sites[q.home].label : memorial ? v.map.sites[V.stone(v,q)].label : V.action(v,q);
     const action=recorded ? 'Former home' : memorial ? 'Visit grave' : q.age<3 ? 'Visit home' : 'Find villager';
-    for (const el of $('pedigree').querySelectorAll('button'))
+    const pedigree=$('pedigree'), close=new Set([q.id]);
+    for (const path of pedigree.querySelectorAll('path[data-ties]')) {
+      const ids=path.dataset.ties.split(',').map(Number);
+      const selected=ids.includes(q.id);
+      path.classList.toggle('traced',selected);
+      if (selected) for(const id of ids) close.add(id);
+    }
+    for (const el of pedigree.querySelectorAll('button')) {
       el.setAttribute('aria-pressed',String(el===button));
+      el.classList.toggle('related',close.has(Number(el.dataset.jump)));
+    }
+    $('findKin').value=String(q.id);
     $('relativeCard').innerHTML=face(q)+'<div><strong>'+V.name(q)+'</strong><small>'+description+
       '</small><small>'+where+'</small></div><button id="visitKin" aria-label="'+action+'">'+
       icon('compass')+'<span>'+action+'</span></button>';
@@ -401,9 +411,14 @@
     }
     $('visitKin').onclick=()=>{ tree.close(); if (recorded) goTo(q.home); else jump(q.id); };
   }
-  $('pedigree').onclick = (e) => {
-    const button = e.target.closest('[data-jump]');
-    if (button) selectRelative(button);
+  // Touch and trackpads use native scrolling. Also let a mouse pull
+  // the paper around by the space between cards.
+  branches.onpointerdown=e=>{
+    if (e.pointerType!=='mouse' || e.button || e.target.closest('button') || branches===e.target) return;
+    const left=branches.scrollLeft+e.clientX, top=branches.scrollTop+e.clientY;
+    branches.setPointerCapture(e.pointerId);
+    branches.onpointermove=ev=>branches.scrollTo(left-ev.clientX,top-ev.clientY);
+    branches.onlostpointercapture=()=>{ branches.onpointermove=null; };
   };
   function showTree(p) {
     const rows = V.familyTree(v, p);
@@ -419,10 +434,10 @@
     for (const pair of couples) {
       const [a, b] = pair.map(id => nodes.get(id)).sort((a,b) => a.x - b.x);
       if (a.y === b.y && b.x - a.x === 204) {
-        links.push(`<path class="marriage" d="M${a.x+88} ${a.y}h28"/>`);
+        links.push(`<path class="marriage" data-ties="${pair}" d="M${a.x+88} ${a.y}h28"/>`);
         unions.add(pair.join());
       } else {
-        links.push(`<path class="marriage" d="M${a.x} ${a.y-34}q${(b.x-a.x)/2} -42 ${b.x-a.x} ${b.y-a.y}"/>`);
+        links.push(`<path class="marriage" data-ties="${pair}" d="M${a.x} ${a.y-34}q${(b.x-a.x)/2} -42 ${b.x-a.x} ${b.y-a.y}"/>`);
       }
     }
     const lanes = new Map();
@@ -447,37 +462,86 @@
         const bend = Math.sign(k.x - x) * Math.min(11, Math.abs(k.x - x), Math.max(0, k.y - 34 - branch));
         d += `M${x} ${branch}H${k.x-bend}q${bend} 0 ${bend} ${Math.abs(bend)}V${k.y-34}`;
       }
-      links.push(`<path class="descent" d="${d}"/>`);
+      links.push(`<path class="descent" data-ties="${[...parents,...children]}" d="${d}"/>`);
     }
-    let cards = '';
-    for (const { p: q, x, y, tie } of nodes.values()) {
-      const label = q.left != null ? 'Moved away' : q.died == null ? 'Age ' + q.age :
-        V.stone(v,q)==null ? 'Register' : 'Memorial';
-      cards += `<button class="${q === p ? 'root' : 'kin'}" data-jump="${q.id}"
-        style="left:${x-88}px;top:${y-34}px">${face(q)}<span>${V.name(q)}
-        <small>${tie} · ${label}</small></span></button>`;
+    const pedigree=$('pedigree'), find=$('findKin'), toggle=$('byGeneration');
+    const partnerNames=new Map();
+    for (const [a,b] of couples) for (const [id,other] of [[a,b],[b,a]]) {
+      if (!partnerNames.has(id)) partnerNames.set(id,[]);
+      partnerNames.get(id).push(V.name(nodes.get(other).p));
     }
+    const title=level=>level===0 ? V.name(p)+'’s generation' :
+      Math.abs(level)+' generation'+(Math.abs(level)===1?'':'s')+(level<0?' earlier':' later');
+    const status=q=>q.left != null ? 'Moved away' : q.died == null ? 'Age ' + q.age :
+      V.stone(v,q)==null ? 'Register' : 'Memorial';
+    const cards=rows.map(row=>{
+      const names=row.map(({p:q,tie})=>{
+        const {x,y}=nodes.get(q.id);
+        const parents=q.parents.filter(id=>nodes.has(id)).map(id=>V.name(nodes.get(id).p));
+        const partners=partnerNames.get(q.id);
+        return `<button class="${q.id===p.id?'root':'kin'}" data-jump="${q.id}"
+          style="left:${x-88}px;top:${y-34}px">${face(q)}<span>${V.name(q)}
+          <small>${tie} · ${status(q)}</small>
+          ${parents.length?'<small class="kinLine">Child of '+parents.join(' &amp; ')+'</small>':''}
+          ${partners?'<small class="kinLine">Partner of '+partners.join(' &amp; ')+'</small>':''}
+          </span></button>`;
+      });
+      return '<section><h3>'+title(row[0].level)+'</h3>'+names.join('')+'</section>';
+    }).join('');
     $('familyTitle').textContent = V.name(p) + ' · Family tree';
-    $('pedigree').innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${width} ${height}">${links.join('')}</svg>` + cards;
+    pedigree.innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${width} ${height}">${links.join('')}</svg>` + cards;
+    find.innerHTML=[...nodes.values()].sort((a,b)=>V.name(a.p).localeCompare(V.name(b.p)))
+      .map(({p:q,tie})=>`<option value="${q.id}">${V.name(q)} · ${tie} · ${status(q)}</option>`).join('');
+    $('kinCount').textContent=nodes.size+' people · '+rows.length+' generations · Paused';
     $('depth')?.setAttribute('aria-expanded', 'true');
-    selectRelative($('pedigree').querySelector('.root'));
+    const active=()=>pedigree.querySelector('[aria-pressed=true]');
+    selectRelative(pedigree.querySelector('.root'));
     if (!tree.open) tree.showModal();
-    let scale = 1;
-    function resizeTree(next, fit = false) {
-      const node = nodes.get(p.id);
+    let scale=1, list=false;
+    function resizeTree(next, focusSelected=false) {
+      const node = nodes.get(Number(find.value));
       const centre = (branches.scrollLeft + branches.clientWidth / 2) / scale;
       const middle = (branches.scrollTop + branches.clientHeight / 2) / scale;
-      scale = Math.max(0.25, Math.min(1.5, next));
+      scale = Math.max(fit(), Math.min(1.5, next));
       $('treeSize').style.cssText = `width:${width * scale}px;height:${height * scale}px`;
-      $('pedigree').style.cssText = `width:${width}px;height:${height}px;transform:scale(${scale})`;
-      branches.scrollTo((fit ? node.x : centre) * scale - branches.clientWidth / 2,
-        (fit ? node.y : middle) * scale - branches.clientHeight / 2);
+      pedigree.style.cssText = `width:${width}px;height:${height}px;transform:scale(${scale})`;
+      branches.scrollTo((focusSelected ? node.x : centre) * scale - branches.clientWidth / 2,
+        (focusSelected ? node.y : middle) * scale - branches.clientHeight / 2);
     }
     const fit = () => Math.min(1, branches.clientWidth / width, branches.clientHeight / height);
+    const centreSelection=()=>{
+      if (list) active().scrollIntoView({block:'center'});
+      else resizeTree(Math.max(1,scale),true);
+    };
+    function display(byGeneration) {
+      list=byGeneration;
+      branches.classList.toggle('generations',list);
+      toggle.setAttribute('aria-pressed',String(list));
+      toggle.textContent=list?'Family tree':'By generation';
+      for (const id of ['shrink','grow','fitTree']) $(id).hidden=list;
+      $('kinHint').textContent=list?'Choose a name to see their details. Return to the tree to follow their branch.':
+        'Drag the paper to explore. Gold lines join parents and children. Dashed lines join partners.';
+      if (list) {
+        $('treeSize').removeAttribute('style');
+        pedigree.removeAttribute('style');
+      }
+      centreSelection();
+    }
+    pedigree.onclick=e=>{
+      const button=e.target.closest('[data-jump]');
+      if (!button) return;
+      selectRelative(button);
+      if (!list && scale<0.85) centreSelection();
+    };
+    find.onchange=()=>{
+      selectRelative(pedigree.querySelector('[data-jump="'+find.value+'"]'));
+      centreSelection();
+    };
+    toggle.onclick=()=>display(!list);
     $('shrink').onclick = () => resizeTree(scale / 1.25);
     $('grow').onclick = () => resizeTree(scale * 1.25);
     $('fitTree').onclick = () => resizeTree(fit(), true);
-    resizeTree(Math.max(0.83, fit()), true);
+    display(false);
   }
   function jump(id) {
     const p = V.recorded(v, id);
@@ -541,6 +605,18 @@
     refresh(true);
     $('body').scrollTop = 0;
     if (keyboard) $('years')?.focus({ preventScroll: true });
+  }
+  function featureLine({feature,tick,name,id}) {
+    const when=tick==null?'':', Year '+V.yearAt(tick);
+    const maker=id?`<button class="maker" data-jump="${id}">${name}</button>`:name;
+    return feature+(maker?' by '+maker:'')+when;
+  }
+  function houseSummary(id,features) {
+    const h=v.houses[id], owner=V.recorded(v,h.keeper);
+    const built=h.built==null?'Construction date unknown':h.built===0?'Founding cottage · Year 1':'Built in Year '+V.yearAt(h.built);
+    const keeper=owner && h.changed?`<br>Last changed hands in Year ${V.yearAt(h.changed)} · <button class="maker" data-jump="${owner.id}">${V.name(owner)}</button>`:'';
+    return '<p class="deeds"><strong>'+built+'</strong>'+keeper+features.map(f=>
+      '<br>'+featureLine(f)+(f.tick==null?' · Date and maker unrecorded':'')).join('')+'</p>';
   }
   function lifeLinks(p) {
     const mark=(id,label)=>`<button class="outline" data-favourite="${id}" aria-pressed="${favourites.has(id)}">${favourites.has(id)?'★ Unmark':'☆ Favourite'} ${label}</button>`;
@@ -624,7 +700,7 @@
         return;
       }
       title = V.name(p);
-      if (!force && $('activity') && body.dataset.id === p.id + '-' + p.job + '-' + (p.age < 3) + '-' + (v.mayor===p.id)) {
+      if (!force && $('activity') && body.dataset.id === p.id + '-' + p.home + '-' + p.job + '-' + (p.age < 3) + '-' + (v.mayor===p.id)) {
         $('activity').innerHTML = V.action(v, p) + conversation(p);
         if ($('follow'))
           $('follow').innerHTML =
@@ -639,7 +715,7 @@
         if (ties !== refresh.ties) $('relations').innerHTML = refresh.ties = ties;
         return;
       }
-      body.dataset.id = p.id + '-' + p.job + '-' + (p.age < 3) + '-' + (v.mayor===p.id);
+      body.dataset.id = p.id + '-' + p.home + '-' + p.job + '-' + (p.age < 3) + '-' + (v.mayor===p.id);
       html = `<div class="bio">${face(p)}<div><strong id="job">${occupation(p)} · Age ${p.age}</strong><small>${V.traits[p.trait]} · ${v.map.sites[p.home].label}</small></div></div>
         <div class="status"><i>${icon('quill')}</i><span id="activity">${V.action(v, p)}${conversation(p)}</span></div>
         ${
@@ -719,16 +795,17 @@
         const guest = s.id===V.visitor(v)?.inn.id && V.visitor(v);
         if (guest) history = '<h3>Passing through</h3><p>' + V.name(guest) + ' · ' + guest.occupation +
           (guest.tick < 6 ? ' · arriving' : guest.tick < 24 ? ' · at the table' : ' · heading out') + '</p>';
+        if (s.id===v.map.hall && !building) {
+          const mayor=V.person(v,v.mayor);
+          const where=mayor && (V.atHall(v,mayor)?V.action(v,mayor):mayor.to===s.id?'On the way':'Away from the hall');
+          history='<h3>'+V.hallSession(v)[0]+'</h3><p>Neighbours bring requests to the mayor and check the parish accounts here.</p>'+
+            (mayor?row(mayor,'Mayor · '+where):'<p>The parish awaits its next mayor.</p>');
+        }
         if (s.type==='Schoolhouse' && !building) history='<h3>Lessons in the schoolyard</h3><p>Children aged six to fifteen gather to practise letters and numbers.</p>';
         if (s.type==='Granary') history='<h3>From mill to grain store</h3><p>With the sails moved east, the old tower keeps grain dry for the village.</p>';
         if (s.id===v.map.newMill && !building) history='<p>The new mill grinds flour beyond the eastern fields.</p>';
         if (house) {
-          const deeds=archive.entriesFor({cottage:s.id});
-          const changes = V.additions.filter((_, i) => house.improved & (1 << i)).map(feature=>{
-            const maker=deeds.find(e=>e[1].includes(' added a '+feature.toLowerCase()+' to '))?.[2];
-            const p=maker && V.recorded(v,maker);
-            return p?`<button class="maker" data-jump="${p.id}">${feature} by ${V.name(p)}</button>`:feature;
-          });
+          const changes=archive.houseHistory(v,s.id).features.map(featureLine);
           const years =
             house.built == null
               ? 'Built before records began'
@@ -744,13 +821,13 @@
         html =
           `<button class="primary" id="locate">${icon('follow')}View up close</button>${history}
       <h3>${building ? 'Under construction · ' + Math.floor((v.project.work / V.buildWork) * 100) + '%' : s.type === 'Cottage' ? 'Household and guests' : 'Workers and visitors'}</h3>` +
-          (list
+          (list.filter(p=>building || s.id!==v.map.hall || p.id!==v.mayor)
             .map((p) =>
               row(
                 p,
                 p.home === s.id
                   ? 'Resident'
-                  : selection.market ? V.action(v,p)
+                  : selection.market || s.id===v.map.hall ? V.action(v,p)
                   : p.job && p.job === s.id
                     ? V.role(v, p)
                     : V.lesson(v,p) || (p.arrive > v.tick
@@ -767,7 +844,7 @@
       const groups = new Map();
       for (const s of places.sort((a,b) => a.label.localeCompare(b.label))) {
         const home = s.type === 'Cottage';
-        const group = home ? 'Homes' : ['Graveyard','Church','Landmark'].includes(s.type) || !s.id
+        const group = home ? 'Homes' : ['Graveyard','Church','Landmark','Town hall'].includes(s.type) || !s.id
           ? 'Around the parish' : 'Workplaces & fields';
         const n = v.people.filter(p => home ? p.home === s.id : s.id && p.job === s.id).length;
         const sub = s.id === v.project?.id ? 'Under construction' : home ? V.vacancy(v,s) || n + (n === 1 ? ' resident' : ' residents')
@@ -802,7 +879,9 @@
         chapter = Number($('years').value);
       const year = filtered ? 1 : chapter ?? (reading ? spans.find(s=>!s.gap)?.start : latest);
       const index = years.indexOf(year);
-      const rows = filtered ? archive.entriesFor(selection) : archive.chapters.get(year)?.rows || [];
+      const cottage=selection?.cottage;
+      const deeds=cottage!=null && archive.houseHistory(v,cottage);
+      const rows = deeds ? deeds.rows : filtered ? archive.entriesFor(selection) : archive.chapters.get(year)?.rows || [];
       records = reading ? rows : rows.slice().reverse();
       entries = reading ? records.map(V.story) : records;
       if (!filtered && year === latest) {
@@ -814,7 +893,7 @@
         return end === y ? 'Year '+y : 'Years '+y+'–'+end;
       });
       const missing = spans[index]?.gap;
-      const earlier = missing || rows.some(e=>e[5]) || (filtered && archive.firstEntry>0);
+      const earlier = missing || (!filtered && rows.some(e=>e[5])) || (filtered && archive.firstEntry>0);
       const origin = shared ? 'this share link' : 'the earlier save';
       const context = earlier ? `<small class="archive-source">${missing
         ? 'No entries survive for these years.'
@@ -834,7 +913,7 @@
           ${spans.map(({start,gap},i)=>`<button data-year="${start}" ${gap?'class="missing"':''}
             ${start===year?'aria-current="true"':''}>${ranges[i]}${gap?'<em>No records</em>':''}</button>`).join('')}
         </div>` : '';
-      html = (filtered ? '<h3>'+(selection.life?'Personal chronicle':'House history')+'</h3>' : '<div class="book-links">' +
+      html = (filtered ? '<h3>'+(selection.life?'Personal chronicle':'House history')+'</h3>'+(deeds?houseSummary(cottage,deeds.features):'') : '<div class="book-links">' +
         (v.gathering
           ? `<button data-place="${v.gathering[2]}">${icon('people')}${$('gathering').textContent}</button>`
           : '') +
@@ -845,7 +924,7 @@
         picker + context + (filtered && !entries.length?'<p>No entries survive in this chronicle.</p>':'') + entries
           .map(([t], i) => {
             const source = entries[i][5];
-            const date = source === 'birth' ? 'Year ' + V.yearAt(t) + ' · From recorded age' :
+            const date = source==='undated'?'Undated · Surviving addition':source === 'birth' ? 'Year ' + V.yearAt(t) + ' · From recorded age' :
               V.seasons[V.seasonAt(t)] + ' · Year ' + V.yearAt(t) +
               (source === 'register' ? ' · Parish register' : source ? ' · Cottage deed' : '');
             const heading = !reading || !i || source || entries[i-1][5] || Math.floor(entries[i - 1][0] / V.quarter) !== Math.floor(t / V.quarter);

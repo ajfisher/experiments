@@ -137,11 +137,13 @@
   <button id="shrink" aria-label="Zoom out of tree">−</button>
   <button id="fitTree">Fit tree</button>
   <button id="grow" aria-label="Zoom into tree">+</button>
-  <span>Village paused</span>
+  <button id="byGeneration" aria-pressed="false">By generation</button>
+  <select id="findKin" aria-label="Find a relative"></select>
+  <span id="kinCount"></span>
 </div>
 <div id="branches" tabindex="0"><div id="treeSize"><div id="pedigree"></div></div></div>
 <div id="relativeCard" aria-live="polite"></div>
-<footer>Gold lines connect parents to children. Dashed lines join partners. Choose a name for details.</footer>
+<footer id="kinHint"></footer>
 </dialog>
 <div id="notice" role="status" hidden></div>
 <div id="loading">Hearthvale</div>

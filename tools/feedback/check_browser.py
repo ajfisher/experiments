@@ -12,7 +12,7 @@ from server import HERE, preview
 name = os.environ['NAME']
 
 
-def check_map(row, seed, kind, landscape, revision=4):
+def check_map(row, seed, kind, landscape, revision=5):
     if name == 'hearthvale':
         context = row['context']
         assert context['seed'] == str(seed) and context['revision'] == str(revision)

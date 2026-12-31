@@ -177,7 +177,7 @@ const Landscape = (() => {
   function roadMap(map) {
     const lines = map.edges.map(([a,b,width],i)=>[map.points[a],map.points[b],width,i]);
     return (x,z,coverage) => {
-      if (abs(x) > 33 || abs(z) > 32) return 9;
+      if (abs(x) > 35 || abs(z) > 32) return 9;
       let d = hypot(x, z) - 2.86;
       for (const [a,b,w,i] of lines) {
         if (
