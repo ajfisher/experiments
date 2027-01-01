@@ -6,7 +6,7 @@
   "type": "game",
   "tags": ["games", "visuals", "simulation"],
   "thumbnail": "share.jpg",
-  "status": "unlisted",
+  "status": "published",
   "featured": true,
   "timeline": false
 }
