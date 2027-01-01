@@ -1,0 +1,12 @@
+{
+  "slug": "hearthvale",
+  "title": "Hearthvale",
+  "description": "Follow a medieval villager to work, meet their family and watch the village change over multiple generations.",
+  "date": "2027-01-01",
+  "type": "game",
+  "tags": ["games", "visuals", "simulation"],
+  "thumbnail": "share.jpg",
+  "status": "unlisted",
+  "featured": true,
+  "timeline": false
+}

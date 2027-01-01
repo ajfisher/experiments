@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>@@title</title>
+<meta name="description" content="@@description">
+<link rel="canonical" href="@@url">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Experiments by AJ Fisher">
+<meta property="og:locale" content="en_AU">
+<meta property="og:url" content="@@url">
+<meta property="og:title" content="@@title">
+<meta property="og:description" content="@@description">
+<meta property="og:image" content="@@image">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="@@alt">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="@@title">
+<meta name="twitter:description" content="@@description">
+<meta name="twitter:image" content="@@image">
+<meta name="twitter:image:alt" content="@@alt">
+<link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,@@favicon">
+<style>@@style</style>
+</head>
+<body>
+<canvas aria-label="Medieval village. Drag to orbit, scroll to zoom, right-drag to pan. Select a villager or building to inspect." id="scene"></canvas>
+<div id="veil"></div>
+<div id="hud">
+<button id="village" class="glass" aria-label="Village and landscape" title="Village and landscape">
+<svg id="seal" viewBox="0 0 80 80" aria-hidden="true">
+  <defs>
+    <clipPath id="roundel"><circle cx="40" cy="40" r="35"/></clipPath>
+    <linearGradient id="dawn" x2="0" y2="1">
+      <stop stop-color="#96b8ae"/><stop offset=".53" stop-color="#fbe3a7"/><stop offset="1" stop-color="#eba264"/>
+    </linearGradient>
+  </defs>
+  <circle cx="40" cy="40" r="38.5" fill="#233f33" stroke="#ecc278" stroke-width="1.5"/>
+  <g clip-path="url(#roundel)">
+    <path fill="url(#dawn)" d="M3 3h74v74H3z"/>
+    <circle cx="51" cy="26" r="12" fill="#fff5c4"/>
+    <path fill="#fff4d6" opacity=".65" d="M3 19q9 2 12-1t9 2l8 2H4zm45 5q7-1 11-3t6 0l10 2z"/>
+    <path fill="#86a38b" d="M2 42Q22 23 43 36Q73 23 81 31V78H1Z"/>
+    <path fill="#4d7860" d="M-1 34Q27 39 38 51Q51 44 79 37V81H1Z"/>
+    <path fill="#a6ae65" d="M2 60Q44 39 79 52V81H1Z"/>
+    <path fill="#ecd393" d="M45 50Q23 62 42 63T33 76H16Q58 68 33 65T45 50"/>
+    <path fill="#2f533e" d="M15 59v-5Q1 51 10 41q-1-11 5-11q4-7 9 4q5 2 2 10q2 8-8 9v6zm46-4v-9q-7-2-4-9q1-11 6-11q6 2 4 8q7 10-3 12l-1 9z"/>
+    <path fill="#89a75c" d="M9 45q-1-8 4-8q1-12 7-7q4 3-1 9l-6 1zM57 39q0-12 7-12q3 6-2 7z"/>
+    <g stroke="#523d29" stroke-width="1.35" stroke-linejoin="round">
+      <path fill="#fff0c4" d="M23 44l11-14 11 13v14H23z"/>
+      <path fill="#d1a66d" d="M45 43h14v11l-14 3z"/>
+      <path fill="#b46c42" d="M47 33V22h5v13z"/>
+      <path fill="#d28a44" d="M19 46l14-19 17 3 13 15-18 1-11-14-11 14z"/>
+      <path fill="#f9c974" stroke="none" d="M22 43l11-15 17 3 4 4-17-4-4-1z"/>
+      <path fill="#60412c" d="M30 57v-9q4-6 8 0v9zm19-9h5v4h-5zm-17-9h4v3h-4z"/>
+    </g>
+    <path stroke="#fff1d5" opacity=".72" stroke-width="2.5" fill="none" d="M49 20q4-2-5-5t-7-9"/>
+    <path stroke="#364f3e" fill="none" stroke-linecap="round" stroke-width="1.4" d="M18 19q4 0 5 3q1-4 5-5m-1-4q3 0 4 2l3-3"/>
+    <path fill="#355a3e" d="M7 52l10 8 6-3q2 6 9 6L16 74zm38 23q14-8 11-15l5 3q3-12 11-11l3 6z"/>
+    <path stroke="#efbe68" stroke-width="2" d="M18 56l5 10m1-6 1 6m35 2 3-11m-1 9 6-6"/>
+  </g>
+  <circle cx="40" cy="40" r="35" fill="none" stroke="#efd293"/>
+</svg>
+<span><strong><span id="name">Hearthvale</span><i data-icon="down"></i></strong>
+<span id="stats"><i data-icon="people"></i><span id="count"></span><b></b><i data-icon="house"></i><span id="homes"></span></span></span>
+</button>
+<div id="tools">
+<button class="glass round" id="cameraShot" data-icon="camera" title="Take a picture (P)" aria-label="Take a picture" aria-haspopup="dialog"></button>
+<button class="glass round" id="saveVillage" data-icon="save" title="Save or open a village" aria-label="Save or open a village"></button>
+<button class="glass round" id="share" data-icon="share" title="Share village" aria-label="Share village"></button>
+<button class="glass round" id="help" data-icon="help" title="Field guide" aria-label="Field guide"></button>
+<button class="glass round" id="full" data-icon="expand" title="Fullscreen" aria-label="Fullscreen"></button>
+</div>
+<div id="camera">
+<button class="glass round" id="reset" title="Return to village view (C)" aria-label="Return to village view">
+<svg viewBox="0 0 48 48" aria-hidden="true" id="compass">
+<g fill="none" stroke="#d6bc83" stroke-width="1"><circle cx="24" cy="24" r="16" stroke-dasharray="1 3.2"/><path d="M5 24h6m26 0h6M24 37v6"/></g>
+<text x="24" y="10" font-weight="bold" font-family="Georgia" text-anchor="middle" fill="#fff1c7" font-size="10">N</text>
+<path d="M24 12l5 14-5-2-5 2z" fill="#ffad71"/><path d="M24 37l-5-11 5-2 5 2z" fill="#eee1c5"/>
+</svg>
+</button>
+<div class="glass zoom"><button id="plus" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button><button id="minus" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button></div>
+</div>
+<div id="nav" class="glass">
+<button id="roster" title="Villagers (V)"><i data-icon="people"></i>Villagers</button>
+<button id="places" title="Buildings (B)"><i data-icon="house"></i>Buildings</button>
+<button id="news" title="Chronicle (J)"><i data-icon="book"></i>Chronicle<span hidden id="dot"></span></button>
+</div>
+<div class="glass" id="time">
+<div id="date"><i id="seasonIcon"></i><div><strong id="season"></strong><small id="year"></small><small id="spell" hidden></small></div></div>
+<button id="pause" class="round" aria-label="Pause" title="Pause (Space)"></button>
+<div id="speeds"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="5">5×</button><button data-speed="10">10×</button><button data-speed="50">50×</button></div>
+</div>
+<button id="gathering" class="glass" hidden></button>
+<section id="insideBar" class="glass" hidden aria-label="Inside the building">
+  <button id="outside"><i data-icon="back"></i> Step outside</button>
+  <div><strong id="insideName"></strong><div id="insideWho"></div></div>
+</section>
+<div id="walkPad" class="glass" hidden aria-label="Walk around">
+  <button data-step="w" aria-label="Walk forwards"><i data-icon="down"></i></button>
+  <button data-step="a" aria-label="Step left"><i data-icon="back"></i></button>
+  <button data-step="s" aria-label="Walk backwards"><i data-icon="down"></i></button>
+  <button data-step="d" aria-label="Step right"><i data-icon="next"></i></button>
+</div>
+<small id="walkHelp" class="glass" hidden>Drag to look around · WASD to walk</small>
+<div id="benchSpots" hidden></div>
+<section id="benchBar" class="glass" hidden aria-label="Choose a place for the bench">
+  <strong id="benchTitle"></strong>
+  <button id="spotPicker" aria-haspopup="listbox" aria-controls="spotList" aria-expanded="false">
+    <span id="spotName">Choose a spot</span><i data-icon="down"></i>
+  </button>
+  <div id="spotList" role="listbox" aria-label="Available spots" hidden></div>
+  <button id="otherSpots">All spots</button><button id="dropBench">Place here</button>
+  <button id="cancelBench" aria-label="Cancel placement"><i data-icon="close"></i></button>
+  <small id="benchWait" hidden>In use · Place now to move when free</small>
+</section>
+<div id="tag" hidden></div>
+<section class="glass" id="panel" hidden>
+<header><button id="back" data-icon="back" aria-label="Back"></button><h2 id="heading"></h2><button id="close" aria-label="Close" data-icon="close"></button></header>
+<div id="body"></div>
+<button id="resumeGuide" hidden></button>
+</section>
+</div>
+<section id="arrival" hidden aria-labelledby="gameTitle">
+  <form id="founding">
+    <h1 id="gameTitle">Hearthvale</h1>
+    <fieldset>
+      <legend>Where shall we settle?</legend>
+      <div id="landscapes">
+        <button type="button" data-kind="0"><span></span>River valley</button>
+        <button type="button" data-kind="1"><span></span>Pine highlands</button>
+        <button type="button" data-kind="2"><span></span>Sheltered coast</button>
+      </div>
+    </fieldset>
+    <div id="seedLine">
+      <label for="seed">Village seed</label>
+      <input id="seed" type="number" inputmode="numeric" min="0" max="4294967295" required>
+      <button type="button" id="shuffle" title="Roll a new seed" aria-label="Roll a new seed" data-icon="dice"></button>
+    </div>
+    <div id="prospect" aria-live="polite"></div>
+    <label id="walkOption"><input id="guided" type="checkbox"> Show me around with a short walk</label>
+    <p id="replaceWarning" hidden>Starting over replaces your saved village and its Chronicle.</p>
+    <button id="new" class="primary" type="submit">Settle here <i data-icon="next"></i></button>
+    <button type="button" id="openVillage"><i data-icon="save"></i> Open a village file</button>
+    <input type="file" id="arrivalFile" accept=".json,application/json" hidden>
+    <button type="button" id="returnVillage" hidden></button>
+  </form>
+</section>
+<dialog id="print" aria-labelledby="printName" aria-describedby="printDate">
+  <img id="printView" alt="Preview of the village without controls">
+  <div>
+    <div><h2 id="printName"></h2><span id="printDate"></span></div>
+    <button id="discardPicture" autofocus>Discard</button>
+    <a id="downloadPicture" class="primary" download>Download PNG</a>
+  </div>
+</dialog>
+<dialog id="tree" class="glass" aria-labelledby="familyTitle">
+<header><h2 id="familyTitle">Family tree</h2><button id="treeClose" data-icon="close" aria-label="Close family tree"></button></header>
+<div id="treeTools">
+  <button id="shrink" aria-label="Zoom out of tree">−</button>
+  <button id="fitTree">Fit tree</button>
+  <button id="grow" aria-label="Zoom into tree">+</button>
+  <button id="byGeneration" aria-pressed="false">By generation</button>
+  <select id="findKin" aria-label="Find a relative"></select>
+  <span id="kinCount"></span>
+</div>
+<div id="branches" tabindex="0"><div id="treeSize"><div id="pedigree"></div></div></div>
+<div id="relativeCard" aria-live="polite"></div>
+<footer id="kinHint"></footer>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<div id="loading">Hearthvale</div>
+<template id="licences">@@licences</template>
+<script>@@three</script>
+<script>'use strict';
+@@script</script>
+</body></html>
