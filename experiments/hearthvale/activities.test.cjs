@@ -561,3 +561,118 @@ test('three pairs take turns through a crowded frontage and draw level again',()
     }
   }
 });
+
+test('only a settled pair leaves one dated memory at a bench site, even after a move',async()=>{
+  const v=V.create(), A=V.activities, [site,next]=v.map.walks;
+  assert.ok(A.moveBench(v,site));
+  while(v.tick<5000 && A.sitters(v,site).length<2) V.step(v);
+  const pair=A.sitters(v,site);
+  assert.equal(pair.length,2);
+  assert.equal(A.benchVisit(v,site),undefined,'the second visitor is still walking in');
+  const before=Share.unpack(Share.pack(v));
+  A.sitters(before,site)[1].until=before.tick+1;
+  A.reserve(before);
+  assert.equal(A.benchVisit(before,site),undefined);
+  assert.ok(A.moveBench(v,next));
+  while(v.tick<5000 && !A.benchVisit(v,site)) V.step(v);
+  const visit=[site,pair[0].id,pair[1].id,v.tick];
+  assert.deepEqual(A.benchVisit(v,site),visit);
+  assert.ok(pair.every(p=>V.interaction(p,v.tick).settle===1));
+  while(v.tick<5000 && v.bench!==next) V.step(v);
+  assert.equal(v.bench,next);
+  assert.deepEqual(v.benchVisits,[visit]);
+  assert.equal(A.benchVisit(v,next),undefined);
+  const copy=await Share.decode(await Share.encode(v));
+  assert.deepEqual(copy.benchVisits,[visit]);
+  const save=JSON.parse(Share.pack(v));
+  for (const bad of [[visit,visit],[[0,1,2,0]],[[site,1,1,0]],[[site,1,v.next,0]],[[site,1,2,v.tick+1]]]) {
+    save[18][4].benchVisits=bad;
+    assert.throws(()=>Share.unpack(JSON.stringify(save)),/Invalid village/);
+  }
+  delete save[18][4].benchVisits;
+  assert.equal(A.benchVisit(Share.unpack(JSON.stringify(save)),site),undefined);
+});
+
+test('walking companions recognise their own lessons and bench visits from either side',()=>{
+  const v=V.create(), kitchen=v.built.find(id=>v.map.sites[id].type==='Bakehouse');
+  const spot=v.map.walks[0], label=v.map.sites[spot].label.toLowerCase();
+  V.activities.moveBench(v,spot);
+  let p;
+  while(v.tick<5*V.yearLength && !(p=v.people.find(q=>V.stroll(v,q)?.lines[0]?.includes(label)))) V.step(v);
+  assert.ok(p,'a pair remembered the bench on a later walk');
+  const {other:q,lines}=V.stroll(v,p);
+  const [a,b]=p.id<q.id?[p,q]:[q,p];
+  const [,x,y,t]=V.activities.benchVisit(v,spot);
+  assert.deepEqual(new Set([x,y]),new Set([a.id,b.id]));
+  assert.ok(t<V.sharedWalks(v).get(p.id).start);
+  assert.deepEqual(V.stroll(v,q).lines,lines);
+  const saved=Share.pack(v), copy=Share.unpack(saved);
+  assert.deepEqual(V.stroll(copy,V.person(copy,q.id)).lines,lines);
+  assert.equal(Share.pack(v),saved);
+  // At this same point in the journey, vary which pair has a history.
+  const stranger=v.people.find(r=>r!==a && r!==b);
+  v.benchVisits=[[spot,a.id,stranger.id,1]];
+  v.lessons=[[kitchen,b.id,stranger.id,1]];
+  const ordinary=V.stroll(v,p).lines;
+  v.benchVisits=[];
+  v.lessons=[];
+  assert.deepEqual(V.stroll(v,p).lines,ordinary);
+  assert.notDeepEqual(ordinary,lines);
+  v.lessons=[[kitchen,a.id,b.id,1]];
+  assert.match(V.stroll(v,b).lines[0],/our lesson.*bakehouse oven/);
+  v.lessons=[[kitchen,b.id,a.id,1]];
+  assert.match(V.stroll(v,a).lines[0],/You taught me.*bakehouse oven/);
+});
+
+test('a village has varied seasonal walks and stretches of quiet company without changing its history',()=>{
+  const v=V.create(), control=V.create(), heard=new Set();
+  let quiet=false;
+  for(let i=0;i<5*V.yearLength;i++){
+    for(const [id,{other}] of V.sharedWalks(v)){
+      if(id>other.id) continue;
+      const walk=V.stroll(v,V.person(v,id));
+      if(!walk) continue;
+      assert.deepEqual(V.stroll(v,other).lines,walk.lines);
+      if(!walk.lines.length) quiet=true;
+      else {
+        assert.equal(walk.lines.length,2);
+        heard.add(walk.lines.join(' '));
+      }
+    }
+    V.step(v);
+    V.step(control);
+  }
+  assert.ok(quiet && heard.size>=15);
+  assert.equal(Share.pack(v),Share.pack(control));
+});
+
+test('favourite captions follow walks, lessons and bench companions, with age in quiet moments',()=>{
+  const {v,baker,pupil}=scene();
+  assert.equal(V.favouriteActivity(v,baker),'Teaching '+V.first[pupil.first]);
+  assert.equal(V.favouriteActivity(v,pupil),'Learning from '+V.first[baker.first]);
+  const w=V.create(), spot=w.map.walks[0];
+  V.activities.moveBench(w,spot);
+  let walk=false, seat=false, quiet=false;
+  while(w.tick<1000 && !(walk && seat && quiet)){
+    V.step(w);
+    const before=Share.pack(w);
+    for (const p of w.people) {
+      const caption=V.favouriteActivity(w,p);
+      assert.ok(caption && !caption.includes('undefined'));
+      const pair=V.stroll(w,p);
+      if(pair) {
+        assert.equal(caption,'Walking with '+V.first[pair.other.first]);
+        walk=true;
+      }
+      if(caption==='Age '+p.age) quiet=true;
+    }
+    const [a,b]=V.activities.sitters(w,spot);
+    if (b) {
+      assert.equal(V.favouriteActivity(w,a),'Sitting with '+V.first[b.first]);
+      assert.equal(V.favouriteActivity(w,b),'Sitting with '+V.first[a.first]);
+      seat=true;
+    }
+    assert.equal(Share.pack(w),before);
+  }
+  assert.ok(walk && seat && quiet);
+});

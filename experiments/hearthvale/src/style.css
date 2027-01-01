@@ -1255,7 +1255,10 @@ input {
 .marks { display:flex; align-items:center; gap:6px }
 .marks .outline { flex:1; min-width:0; font-size:.88em; padding:8px 4px }
 .marks .row + .outline { flex:0 0 38px }
+.marks .row, .marks .row > span { min-width:0 }
+.marks [data-doing] { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .marks [aria-pressed=true], .marks .row + .outline { color:var(--gold,#f0cd87) }
+.benchMemory { font:italic 16px/1.45 Georgia,serif; text-wrap:balance; }
 .maker { display:inline; color:inherit; font:inherit; text-decoration:underline; text-underline-offset:3px; padding:0; background:none; border:none }
 .row.former { opacity:.76 }
 #openVillage {

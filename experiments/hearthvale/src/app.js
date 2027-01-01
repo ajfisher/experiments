@@ -329,7 +329,7 @@
       const {other,lines}=walk;
       const [a,b]=p.id<other.id?[p,other]:[other,p];
       return '<small>Walking with <button class="maker" data-jump="'+other.id+'">'+V.name(other)+'</button></small>'+
-        '<q>'+V.first[a.first]+' · '+lines[0]+'</q><q>'+V.first[b.first]+' · '+lines[1]+'</q>';
+        (lines.length?'<q>'+V.first[a.first]+' · '+lines[0]+'</q><q>'+V.first[b.first]+' · '+lines[1]+'</q>':'');
     }
     if (!V.speaking(v,p)) return '';
     const words = V.words(v, p);
@@ -644,12 +644,23 @@
   function favouriteList() {
     const rows=[...favourites].map(id=>{
       const p=V.recorded(v,Math.abs(id));
-      const sub=id<0?'Family tree':p?.died!=null?deathDate(p):p?.left!=null?'Parish register':p?'Age '+p.age:'';
+      const sub=id<0?'Family tree':p?.died!=null?deathDate(p):p?.left!=null?'Parish register':'';
+      const live=!sub && p?' data-doing="'+id+'"':'';
       return `<div class="marks"><button class="row" ${p?(id<0?'data-root':'data-jump')+'="'+p.id+'"':'disabled'}>
-        ${p?face(p):''}<span>${p?V.name(p):'Record unavailable'}<small>${sub}</small></span></button>
+        ${p?face(p):''}<span>${p?V.name(p):'Record unavailable'}<small${live}>${sub}</small></span></button>
         <button class="outline" aria-label="Remove favourite" data-favourite="${id}">★</button></div>`;
     }).join('');
     return rows?'<h3>Favourites'+(shared?' · This visit':'')+'</h3>'+rows+'<h3>Everyone</h3>':'';
+  }
+  // Update just the caption. A changing errand should not replace the
+  // button under the pointer or interrupt keyboard navigation.
+  function updateFavourites(body) {
+    for (const line of body.querySelectorAll('[data-doing]')) {
+      const p=V.person(v,Number(line.dataset.doing));
+      if (!p) continue;
+      const label=V.favouriteActivity(v,p);
+      if (line.textContent!==label) line.textContent=line.title=label;
+    }
   }
   function wishHint(p) {
     const habit=['I do like company.','There’s always a job to do.','I like a little peace.'][p.trait];
@@ -674,18 +685,33 @@
       '</p><button class="outline" data-cancel-move="'+slot+'">Cancel move</button></div>';
   }
   function benchPanel(id) {
-    const {benches,occupied}=V.activities;
-    const locations=benches(v), slot=locations.indexOf(id), busy=occupied(v,id);
+    const {benches,sitters,benchVisit}=V.activities;
+    const locations=benches(v), slot=locations.indexOf(id), here=sitters(v,id);
     const reserved=v.benchMoves?.indexOf(id)??-1;
-    if (reserved>=0) return '<h3>Village bench '+(reserved+1)+'</h3>'+moveNotice(reserved);
-    if (slot<0) return '<h3>Village bench</h3><p>Give passing neighbours a place to rest.</p>'+
-      (locations.includes(null)?'<button class="outline" id="bench">Place a bench here</button>':
-        '<button class="outline" id="manageBenches">Choose a bench to move</button>');
-    const message=moveNotice(slot) || '<p>'+(busy?'Choose a new spot now. The bench will move when both seats are free.':
-      'There’s room for two beside the path.')+'</p>';
-    return '<h3>Village bench '+(slot+1)+'</h3>'+message+
+    const last=benchVisit(v,id);
+    const link=(p,action)=>'<button class="maker" data-'+action+'="'+p.id+'">'+V.name(p)+'</button>';
+    let scene='';
+    if (here.length) {
+      const names=here.map(p=>link(p,'jump')).join(' and ');
+      scene='<p>'+names+(here.length===2?' are sharing the bench.':' is resting here.')+'</p>';
+    } else if (last) {
+      const [,a,b,t]=last;
+      const names=[a,b].map(id=>V.recorded(v,id)).filter(Boolean).map(p=>link(p,'life'));
+      const who=names.length===2?names.join(' and '):names.length?names[0]+' and a neighbour':'Two neighbours';
+      scene='<p class="benchMemory">'+who+' sat here in '+V.seasons[V.seasonAt(t)].toLowerCase()+', Year '+V.yearAt(t)+'.</p>';
+    }
+    if (reserved>=0) return '<h3>Village bench '+(reserved+1)+'</h3>'+scene+moveNotice(reserved);
+    if (slot<0) {
+      if (v.map.sites[id].retired) return scene;
+      return '<h3>Village bench</h3>'+(scene || '<p>Give passing neighbours a place to rest.</p>')+
+        (locations.includes(null)?'<button class="outline" id="bench">Place a bench here</button>':
+          '<button class="outline" id="manageBenches">Choose a bench to move</button>');
+    }
+    const message=moveNotice(slot) || (here.length?'<small>The bench can move when both seats are free.</small>':
+      scene?'':'<p>There’s room for two beside the path.</p>');
+    return '<h3>Village bench '+(slot+1)+'</h3>'+scene+message+
       '<div class="marks"><button class="outline" data-slot="'+slot+'">'+(v.benchMoves?.[slot]?'Change spot':'Move bench')+
-      '</button><button class="outline" id="bench" '+(busy?'disabled':'')+'>Remove bench</button></div>';
+      '</button><button class="outline" id="bench" '+(here.length?'disabled':'')+'>Remove bench</button></div>';
   }
   const benchSites=()=>[...v.map.rests,...v.map.walks].filter(id=>V.activities.canPlace(v,id)).map(id=>v.map.sites[id]);
   function benchControls() {
@@ -940,7 +966,7 @@
               v.people.filter(q=>q.home===s.id && q.age<3 && !V.carrier(v,q)).map(q=>row(q,q.age?'At home':'In the cradle')).join('') ||
               (arriving.length?'<p>'+V.name(arriving[0])+' is on the way.</p>':'<p>The room is quiet. Watch for someone at the door.</p>')):'')+history;
         }
-        if (s.type==='Landmark' || (s.type==='Wayside' && (!s.retired || V.activities.hasBench(v,s.id)))) {
+        if (s.type==='Landmark' || s.type==='Wayside') {
           history+=benchPanel(s.id);
         }
         const teaching=v.lessons?.find(([id])=>id===s.id);
@@ -977,7 +1003,7 @@
             .join('') || (inside || guest ? '' : '<p>All quiet here for now.</p>'));
       }
     } else if (panel === 'places') {
-      const places = v.map.sites.filter(s => s.type !== 'Grave' && (s.type!=='Wayside' || V.activities.hasBench(v,s.id)) &&
+      const places = v.map.sites.filter(s => s.type !== 'Grave' && (s.type!=='Wayside' || V.activities.hasBench(v,s.id) || V.activities.benchVisit(v,s.id)) &&
         (v.built.includes(s.id) || s.id === v.project?.id));
       title = 'Buildings · ' + (places.length + (v.map.square ? 1 : 0));
       const groups = new Map();
@@ -987,7 +1013,8 @@
           ? 'Around the parish' : 'Workplaces & fields';
         const n = v.people.filter(p => home ? p.home === s.id : s.id && p.job === s.id).length;
         const sub = s.id === v.project?.id ? 'Under construction' : home ? V.vacancy(v,s) || n + (n === 1 ? ' resident' : ' residents')
-          : n ? n + (n === 1 ? ' worker' : ' workers') : s.type;
+          : n ? n + (n === 1 ? ' worker' : ' workers') : V.activities.hasBench(v,s.id) ? 'Village bench'
+          : V.activities.benchVisit(v,s.id) ? 'Bench memories' : s.type;
         if (!groups.has(group)) groups.set(group, []);
         groups.get(group).push(placeButton(s.id, !s.id && v.map.square ? 'Civic gatherings' : sub, true));
         if (!s.id && v.map.square) groups.get(group).push(marketButton());
@@ -1077,7 +1104,7 @@
         <div class="status">${V.fields(v).length} fields · ${V.homes(v).length} cottages · ${Math.round(v.food)} food</div>
         <p>${V.weather(v).summer} · ${V.weather(v).winter}</p><h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
         ${v.mayor ? '<h3>Mayor</h3>'+row(V.person(v,v.mayor),'Elected by the village') : ''}
-        <h3>Village benches</h3><p>Pick a bench, then preview a spot on the map.</p>
+        <h3>Village benches</h3><p>Pick a bench, then preview a spot on the map. Visit an empty bench to see who last sat together.</p>
         ${V.activities.benches(v).map((id,i)=>'<div class="benchSlot">'+
           (id?placeButton(id,'Bench '+(i+1),true):'')+
           '<button class="outline" data-slot="'+i+'">'+icon('seat')+
@@ -1112,7 +1139,10 @@
     }
     $('heading').textContent = title;
     const newest = news && v.news[0];
-    if (!force && refresh.html === html && newest === refresh.newest) return;
+    if (!force && refresh.html === html && newest === refresh.newest) {
+      if (panel==='roster') updateFavourites(body);
+      return;
+    }
     refresh.html = html;
     refresh.newest = newest;
     // Hold the line being read as new events arrive.
@@ -1122,6 +1152,7 @@
           .map(el => [records.indexOf(el.record), el.getBoundingClientRect().top]).filter(([i]) => i >= 0)
       : [];
     body.innerHTML = html;
+    if (panel==='roster') updateFavourites(body);
     if (news) {
       body.querySelectorAll('.entry').forEach((el, i) => {
         el.record = records[i];

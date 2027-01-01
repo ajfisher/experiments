@@ -88,6 +88,16 @@ function activityBook(sim) {
     waiting.sort((a,b)=>a.p.arrive-b.p.arrive || a.p.id-b.p.id);
     for(const {p,slots} of waiting) for(const slot of slots) if(claim(p,slot,v.tick)) break;
     v.stations=next;
+    for (const [site,mask] of taken) if (mask===3 && hasBench(v,site)) {
+      const [a,b]=sitters(v,site);
+      // A reservation may be interrupted before both visitors sit down.
+      // Keep a single dated encounter per place, even after a bench moves.
+      if (sim.interaction(a,v.tick).settle<1 || sim.interaction(b,v.tick).settle<1) continue;
+      const visits=v.benchVisits??=[], index=visits.findIndex(row=>row[0]===site);
+      const since=Math.max(next.get(a.id).since,next.get(b.id).since);
+      if (index>=0 && visits[index][3]>=since) continue;
+      visits[index<0?visits.length:index]=[site,a.id,b.id,v.tick];
+    }
     if (v.benchMoves) for (const [i,id] of benches(v).entries()) {
       const destination=v.benchMoves?.[i];
       if (destination!=null && !taken.has(id)) {
@@ -222,6 +232,12 @@ function activityBook(sim) {
     const seats=v.people.filter(r=>r!==p && r!==q && current(v,r)?.site===p.to);
     return !seats.length && p.age>=6 && q.age>=6 && feeling(p,q)>=0 && feeling(q,p)>=0;
   }
+  function sitters(v,id) {
+    return hasBench(v,id) ? v.people.filter(p=>current(v,p)?.site===id) : [];
+  }
+  function benchVisit(v,id) {
+    return v.benchVisits?.find(row=>row[0]===id);
+  }
   function occupied(v,id) {
     return hasBench(v,id) && v.people.some(p=>current(v,p)?.site===id);
   }
@@ -239,7 +255,7 @@ function activityBook(sim) {
     }
     const habits=v.people.filter(p=>p.habit).map(p=>[p.id,...p.habit]);
     return {slots,habits,bench:v.bench??null,secondBench:v.secondBench??null,
-      moves:v.benchMoves,lessons:v.lessons||[],joins:v.people.filter(p=>p.join).map(p=>[p.id,p.join])};
+      moves:v.benchMoves,benchVisits:v.benchVisits,lessons:v.lessons||[],joins:v.people.filter(p=>p.join).map(p=>[p.id,p.join])};
   }
   function restore(v,data,check,int) {
     if (data===undefined) return reserve(v);
@@ -256,6 +272,19 @@ function activityBook(sim) {
         v.benchMoves??=[null,null];
         v.benchMoves[i]=id;
       }
+    }
+    if (data.benchVisits!==undefined) {
+      const visits=data.benchVisits;
+      check(Array.isArray(visits) && visits.length<=v.map.rests.length+v.map.walks.length);
+      const sites=new Set();
+      for (const row of visits) {
+        check(Array.isArray(row) && row.length===4);
+        const [site,a,b,t]=row;
+        check(suitable(v,site) && !sites.has(site) && a!==b &&
+          int(a,v.next-1,1) && int(b,v.next-1,1) && int(t,v.tick));
+        sites.add(site);
+      }
+      v.benchVisits=visits;
     }
     const habits=data.habits??[];
     check(Array.isArray(habits) && habits.length<=v.people.length);
@@ -298,6 +327,6 @@ function activityBook(sim) {
     }
   }
   return {uses,reserve,current,task,pack,restore,canJoin,join,booked,surfaces,finishLessons,crew,repairRole,
-    remember,suggest,moveBench,cancelMove,canPlace,occupied,company,benches,hasBench};
+    remember,suggest,moveBench,cancelMove,canPlace,occupied,company,benches,hasBench,sitters,benchVisit};
 }
 if(typeof module!=='undefined') module.exports=activityBook;

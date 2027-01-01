@@ -929,6 +929,28 @@ const Village = ((land) => {
     if (p.to === 0) return marketTask(v,p) || 'Browsing the market';
     return 'Visiting ' + place(v, p).label;
   };
+  function favouriteActivity(v,p) {
+    const age='Age '+p.age;
+    if (p.age<3) {
+      const adult=carrier(v,p);
+      return adult?'With '+first[adult.first]:age;
+    }
+    const walk=stroll(v,p);
+    if (walk) return 'Walking with '+first[walk.other.first];
+    const task=activities.task(v,p);
+    if (task && activities.hasBench(v,p.to)) {
+      const other=activities.sitters(v,p.to).find(q=>q!==p);
+      return other?'Sitting with '+first[other.first]:'Resting on the bench';
+    }
+    if (task?.partner) return (task.pupil?'Learning from ':'Teaching ')+first[task.partner.first];
+    if (p.withId || mounted(v,p) || attending(v,p) || repairing(v,p) || task || delivery(v,p)!=null)
+      return action(v,p);
+    if (p.arrive>v.tick) return p.to===p.home?age:action(v,p);
+    if (p.to===p.home) return gardenVisit(v,p,v.tick)?.label || age;
+    if (p.to===p.job || p.to===0 || p.to===v.project?.id || p.to===v.map.fishing ||
+        p.stool!=null || graveAt(v,p.to) || lesson(v,p) || swim(v,p)) return action(v,p);
+    return age;
+  }
   function words(v, p) {
     const other = person(v, p.withId);
     if (!other) return '';
@@ -1572,21 +1594,87 @@ const Village = ((land) => {
     return pairs;
   }
   const laneTalk=[
-    ['Hear that cuckoo?', 'First one I’ve heard this spring.'],
-    ['Smell the new hay?', 'They’ve been cutting since dawn.'],
-    ['The blackberries are ripe.', 'Leave a few for the birds!'],
-    ['Cold enough for mittens.', 'I’ve two pairs on!'],
-    ['Is that bread I smell?', 'I hope there’s a crust left for me.'],
-    ['How far are you going?', 'I’ll walk with you to the turning.'],
+    [
+      ['Hear that cuckoo?', 'First one I’ve heard this spring.'],
+      ['The swallows are back.', 'One’s been eyeing our eaves.'],
+      ['There’s blossom in your hair.', 'Leave it there a while.'],
+      ['Mind that patch of mud.', 'Too late for this shoe.'],
+      ['A lamb got through the hedge.', 'Did the rest follow?'],
+    ],[
+      ['Smell the new hay?', 'They’ve been cutting since dawn.'],
+      ['Shall we take the shady way?', 'Aye, my feet are hot.'],
+      ['The bees are thick in the clover.', 'Best keep our shoes on.'],
+      ['I’ve a pocketful of cherries.', 'I’ll take the split ones.'],
+      ['How long till the barley’s ready?', 'Watch for the heads to bow.'],
+    ],[
+      ['The blackberries are ripe.', 'Leave a few for the birds!'],
+      ['I found a great fat hazelnut.', 'Before the squirrels did?'],
+      ['My apples are keeping well.', 'Mine are all in pies.'],
+      ['Hear the geese overhead?', 'Winter on the way.'],
+      ['Look at that red leaf.', 'Keep it for a dull day.'],
+    ],[
+      ['Cold enough for mittens.', 'I’ve two pairs on!'],
+      ['The days are short now.', 'Good long evenings for stories.'],
+      ['Can you feel your toes?', 'Only the little ones.'],
+      ['There’s a robin on the path.', 'It knows I carry crumbs.'],
+      ['I’ve been mending stockings.', 'I’ve been wearing holes in mine.'],
+    ],
   ];
+  // Choose once per meeting from the same inputs on either side of the
+  // conversation. Reading a card must never advance the village clock or RNG.
+  function laneConversation(v,a,b,start) {
+    const draw=land.random(v.map.seed ^ Math.imul(start,2654435761) ^ Math.imul(a.id,17389) ^ b.id);
+    const pick=rows=>rows[Math.floor(draw()*rows.length)];
+    const together=([,x,y,t])=>t<=start && ((x===a.id && y===b.id) || (x===b.id && y===a.id));
+    const bench=v.benchVisits?.find(together), lesson=v.lessons?.find(together);
+    if ((bench || lesson) && draw()<0.8) {
+      if (bench && (!lesson || draw()<0.5)) {
+        const label=v.map.sites[bench[0]].label.toLowerCase();
+        const where=label==='standing stones'?'the standing stones':label;
+        return pick([
+          ['Remember the bench by '+where+'?', 'I could have sat there all day.'],
+          ['We sat by '+where+' in '+seasons[seasonAt(bench[3])].toLowerCase()+'.', 'We should go back sometime.'],
+        ]);
+      }
+      const surface=activities.surfaces[v.map.sites[lesson[0]].type];
+      return a.id===lesson[1]
+        ? ['Remember our lesson at the '+surface+'?', 'I still do it the way you showed me.']
+        : ['You taught me at the '+surface+'.', 'One day you’ll teach someone else.'];
+    }
+    const mood=draw();
+    if (mood<0.12) return [];
+    if (mood<0.45) {
+      if (a.partner===b.id) return ['I’ll wait up for you.', 'Leave a little fire in the hearth.'];
+      if (a.home===b.home) return ['Did you latch the door?', 'I went back twice to make sure.'];
+      if (a.to===b.to) return ['Going my way?', 'All the way to '+v.map.sites[a.to].label+'.'];
+      if (a.links.some(([id,n])=>id===b.id && n>=3))
+        return ['I was hoping I’d see you.', 'I’ve been saving you a story.'];
+      return pick([
+        [
+          ['Who else have you seen today?', 'Give me till the bend to count.'],
+          ['Can you keep a secret?', 'I can try.'],
+          ['Come for supper sometime.', 'I’ll bring a loaf.'],
+        ],[
+          ['How far are you going?', 'I’ll walk with you to the turning.'],
+          ['I could use another pair of hands.', 'You can borrow mine.'],
+          ['A good day to mend a gate.', 'I’ve a spare hinge somewhere.'],
+        ],[
+          ['Ever count your steps?', 'Only till I meet someone.'],
+          ['Listen to the wind in the grass.', 'Like a whisper, isn’t it?'],
+          ['I like this stretch of road.', 'So do I.'],
+        ],
+      ][a.trait]);
+    }
+    return pick(laneTalk[seasonAt(start)]);
+  }
   function stroll(v,p) {
     if (p.arrive<=v.tick) return;
     const pair=sharedWalks(v).get(p.id);
     if (!pair || v.tick<pair.start+0.6 || v.tick>=pair.end-0.6) return;
     const start=Math.max(0,Math.floor(pair.start));
-    const key=p.id+pair.other.id+start;
-    const lines=laneTalk[key%3 ? seasonAt(start) : 4+key%2];
-    return {other:pair.other,lines};
+    const other=pair.other;
+    const lines=p.id<other.id ? laneConversation(v,p,other,start) : laneConversation(v,other,p,start);
+    return {other,lines};
   }
   function disperse(v) {
     const layout=green(v);
@@ -2764,7 +2852,7 @@ const Village = ((land) => {
     return { work, study, x: px, z, y: v.map.ground(px, z), angle, tangent, glance, moving, pace, running:pace>1.7, spectator, priority, aisle, voting, perimeter };
   }
   const activities=(typeof module==='undefined'?activityBook:require('./activities'))({
-    mentor,apprentice,attending,repairing,mounted,gardenVisit,recess,person,name,role,invited,netTrip,workWish,note,forecast,
+    mentor,apprentice,attending,repairing,mounted,gardenVisit,recess,person,name,role,invited,netTrip,workWish,note,forecast,interaction,
   });
   return {
     activities,
@@ -2802,7 +2890,7 @@ const Village = ((land) => {
     person,
     name,
     role,
-    action,
+    action, favouriteActivity,
     words, speaking, talkWindow,
     homes,
     tendHouses,

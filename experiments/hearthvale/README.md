@@ -35,7 +35,9 @@ later, even after you’ve cleared the encouragement.
 
 Choose **Read their story** on a villager, memorial or parish record to
 follow that person through the surviving decades. Star a person or family
-and return to them from **Villagers**. Select the star again to remove it.
+and return to them from **Villagers**. Favourites show a glimpse of
+the day, such as who’s walking together or sharing a lesson. When
+things are quiet, you’ll see their age. Select the star again to remove it.
 Favourites belong to the current local village. During a shared visit
 they last for that visit only. **House history** traces changes of keeper,
 moves and improvements. The deeds list the construction year and the names
@@ -76,7 +78,9 @@ pan and pinch on touchscreens. The compass returns to the opening view.
 Arrow keys orbit, WASD pans, + and − zoom, C recentres, V opens Villagers, B opens Buildings,
 J opens the chronicle, tapping Space pauses and Esc closes the panel.
 
-Select a villager to read both sides of a conversation. Choose **Villagers → Find an animal**
+Select a villager to read both sides of a conversation. Walking companions
+sometimes recall a lesson or a bench they shared. Other times they talk
+about the season or simply walk together in silence. Choose **Villagers → Find an animal**
 to follow a woodland animal, a grazing sheep or cow, or the riding horse
 once the stables open. Select the animal again to stop following it.
 
@@ -92,6 +96,10 @@ town spots and country walks. Preview a spot on the map, then choose
 **Place here**. Empty benches move immediately. If neighbours are sitting
 there, the spot stays reserved until both leave. Resume time to let them
 finish or choose **Cancel move**. You can remove a bench once it’s empty.
+Click a bench to see who is there. Once the seats are empty, the place
+remembers the last pair who sat together and when. Choose either name
+to read their story. Move the bench and the memory stays behind. Find
+the old spot under **Buildings → Around the parish**.
 A bench from an older save may move to a nearby verge to leave a lane,
 doorstep, garden or churchyard gate clear. Older neighbours often stop
 to rest. Friends may seek each
@@ -287,7 +295,7 @@ Open Share to capture a snapshot. The hosted link carries a versioned,
 DEFLATE-compressed fragment. The terrain and paths regenerate from the seed.
 The link preserves people, relationships, current trips, construction,
 preferences, stores, market stock, purchases, active work stations, invitations,
-workshop memories, both benches and any reserved moves, recent events and random state at the last whole tick.
+workshop memories, bench visits, both benches and any reserved moves, recent events and random state at the last whole tick.
 A snapshot carries up to 24 events, 24 graves and 24 additional ancestral
 records. The full Chronicle and parish register stay in IndexedDB in this
 browser. They grow during play and reset when you start a new village.
