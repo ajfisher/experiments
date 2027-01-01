@@ -108,9 +108,13 @@
 <div id="benchSpots" hidden></div>
 <section id="benchBar" class="glass" hidden aria-label="Choose a place for the bench">
   <strong id="benchTitle"></strong>
-  <select id="spotList" aria-label="Available spots"></select>
+  <button id="spotPicker" aria-haspopup="listbox" aria-controls="spotList" aria-expanded="false">
+    <span id="spotName">Choose a spot</span><i data-icon="down"></i>
+  </button>
+  <div id="spotList" role="listbox" aria-label="Available spots" hidden></div>
   <button id="otherSpots">All spots</button><button id="dropBench">Place here</button>
   <button id="cancelBench" aria-label="Cancel placement"><i data-icon="close"></i></button>
+  <small id="benchWait" hidden>In use · Place now to move when free</small>
 </section>
 <div id="tag" hidden></div>
 <section class="glass" id="panel" hidden>

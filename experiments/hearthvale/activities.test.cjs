@@ -261,9 +261,45 @@ test('two independent benches use walkable town spots and keep legacy placements
   }
 });
 
+test('a move reserves its destination through a save and waits for both seats to clear',async()=>{
+  const v=V.create(), A=V.activities, [old,other]=v.map.walks, [spot,next]=v.map.rests;
+  assert.ok(A.moveBench(v,old,1));
+  const seated=()=>v.people.filter(p=>A.current(v,p)?.site===old);
+  while(v.tick<5000 && seated().length!==2) V.step(v);
+  assert.equal(seated().length,2);
+  assert.ok(A.moveBench(v,spot,1));
+  assert.equal(v.secondBench,old);
+  assert.equal(seated().length,2);
+  assert.ok(!A.moveBench(v,spot,0));
+  assert.ok(A.moveBench(v,next,1));
+  assert.ok(A.canPlace(v,spot));
+  A.cancelMove(v,1);
+  assert.ok(A.canPlace(v,next));
+  assert.equal(v.secondBench,old);
+  assert.ok(A.moveBench(v,spot,1));
+  assert.ok(A.moveBench(v,other,0));
+  const snapshot=JSON.parse(Share.pack(v));
+  for (const bad of [[spot,spot],[null,old],[null,other],[null,9999],[spot]]) {
+    snapshot[18][4].moves=bad;
+    assert.throws(()=>Share.unpack(JSON.stringify(snapshot)),/Invalid village/);
+  }
+  const copy=await Share.decode(await Share.encode(v));
+  assert.deepEqual(copy.benchMoves,[null,spot]);
+  const occupants=seated().map(p=>p.id);
+  for(let i=0;i<50;i++) {
+    V.step(v);
+    assert.ok(seated().every(p=>occupants.includes(p.id)));
+    if (seated().length) assert.equal(v.secondBench,old);
+  }
+  assert.deepEqual(A.benches(v),[other,spot]);
+  assert.equal(v.benchMoves,undefined);
+  for(let i=0;i<50;i++) V.step(copy);
+  assert.equal(Share.pack(v),Share.pack(copy));
+});
+
 test('town benches face a path without intruding on the lane, stoop or garden',()=>{
   const Land=require('./src/land');
-  for(const kind of [0,1,2]) for (const seed of [0,1,4,13,17,34,36,1729]) {
+  for(const kind of [0,1,2]) for (const seed of [0,1,4,5,13,17,34,36,1729]) {
     const v=V.create(seed,kind), m=v.map;
     const lanes=m.edges.map(([a,b,r])=>Land.strip(m.points[a],m.points[b],r));
     const fronts=m.footprints.map(w=>Land.box(m.sites[w.id],w.rx+0.25,0.5,0,w.rz+0.46));
@@ -272,6 +308,10 @@ test('town benches face a path without intruding on the lane, stoop or garden',(
     for (const id of verges) {
       const s=m.sites[id], seat=Land.bench(s);
       const feet=Land.box(s,0.54,0.72,-0.25);
+      for (const yard of [m.yard,m.annex]) {
+        const boundary=Land.box(m.sites[yard],2.53,2.36);
+        assert.ok(!Land.overlaps(seat,boundary,0.9),'Leave room for the gathering by the gate');
+      }
       assert.ok(!lanes.some(r=>Land.overlaps(seat,r,0.06)));
       assert.ok(![...fronts,...m.rails,...m.footprints].some(w=>Land.overlaps(feet,w)));
       // Face either the junction itself or the lane alongside it.
@@ -339,4 +379,69 @@ test('Chronicle stories vary by occasion and stay with the same record across vi
   assert.deepEqual(V.story(inferred),inferred);
   v.news.map(V.story);
   assert.equal(Share.pack(v),before);
+});
+
+test('a crowded street resolves actual footsteps and keeps the chosen side through a bend',()=>{
+  let prev=[];
+  for (let frame=-48;frame<=48;frame++) {
+    const t=frame/30;
+    // Small changes in direction used to flip the miss distance on every
+    // frame even when both pedestrians were already stepping aside.
+    const pair=[1,-1].map((sign,i)=>({
+      x:0.006*sign*(frame%2 ? -1 : 1), z:-10+sign*t, moving:true,
+      angle:i*Math.PI+(frame%2 ? 0.04 : -0.04), tangent:i*Math.PI,
+      pace:1, radius:0.25, previous:prev[i],
+    }));
+    V.steer(pair,()=>{},[],t,false);
+    const [a,b]=pair;
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=0.499);
+    if (Math.abs(t)<0.25) assert.ok(a.x>0 && b.x<0);
+    if (frame>-48) for(const [i,p] of pair.entries()){
+      const dx=p.x-prev[i].x, dz=p.z-prev[i].z;
+      assert.ok(Math.hypot(dx,dz)<=2.55/30+1e-6);
+      assert.ok(dz*(i ? -1 : 1)>0);
+    }
+    prev=pair.map(p=>p.walk);
+    const paused=pair.map((p,i)=>({...p,previous:prev[i]}));
+    V.steer(paused,()=>{},[],t,false);
+    assert.deepEqual(paused.map(p=>p.walk),prev);
+  }
+});
+
+test('neighbours share a stride and a conversation only on the common part of their errands',()=>{
+  const v=V.create();
+  let p;
+  while (v.tick<500 && !(p=v.people.find(q=>V.stroll(v,q)))) V.step(v);
+  assert.ok(p);
+  const {other,lines}=V.stroll(v,p);
+  assert.notEqual(other.to,p.to);
+  const before=Share.pack(v);
+  const copy=Share.unpack(before);
+  const a=V.person(copy,p.id), b=V.person(copy,other.id);
+  assert.deepEqual(V.stroll(copy,b),{other:a,lines});
+  assert.equal(V.stroll(copy,a).other,b);
+  const {start,end}=V.sharedWalks(copy).get(a.id);
+  assert.ok(end-start>=6 && end<=Math.min(a.arrive,b.arrive));
+  const t=start+2.4;
+  const [left,right]=[a,b].map(q=>V.position(copy,q,t,V.sharedWalks(copy).get(q.id)));
+  const dx=left.x-right.x, dz=left.z-right.z;
+  assert.ok(Math.hypot(dx,dz)>0.5 && Math.hypot(dx,dz)<0.72);
+  assert.ok(Math.abs(dx*Math.sin(left.angle)+dz*Math.cos(left.angle))<0.25);
+  assert.equal(left.glance,-right.glance);
+  assert.ok(left.glance);
+  assert.deepEqual(Share.pack(copy),before);
+  while (copy.tick<end) V.step(copy);
+  assert.notEqual(V.stroll(copy,a)?.other,b);
+  // Companionship is incidental. It must not consume randomness, change
+  // the travellers' work, or delay their arrivals.
+  while (v.tick<copy.tick) V.step(v);
+  assert.deepEqual(Share.pack(copy),Share.pack(v));
+  for (const change of [
+    q=>q.links=[[p.id,-2]], q=>q.age=2, q=>q.withId=p.id,
+    q=>{[q.to,q.from]=[q.from,q.to];},
+  ]) {
+    const w=Share.unpack(before);
+    change(V.person(w,other.id));
+    assert.notEqual(V.stroll(w,V.person(w,p.id))?.other.id,other.id);
+  }
 });

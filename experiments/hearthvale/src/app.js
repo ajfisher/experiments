@@ -2,6 +2,7 @@
   const $ = (id) => document.getElementById(id),
     V = Village;
   const paths = {
+    check:'M4 13l5 5L20 6',
     seat:'M5 4h14v5H5zM6 9v4m12-4v4M3 13h18v3H3zM6 16v4m12-4v4',
     paw:'M5 18Q5 15 9 13Q12 8 15 13Q19 15 19 18Q19 22 14 20Q12 19 10 20Q5 22 5 18ZM4 8C1 8 2 14 5 13C7 13 6 8 4 8ZM9 3C6 3 7 9 9 9S12 3 9 3ZM15 3C12 3 13 9 15 9S18 3 15 3ZM20 8C18 8 17 13 19 13C22 14 23 8 20 8Z',
     people:
@@ -174,6 +175,7 @@
     $('pause').innerHTML = icon(flag ? 'play' : 'pause');
     $('pause').title = (flag ? 'Play' : 'Pause') + ' (Space)';
     $('pause').setAttribute('aria-label', flag ? 'Play' : 'Pause');
+    if ((panel==='site' || panel==='village') && v.benchMoves) refresh();
   }
   setPaused(paused);
   function paint() {
@@ -209,7 +211,8 @@
     }
     $('dot').hidden = !v.news.length || v.news[0][0] <= seen;
     if (panel === 'tour' && selection.person && !V.person(v,selection.person)) walk(selection.step);
-    if (panel === 'person' || panel === 'site' || panel === 'roster' || panel === 'places' || panel === 'news') refresh();
+    if (panel === 'person' || panel === 'site' || panel === 'roster' || panel === 'places' || panel === 'news' ||
+        panel==='bench' || (panel==='village' && $('body').querySelector('[data-cancel-move]'))) refresh();
   }
   function dismiss() {
     if (!detour) return close();
@@ -223,8 +226,8 @@
     detour = null;
     if (panel === 'tour') view.reset();
     selection = null;
-    visitBar();
     panel = null;
+    visitBar();
     historyStack = [];
     following = false;
     view.follow(null);
@@ -321,6 +324,13 @@
     `<button class="row" data-${jump ? "place" : "site"}="${id}">${icon('house')}<span>${v.map.sites[id].label}<small>${sub}</small></span>${icon('next')}</button>`;
   const marketButton=()=>`<button class="row" data-market>${icon('house')}<span>Market green<small>North of the square</small></span>${icon('next')}</button>`;
   function conversation(p) {
+    const walk=V.stroll(v,p);
+    if (walk) {
+      const {other,lines}=walk;
+      const [a,b]=p.id<other.id?[p,other]:[other,p];
+      return '<small>Walking with <button class="maker" data-jump="'+other.id+'">'+V.name(other)+'</button></small>'+
+        '<q>'+V.first[a.first]+' · '+lines[0]+'</q><q>'+V.first[b.first]+' · '+lines[1]+'</q>';
+    }
     if (!V.speaking(v,p)) return '';
     const words = V.words(v, p);
     const other = V.person(v, p.withId);
@@ -656,32 +666,77 @@
       'start a dance on the green','take the long way through the fields'][p.wish];
     return wait+habit+' I’ll look for chances to '+want+'.';
   }
+  function moveNotice(slot) {
+    const goal=v.benchMoves?.[slot];
+    if (goal==null) return '';
+    return '<div class="moveNotice"><p>Spot reserved at '+v.map.sites[goal].label+
+      '. Bench '+(slot+1)+' will move when both seats are free.'+(paused?' Resume time to let your neighbours finish.':'')+
+      '</p><button class="outline" data-cancel-move="'+slot+'">Cancel move</button></div>';
+  }
+  function benchPanel(id) {
+    const {benches,occupied}=V.activities;
+    const locations=benches(v), slot=locations.indexOf(id), busy=occupied(v,id);
+    const reserved=v.benchMoves?.indexOf(id)??-1;
+    if (reserved>=0) return '<h3>Village bench '+(reserved+1)+'</h3>'+moveNotice(reserved);
+    if (slot<0) return '<h3>Village bench</h3><p>Give passing neighbours a place to rest.</p>'+
+      (locations.includes(null)?'<button class="outline" id="bench">Place a bench here</button>':
+        '<button class="outline" id="manageBenches">Choose a bench to move</button>');
+    const message=moveNotice(slot) || '<p>'+(busy?'Choose a new spot now. The bench will move when both seats are free.':
+      'There’s room for two beside the path.')+'</p>';
+    return '<h3>Village bench '+(slot+1)+'</h3>'+message+
+      '<div class="marks"><button class="outline" data-slot="'+slot+'">'+(v.benchMoves?.[slot]?'Change spot':'Move bench')+
+      '</button><button class="outline" id="bench" '+(busy?'disabled':'')+'>Remove bench</button></div>';
+  }
   const benchSites=()=>[...v.map.rests,...v.map.walks].filter(id=>V.activities.canPlace(v,id)).map(id=>v.map.sites[id]);
   function benchControls() {
     const placing=panel==='bench';
     $('hud').classList.toggle('placing',placing);
     $('benchBar').hidden=!placing;
     $('benchSpots').hidden=!placing || selection.drop!=null;
-    if (!placing) return;
+    if (!placing) {
+      if (!$('spotList').hidden) showSpotList(false);
+      delete $('spotList').dataset.key;
+      return;
+    }
     const {slot,drop}=selection;
     const sites=benchSites();
     $('benchTitle').textContent='Bench '+(slot+1);
     $('dropBench').hidden=$('otherSpots').hidden=drop==null;
-    $('dropBench').disabled=V.activities.occupied(v,V.activities.benches(v)[slot]);
-    const options='<option value="">Choose a spot…</option>'+sites.map(s=>
-      '<option value="'+s.id+'">'+s.label+'</option>').join('');
-    if ($('spotList').innerHTML!==options) {
-      $('spotList').innerHTML=options;
-      $('benchSpots').innerHTML=sites.map(s=>'<button class="glass round" data-spot="'+s.id+
-        '" aria-label="Preview '+s.label+'" title="'+s.label+'">'+icon('seat')+'</button>').join('');
-    }
-    $('spotList').value=drop??'';
+    $('benchWait').hidden=!V.activities.occupied(v,V.activities.benches(v)[slot]);
+    spotOptions(sites,drop);
+  }
+  function showSpotList(open,edge) {
+    const list=$('spotList'), trigger=$('spotPicker');
+    list.hidden=!open;
+    trigger.setAttribute('aria-expanded',String(open));
+    if (!open) return;
+    const options=list.querySelectorAll('[role="option"]');
+    const focus=list.querySelector('[aria-selected=true]') || (edge==='end'?options[options.length-1]:options[0]);
+    focus?.focus();
+  }
+  function spotOptions(sites,drop) {
+    const list=$('spotList');
+    $('spotName').textContent=v.map.sites[drop]?.label || 'Choose a spot';
+    const key=sites.map(s=>s.id).join(',')+'/'+(drop??'');
+    if (list.dataset.key===key) return;
+    list.dataset.key=key;
+    const choices=(kind,title,symbol)=>{
+      const group=sites.filter(s=>s.type===kind);
+      if (!group.length) return '';
+      return '<div role="group" aria-label="'+title+'"><strong aria-hidden="true">'+title+'</strong>'+
+        group.map(s=>'<button role="option" tabindex="-1" aria-selected="'+(s.id===drop)+'" data-choice="'+s.id+'">'+
+          icon(symbol)+s.label+(s.id===drop?icon('check'):'')+'</button>').join('')+'</div>';
+    };
+    list.innerHTML=choices('Wayside','Around town','house')+choices('Landmark','Country walks','compass');
+    $('benchSpots').innerHTML=sites.map(s=>'<button class="glass round" data-spot="'+s.id+
+      '" aria-label="Preview '+s.label+'" title="'+s.label+'">'+icon('seat')+'</button>').join('');
   }
   function showSpots(slot) {
     open('bench',{slot});
     view.placement(benchSites());
   }
   function previewSpot(id) {
+    showSpotList(false);
     selection.drop=id;
     if(id!=null) view.locate(v.map.sites[id]);
     else view.placement(benchSites());
@@ -886,14 +941,7 @@
               (arriving.length?'<p>'+V.name(arriving[0])+' is on the way.</p>':'<p>The room is quiet. Watch for someone at the door.</p>')):'')+history;
         }
         if (s.type==='Landmark' || (s.type==='Wayside' && (!s.retired || V.activities.hasBench(v,s.id)))) {
-          const benches=V.activities.benches(v), slot=benches.indexOf(s.id), busy=V.activities.occupied(v,s.id);
-          const free=benches.indexOf(null);
-          history+='<h3>Village bench'+(slot>=0?' '+(slot+1):'')+'</h3><p>'+(busy?'Wait until the bench is free to move it.':
-            slot>=0?'There’s room for two beside the path.':'Give passing neighbours a place to rest.')+'</p>'+
-            (slot>=0?'<div class="marks"><button class="outline" data-slot="'+slot+'" '+(busy?'disabled':'')+
-              '>Move bench</button><button class="outline" id="bench" '+(busy?'disabled':'')+'>Remove bench</button></div>':
-              free>=0?'<button class="outline" id="bench">Place a bench here</button>':
-              '<button class="outline" id="manageBenches">Choose a bench to move</button>');
+          history+=benchPanel(s.id);
         }
         const teaching=v.lessons?.find(([id])=>id===s.id);
         if (teaching) {
@@ -1032,8 +1080,8 @@
         <h3>Village benches</h3><p>Pick a bench, then preview a spot on the map.</p>
         ${V.activities.benches(v).map((id,i)=>'<div class="benchSlot">'+
           (id?placeButton(id,'Bench '+(i+1),true):'')+
-          '<button class="outline" data-slot="'+i+'" '+(V.activities.occupied(v,id)?'disabled':'')+'>'+icon('seat')+
-          (id?(V.activities.occupied(v,id)?'In use':'Move'):'Place bench '+(i+1))+'</button></div>').join('')}
+          '<button class="outline" data-slot="'+i+'">'+icon('seat')+
+          (id?(v.benchMoves?.[i]?'Change spot':'Move'):'Place bench '+(i+1))+'</button></div>'+moveNotice(i)).join('')}
         <h3>New village</h3>
         <p>Preview other landscapes before you decide. Use Share to keep a snapshot of this village.</p>
         <button id="choose" class="primary">${icon('house')}Choose a new landscape</button>`;
@@ -1228,6 +1276,13 @@
       refresh(true);
       $('scene').tabIndex=-1;
       $('scene').focus({preventScroll:true});
+      return;
+    }
+    if (b.dataset.cancelMove!=null) {
+      V.activities.cancelMove(v,Number(b.dataset.cancelMove));
+      save();
+      refresh(true);
+      toast('Bench move cancelled.');
       return;
     }
     if (b.dataset.slot!=null) return showSpots(Number(b.dataset.slot));
@@ -1459,7 +1514,16 @@
     const b=e.target.closest('[data-spot]');
     if (b) previewSpot(Number(b.dataset.spot));
   };
-  $('spotList').onchange=e=>previewSpot(e.target.value?Number(e.target.value):null);
+  $('spotPicker').onclick=()=>showSpotList($('spotList').hidden);
+  $('spotList').onclick=e=>{
+    const option=e.target.closest('[data-choice]');
+    if (!option) return;
+    previewSpot(Number(option.dataset.choice));
+    $('spotPicker').focus({preventScroll:true});
+  };
+  for (const event of ['pointerdown','focusin']) document.addEventListener(event,e=>{
+    if (!$('spotList').hidden && !e.target.closest('#spotPicker,#spotList')) showSpotList(false);
+  });
   $('otherSpots').onclick=()=>previewSpot(null);
   $('cancelBench').onclick=()=>{ view.reset(); open('village'); };
   $('dropBench').onclick=()=>{
@@ -1469,7 +1533,8 @@
       historyStack=[];
       open('site',{site:drop},true);
       view.locate(v.map.sites[drop]);
-    } else toast('Wait until the bench is free.');
+      toast(v.benchMoves?.[slot]?'Spot reserved. The bench will move when free.':'Bench placed at '+v.map.sites[drop].label+'.');
+    } else toast('That spot is taken. Choose another spot.');
   };
   $('outside').onclick=()=>{
     delete selection.visit;
@@ -1508,6 +1573,27 @@
     if (!arrival.hidden) {
       if (e.key==='Escape') $('returnVillage').click();
       return;
+    }
+    if (panel==='bench' && e.target.closest('#spotPicker,#spotList')) {
+      const list=$('spotList');
+      if (list.hidden && ['ArrowDown','ArrowUp'].includes(e.key)) {
+        e.preventDefault();
+        return showSpotList(true,e.key==='ArrowUp'?'end':'start');
+      }
+      if (!list.hidden) {
+        if (e.key==='Escape' || e.key==='Tab') {
+          showSpotList(false);
+          $('spotPicker').focus({preventScroll:true});
+          return;
+        }
+        const buttons=[...list.querySelectorAll('[role="option"]')], i=buttons.indexOf(e.target);
+        const next={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:buttons.length-1}[e.key];
+        if (next!=null) {
+          e.preventDefault();
+          buttons[Math.max(0,Math.min(next,buttons.length-1))]?.focus();
+        }
+        return;
+      }
     }
     if (panel==='news' && $('decades') && !$('decades').hidden) {
       if (e.key==='Escape') return showDecades(false);
@@ -1604,7 +1690,9 @@
       $('tag').style.left = tag.x + 'px';
       $('tag').style.top = tag.y + 'px';
       const p = V.person(v, selection.person);
-      $('tag').textContent = V.first[p.first] + (following ? ' · ' + V.action(v, p) : '');
+      const walk=following && V.stroll(v,p);
+      $('tag').textContent = V.first[p.first] + (walk ? ' · Walking with '+V.first[walk.other.first] :
+        following ? ' · ' + V.action(v, p) : '');
     }
     $('loading').hidden = true;
     requestAnimationFrame(frame);

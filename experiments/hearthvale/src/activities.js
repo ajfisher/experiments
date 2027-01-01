@@ -48,6 +48,7 @@ function activityBook(sim) {
     return (b?.join===p.id && p.job===p.to) || (p.join && sim.mentor(v,p)?.job===p.to);
   }
   const benches=v=>[v.bench??null,v.secondBench??null];
+  const moving=(v,id)=>!!v.benchMoves && benches(v).some((spot,i)=>spot===id && v.benchMoves[i]!=null);
   const hasBench=(v,id)=>id!=null && (v.bench===id || v.secondBench===id);
   define(['Landmark','Wayside'],(v,p)=>hasBench(v,p.to) && p.age>=6 && v.ride?.[0]!==p.id &&
     !shelter(v) && (!p.withId || p.meeting===0),both);
@@ -81,11 +82,19 @@ function activityBook(sim) {
       const slots=offer.slots(p), old=previous?.get(p.id);
       if (old && old.site===p.to && old.since>=p.arrive && slots.includes(old.slot) &&
           claim(p,old.slot,old.since)) continue;
-      if (p.until-v.tick>=3 && (!hasBench(v,p.to) || p.arrive===v.tick)) waiting.push({p,slots});
+      // A promised move lets seated neighbours finish without a new queue.
+      if (p.until-v.tick>=3 && (!hasBench(v,p.to) || (p.arrive===v.tick && !moving(v,p.to)))) waiting.push({p,slots});
     }
     waiting.sort((a,b)=>a.p.arrive-b.p.arrive || a.p.id-b.p.id);
     for(const {p,slots} of waiting) for(const slot of slots) if(claim(p,slot,v.tick)) break;
     v.stations=next;
+    if (v.benchMoves) for (const [i,id] of benches(v).entries()) {
+      const destination=v.benchMoves?.[i];
+      if (destination!=null && !taken.has(id)) {
+        cancelMove(v,i);
+        moveBench(v,destination,i);
+      }
+    }
     for (const p of v.people) if (p.join) {
       const a=sim.mentor(v,p);
       if (p.join!==a?.id || a.to!==a.job || sim.invited(v,p) || sim.invited(v,a)) delete p.join;
@@ -167,7 +176,7 @@ function activityBook(sim) {
   function suggest(v,p,choices) {
     if (p.age<6 || p.wish || p.intent || p.join) return;
     const [site,id,times]=p.habit||[];
-    if ((times>=2 || (times && hasBench(v,site))) && (!v.map.rests.includes(site) || hasBench(v,site)) && p.to!==site && (v.tick+p.id)%5===0) {
+    if ((times>=2 || (times && hasBench(v,site))) && (!v.map.rests.includes(site) || (hasBench(v,site) && !moving(v,site))) && p.to!==site && (v.tick+p.id)%5===0) {
       const friend=sim.person(v,id);
       if (feeling(p,friend)>=0 && (!v.map.walks.includes(site) || !shelter(v))) {
         choices.push(site);
@@ -176,7 +185,7 @@ function activityBook(sim) {
     }
     if ((!v.bench && !v.secondBench) || hasBench(v,p.to) || shelter(v)) return;
     for(const [index,spot] of benches(v).entries()) {
-      if (!spot) continue;
+      if (!spot || moving(v,spot)) continue;
       const enRoute=v.people.filter(q=>q.to===spot && q.until>v.tick);
       if (enRoute.length>=2 || enRoute.some(q=>feeling(p,q)<0 || feeling(q,p)<0)) continue;
       const score=1+(p.age>=55?3:0)+(p.trait===2 && !enRoute.length?2:0)+
@@ -189,10 +198,21 @@ function activityBook(sim) {
     return sky.active && (sky.wet || sky.snow || sky.extreme);
   }
   const suitable=(v,id)=>v.map.walks.includes(id) || v.map.rests.includes(id);
-  const canPlace=(v,id)=>suitable(v,id) && !v.map.sites[id].retired && !hasBench(v,id);
+  const canPlace=(v,id)=>suitable(v,id) && !v.map.sites[id].retired && !hasBench(v,id) && !v.benchMoves?.includes(id);
+  function cancelMove(v,index) {
+    if (!v.benchMoves || (index!==0 && index!==1)) return;
+    v.benchMoves[index]=null;
+    if (!v.benchMoves.some(Boolean)) delete v.benchMoves;
+  }
   function moveBench(v,id,index=0) {
     if (index!==0 && index!==1 || id!==null && !canPlace(v,id)) return false;
-    if (occupied(v,benches(v)[index])) return false;
+    if (occupied(v,benches(v)[index])) {
+      if (id===null) return false;
+      v.benchMoves??=[null,null];
+      v.benchMoves[index]=id;
+      return true;
+    }
+    cancelMove(v,index);
     if (index===0) v.bench=id;
     else v.secondBench=id;
     return true;
@@ -218,7 +238,8 @@ function activityBook(sim) {
       if (r && r.since>=p.arrive && validSlot(v,p,r.slot)) slots.push([p.id,r.slot,r.since]);
     }
     const habits=v.people.filter(p=>p.habit).map(p=>[p.id,...p.habit]);
-    return {slots,habits,bench:v.bench??null,secondBench:v.secondBench??null,lessons:v.lessons||[],joins:v.people.filter(p=>p.join).map(p=>[p.id,p.join])};
+    return {slots,habits,bench:v.bench??null,secondBench:v.secondBench??null,
+      moves:v.benchMoves,lessons:v.lessons||[],joins:v.people.filter(p=>p.join).map(p=>[p.id,p.join])};
   }
   function restore(v,data,check,int) {
     if (data===undefined) return reserve(v);
@@ -227,6 +248,15 @@ function activityBook(sim) {
     check(data.secondBench==null || (suitable(v,data.secondBench) && data.secondBench!==data.bench));
     v.secondBench=data.secondBench??null;
     v.bench=data.bench??null;
+    if (data.moves!==undefined) {
+      check(Array.isArray(data.moves) && data.moves.length===2);
+      for (const [i,id] of data.moves.entries()) {
+        if (id===null) continue;
+        check(benches(v)[i]!=null && canPlace(v,id));
+        v.benchMoves??=[null,null];
+        v.benchMoves[i]=id;
+      }
+    }
     const habits=data.habits??[];
     check(Array.isArray(habits) && habits.length<=v.people.length);
     for(const row of habits) {
@@ -268,6 +298,6 @@ function activityBook(sim) {
     }
   }
   return {uses,reserve,current,task,pack,restore,canJoin,join,booked,surfaces,finishLessons,crew,repairRole,
-    remember,suggest,moveBench,canPlace,occupied,company,benches,hasBench};
+    remember,suggest,moveBench,cancelMove,canPlace,occupied,company,benches,hasBench};
 }
 if(typeof module!=='undefined') module.exports=activityBook;

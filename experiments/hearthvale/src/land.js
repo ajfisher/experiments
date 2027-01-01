@@ -231,7 +231,7 @@ const Land = (() => {
         if (score<best) { best=score; via=a; }
       }
     }
-    if (via) { pos.x=via.x; pos.z=via.z; }
+    if (via) { pos.x=via.x; pos.z=via.z; return true; }
   }
   // Sample the usable width perpendicular to a route, including angled
   // walls. Cache the profile for walkers travelling along the same edge.
@@ -1365,9 +1365,9 @@ const Land = (() => {
     const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
     const closest=s=>Math.min(...verges.map(({spot})=>distance(s,spot)));
     moved.sort((a,b)=>closest(a)-closest(b));
-    for (const anchor of moved) {
+    function fitSeat(anchor,eligible) {
       let best, score=Infinity;
-      for(const {spot,penalty} of verges) {
+      for(const {spot,penalty} of eligible) {
         const gap=Math.min(...fitted.map(s=>distance(s,spot)));
         if (gap<2.15) continue;
         const cost=penalty+distance(anchor,spot)+(anchor.door===spot.door?0:1)+Math.max(0,3.75-gap)*4;
@@ -1375,6 +1375,19 @@ const Land = (() => {
       }
       if (best) fitted.push(Object.assign(anchor,best));
       else anchor.retired=true; // Readable in old saves, never offered for a new bench.
+    }
+    for (const anchor of moved) fitSeat(anchor,verges);
+    // Keep a clear approach for a group entering a churchyard, even
+    // where the seat itself fits between the gatepost and a second lane.
+    // Refit only the affected stops so other saved benches stay put.
+    const clearOfGate=s=>!yards.some(y=>overlaps(y,box(s,0.29,0.78),0.94));
+    const crowded=fitted.filter(s=>!clearOfGate(s));
+    if (crowded.length) {
+      const clear=verges.filter(({spot})=>clearOfGate(spot));
+      for(const s of crowded) {
+        fitted.splice(fitted.indexOf(s),1);
+        fitSeat(s,clear);
+      }
     }
     const exits=ring.map(start=>sites.map(s=>outside(start,s.door)));
     const routes=sites.map(a=>sites.map(b=>walk(a.door,b.door)));

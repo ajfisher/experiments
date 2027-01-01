@@ -208,7 +208,14 @@ async function run() {
       }
       await click('#village');
       await click('[data-slot="1"]');
-      await page.selectOption('#spotList',String(v.map.walks[1]));
+      await click('#spotPicker');
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.innerText('#spotName'),v.map.sites[v.map.walks[1]].label);
+      await click('#spotPicker');
+      assert.ok(await page.isVisible('[data-choice="'+v.map.walks[1]+'"][aria-selected=true]'));
+      await page.keyboard.press('Escape');
+      assert.ok(await page.isHidden('#spotList'));
       await click('#dropBench');
       await click('#bench');
       assert.match(await page.innerText('#bench'),/Place/);
@@ -224,6 +231,23 @@ async function run() {
       assert.ok(await page.isDisabled('#bench'));
       assert.match(await page.innerText('#body'),/Sharing the bench/);
       await shot('neighbours-on-the-bench');
+      await click('[data-slot="0"]');
+      const move=async()=>{
+        await click('[data-spot="'+v.map.rests[0]+'"]');
+        assert.ok(await page.isVisible('#benchWait'));
+        assert.ok(await page.isEnabled('#dropBench'));
+        await click('#dropBench');
+        assert.match(await page.innerText('.moveNotice'),/Spot reserved/);
+      };
+      await move();
+      await click('[data-cancel-move="0"]');
+      await click('#village');
+      await click('[data-slot="0"]');
+      await move();
+      await click('[data-speed="50"]');
+      await page.waitForSelector('#bench');
+      assert.match(await page.innerText('#bench'),/Remove/);
+      await shot('moved-after-chat');
       v=V.create(1729,0);
       let pupil;
       find(()=>pupil=v.people.find(p=>V.activities.canJoin(v,p) && V.role(v,V.mentor(v,p))==='Baker'));
@@ -259,6 +283,20 @@ async function run() {
       assert.ok(await page.isVisible('#enterRoom'));
       await click('#room');
       await shot('baking-together');
+      v=V.create();
+      let walker;
+      find(()=>walker=v.people.find(p=>V.stroll(v,p)));
+      const {other,lines}=V.stroll(v,walker);
+      await openScene();
+      await click('#roster');
+      await click('[data-person="'+walker.id+'"]');
+      for (const line of lines) assert.ok((await page.innerText('#activity')).includes(line));
+      await click('#activity [data-jump="'+other.id+'"]');
+      await page.waitForSelector('#activity [data-jump="'+walker.id+'"]');
+      // The follow label is projected in the next visible animation frame.
+      await page.waitForSelector('#tag:visible:has-text("Walking with")');
+      assert.equal(await page.innerText('#tag'),V.first[other.first]+' · Walking with '+V.first[walker.first]);
+      await shot('walking-together');
       return;
     }
     if (process.argv.includes('--pace')) {

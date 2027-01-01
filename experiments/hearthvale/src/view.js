@@ -393,6 +393,13 @@ function valleyView(canvas, onPick, onPan, onMove) {
     }
     if (subject?.id!==m.church) add(Land.box(m.sites[m.church],1.52,1.85),4.6);
     if (subject?.id!==m.stables && buildings.has(m.stables)) add(Land.box(m.sites[m.stables],2.15,0.96,0,-1),2.53);
+    if (subject?.type==='Wayside') {
+      for (const id of [m.yard,m.annex]) if (buildings.has(id)) {
+        const yard=m.sites[id];
+        for (const [x,z] of Land.churchyard.trees) add(Land.box(yard,0.42,0.42,x,z),3.2);
+        for (const [x,z] of Land.churchyard.posts) add(Land.box(yard,0.2,0.2,x,z),1.2);
+      }
+    }
     for (const tree of landscape.trunks) add(Land.box(tree,1,1),tree.height);
     if (!subject && V.green(village).market>0.5)
       for (const stall of m.stalls) add(Land.box(stall,0.96,0.53),1.94);
@@ -533,7 +540,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     }
     if (s.type==='Wayside') {
       target.y-=0.46;
-      zoom=5.3; pitch=0.49; yaw-=1.27;
+      zoom=6; pitch=0.61; yaw-=1.27;
     }
     if (s.type==='Landmark') {
       const spot=Land.box(s,0,0,0.63,1.42);
@@ -871,9 +878,10 @@ function valleyView(canvas, onPick, onPan, onMove) {
       if (f>0.1) barriers.push(Land.box(mesh.position,1.66,0.35));
     });
     // Separate neighbours who share a doorstep or pass on a narrow lane.
+    const pairs=V.sharedWalks(v);
     for (const p of v.people) {
       if (p.age < 3) continue;
-      const pos = V.position(v, p, t);
+      const pos = V.position(v, p, t, pairs.get(p.id));
       const lot = V.delivery(v, p), order = v.baskets.find(([id]) => id === p.id);
       pos.basket = p.exit==null && (lot != null || !!order) && !V.attending(v, p) && !layout.tables.length;
       const errand = V.marketTask(v,p);
@@ -910,8 +918,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       if (!pos.horse) Land.keepClear(pos,barriers);
     };
     crowd.forEach(avoid);
-    if (v.poll || V.weddingPhase(v)) V.steer(crowd,avoid,fixed,t);
-    else V.separate(crowd,avoid);
+    V.steer(crowd,avoid,fixed,t,!!(v.poll || V.weddingPhase(v)));
     const dancers=new Set();
     for (const p of v.people) {
       const g = people.get(p.id);
@@ -1136,7 +1143,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         }
       }
       Models.animate(g, p, clock, {
-        indoor, activity, brace:repairTask?.brace && !moving, baking:baking && !moving, trade:!baking && !indoor && !moving && phase.turn>0.5 ? trade : null, watch, oars:boat && landscape.boat.userData.oars,
+        indoor, activity, glance:pos.glance, brace:repairTask?.brace && !moving, baking:baking && !moving, trade:!baking && !indoor && !moving && phase.turn>0.5 ? trade : null, watch, oars:boat && landscape.boat.userData.oars,
         salute:salute && layout.guest.rank===2, swim, snow, running:pos.running && moving, studying:!moving && !trade && (pos.study || (V.atHall(v,p) && p.id===v.mayor && !partner)), dance, figure, vote, oath, winner, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
         playing: !!V.playmate(v,p) || !!V.recess(v,p,t), boat, picnic, mounted, basket, vows: gathering && V.vows(v), seatHeight:bench?0.372:pew?0.227:undefined, seated:indoor ? (pew?1:0) : garden?.sit || seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && (!wedding || wedding==='Wedding dance'), mourning, working:working || garden?.tend, work:garden?.tend ? 0 : work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
@@ -1305,7 +1312,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         sprite.scale.setScalar(0.2 + u * 0.74);
       }
     }
-    const inspected = v.map.sites[selection?.site];
+    const inspected = preview || v.map.sites[selection?.site];
     const upClose =
       inspected && radius < 13 && Math.hypot(inspected.x - target.x, inspected.z - target.z) < 0.2;
     if (who || upClose) {

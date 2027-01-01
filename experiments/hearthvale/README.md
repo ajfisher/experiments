@@ -87,12 +87,14 @@ saving. The filename includes the village, season and year. The picture
 stays on your device.
 
 Select the village name for the food stores, capacity, seed and landscape
-picker. Under **Village benches**, pick either bench and choose a marked
-spot in town or along a scenic walk. Preview it on the map, then choose
-**Place here**. Town spots leave room for the lane, doorsteps and gardens.
-When opening an older save, a spot that blocked the way may have shifted
-to a different verge. You can move or remove each bench when its two seats
-are free. Older neighbours often stop to rest. Friends may seek each
+picker. Under **Village benches**, pick either bench and open the list of
+town spots and country walks. Preview a spot on the map, then choose
+**Place here**. Empty benches move immediately. If neighbours are sitting
+there, the spot stays reserved until both leave. Resume time to let them
+finish or choose **Cancel move**. You can remove a bench once it’s empty.
+A bench from an older save may move to a nearby verge to leave a lane,
+doorstep, garden or churchyard gate clear. Older neighbours often stop
+to rest. Friends may seek each
 other out there. A villager’s card can tell you about a favourite haunt
 after a conversation on the bench or repeated chats at an inn or picnic.
 
@@ -148,9 +150,11 @@ Farmers sow, weed, harvest and repair fences. They bring grain and vegetables
 to the green. Click a stall to see what remains for sale. Shoppers take their
 purchases home. Fishers cast a line or row out to set a net. A farrier tends the horses.
 Riders follow clear bridleways between fences and buildings. Through-roads
-ease over hills and widen between junctions. Walkers keep left, step aside
-as their paths cross and use gates to reach the fields. They give the
-horse room on the lane. The saddle horse waits in its own stable bay. Residents can also share a
+ease over hills and widen between junctions. Walkers keep left, make room
+as they pass and use gates to reach the fields. Neighbours heading the
+same way can fall into step and chat on a wide road. Select one to read
+the exchange or follow their companion by name. They part at the turning
+without changing their errands. They give the horse room on the lane. The saddle horse waits in its own stable bay. Residents can also share a
 picnic at a landmark. Look for the
 brewer’s copper vat and the shepherd’s trough as new workplaces open.
 Travellers call at the Stag Inn and sit outside with villagers. They leave
@@ -281,7 +285,7 @@ Open Share to capture a snapshot. The hosted link carries a versioned,
 DEFLATE-compressed fragment. The terrain and paths regenerate from the seed.
 The link preserves people, relationships, current trips, construction,
 preferences, stores, market stock, purchases, active work stations, invitations,
-workshop memories, both benches, recent events and random state at the last whole tick.
+workshop memories, both benches and any reserved moves, recent events and random state at the last whole tick.
 A snapshot carries up to 24 events, 24 graves and 24 additional ancestral
 records. The full Chronicle and parish register stay in IndexedDB in this
 browser. They grow during play and reset when you start a new village.

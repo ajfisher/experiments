@@ -2251,6 +2251,7 @@ const Models = (() => {
             : 0.032 * sway;
     if (applause) head.rotation.x-=applause*(cheer ? 0.14 : 0.045);
     head.rotation.z = -spine.rotation.z * 0.67;
+    if (moving && mode.glance) neck.rotation.y+=mode.glance*(0.4+0.32*sin(time*1.7+p.id));
     head.rotation.y = moving ? -(spine.rotation.y+pelvis.rotation.y) * 0.75+0.108*sin(0.25*beat) : casting ? 0 : 0.24 * sin(0.37 * beat);
     g.userData.basket.visible = !!mode.basket;
     hoe.visible = work === 1;

@@ -1509,6 +1509,85 @@ const Village = ((land) => {
     const gate=route.path[0];
     return {path:[start,...route.path],length:route.length+Math.hypot(start.x-gate.x,start.z-gate.z)};
   }
+  // Derive company from the journeys already in a save. Two paths can
+  // coincide for several streets even when neither endpoint is shared.
+  // Match directed edges, so a crossing or a parallel lane doesn't count.
+  const wideRoads=new WeakMap(), walkingPairs=new WeakMap();
+  function sharedWalks(v) {
+    const known=walkingPairs.get(v);
+    if (known?.tick===v.tick) return known.pairs;
+    let roads=wideRoads.get(v.map);
+    if (!roads) {
+      roads=new Map(v.map.points.map(p=>[p,new Set()]));
+      for (const [i,j,width] of v.map.edges) {
+        if (!i || !j || width<0.9) continue; // green, private paths and gates
+        const a=v.map.points[i], b=v.map.points[j];
+        roads.get(a).add(b); roads.get(b).add(a);
+      }
+      wideRoads.set(v.map,roads);
+    }
+    const pairs=new Map(), walkers=[], choices=[];
+    for (const p of v.people) {
+      if (p.age<12 || p.withId || p.depart>v.tick || p.arrive<=v.tick ||
+          mounted(v,p) || attending(v,p)) continue;
+      const {path,length}=journey(v,p), pace=length/(p.arrive-p.depart);
+      if (!pace || pace>1.7) continue;
+      // Times at junctions let us recognise companions on either side
+      // of a bend, and keep the same match as they round it.
+      const at=[p.depart];
+      let i=0;
+      for (let k=1;k<path.length;k++) {
+        const a=path[k-1], b=path[k];
+        at.push(at[k-1]+Math.hypot(b.x-a.x,b.z-a.z)/pace);
+        if (at[k]<=v.tick) i=k;
+      }
+      if (!roads.get(path[i])?.has(path[i+1])) continue;
+      for (const w of walkers) {
+        const j=w.path.indexOf(path[i]);
+        if (j<0 || w.path[j+1]!==path[i+1]) continue;
+        let lo=i, hi=i+1;
+        while (lo>0 && path[lo-1]===w.path[j+lo-i-1] && roads.get(path[lo]).has(path[lo-1])) lo--;
+        while (hi+1<path.length && path[hi+1]===w.path[j+hi-i+1] && roads.get(path[hi]).has(path[hi+1])) hi++;
+        const enter=w.at[j+lo-i], leave=w.at[j+hi-i];
+        const start=Math.max(at[lo],enter), end=Math.min(at[hi],leave);
+        const gap=Math.max(Math.abs(at[lo]-enter),Math.abs(at[hi]-leave));
+        if (gap>1.2 || end-start<6 || v.tick<start || v.tick>=end) continue;
+        const q=w.p;
+        const bond=(a,b)=>a.links.find(([id])=>id===b.id)?.[1] || 0;
+        const a=bond(p,q), b=bond(q,p);
+        if (a<0 || b<0) continue;
+        choices.push({p,q,start,end,gap,lead:at[lo]-enter,tail:at[hi]-leave,close:p.partner===q.id ? 10 : a+b});
+      }
+      walkers.push({p,path,at});
+    }
+    // Prefer earlier encounters, then familiar faces and a closer stride.
+    choices.sort((a,b)=>a.start-b.start || b.close-a.close || a.gap-b.gap || a.p.id-b.p.id);
+    for (const {p,q,start,end,lead,tail} of choices) {
+      if (pairs.has(p.id) || pairs.has(q.id)) continue;
+      const side=p.id%7>=q.id%7 ? 1 : -1;
+      pairs.set(p.id,{other:q,side,start,end,lead,tail});
+      pairs.set(q.id,{other:p,side:-side,start,end,lead:-lead,tail:-tail});
+    }
+    walkingPairs.set(v,{tick:v.tick,pairs});
+    return pairs;
+  }
+  const laneTalk=[
+    ['Hear that cuckoo?', 'First one I’ve heard this spring.'],
+    ['Smell the new hay?', 'They’ve been cutting since dawn.'],
+    ['The blackberries are ripe.', 'Leave a few for the birds!'],
+    ['Cold enough for mittens.', 'I’ve two pairs on!'],
+    ['Is that bread I smell?', 'I hope there’s a crust left for me.'],
+    ['How far are you going?', 'I’ll walk with you to the turning.'],
+  ];
+  function stroll(v,p) {
+    if (p.arrive<=v.tick) return;
+    const pair=sharedWalks(v).get(p.id);
+    if (!pair || v.tick<pair.start+0.6 || v.tick>=pair.end-0.6) return;
+    const start=Math.max(0,Math.floor(pair.start));
+    const key=p.id+pair.other.id+start;
+    const lines=laneTalk[key%3 ? seasonAt(start) : 4+key%2];
+    return {other:pair.other,lines};
+  }
   function disperse(v) {
     const layout=green(v);
     const open=Array.from({length:48},(_,slot)=>({slot,...wayOut(v,slot)}));
@@ -2212,8 +2291,10 @@ const Village = ((land) => {
   function passing(crowd) {
     const walkers=crowd.filter(p=>p.pace>0 && !p.horse);
     for (const p of walkers) {
-      p.vx=Math.sin(p.angle)*p.pace;
-      p.vz=Math.cos(p.angle)*p.pace;
+      // Predict from the rounded bend, not the instantaneous road segment.
+      const angle=p.tangent ?? p.angle;
+      p.vx=Math.sin(angle)*p.pace;
+      p.vz=Math.cos(angle)*p.pace;
       p.stepX=p.stepZ=0;
     }
     for (let i=0;i<walkers.length;i++) for (let j=0;j<i;j++) {
@@ -2223,11 +2304,18 @@ const Village = ((land) => {
       const vx=a.vx-b.vx, vz=a.vz-b.vz, speed=Math.hypot(vx,vz);
       if (speed<0.25) continue;
       const across=(dx*vz-dz*vx)/speed;
+      let side=across< -0.025 ? -1 : 1;
+      // Near a crossing the projected side can change sign several times
+      // as one walker rounds a bend. Honour the side already taken.
+      if (a.previous && b.previous && Math.abs(across)<0.25 && dx*dx+dz*dz<1.5) {
+        const before=((a.previous.x-b.previous.x)*vz-(a.previous.z-b.previous.z)*vx)/speed;
+        if (Math.abs(before)>0.15) side=Math.sign(before);
+      }
       const margin=(a.radius||0.25)+(b.radius||0.25)+0.055;
       if (Math.abs(across)>=margin) continue;
       const along=Math.abs((dx*vx+dz*vz)/speed);
       const f=ease((2.28-along)/1.86);
-      const shift=(across< -0.0001 ? -1 : 1)*(margin-Math.abs(across))*f*f*(3-2*f)/(2*speed);
+      const shift=side*(margin-Math.abs(across))*f*f*(3-2*f)/(2*speed);
       a.stepX+=vz*shift; a.stepZ-=vx*shift;
       b.stepX-=vz*shift; b.stepZ+=vx*shift;
     }
@@ -2238,6 +2326,9 @@ const Village = ((land) => {
   }
   function separate(crowd, constrain) {
     passing(crowd);
+    separateSteps(crowd,constrain);
+  }
+  function separateSteps(crowd,constrain) {
     for (let pass = 0; pass < 16; pass++) {
       let changed = false;
       for (let i = 0; i < crowd.length; i++) {
@@ -2267,11 +2358,13 @@ const Village = ((land) => {
   // Resolve the next footstep, not just the eventual destinations. Otherwise
   // two perfectly clear destinations can still put walkers through each other.
   // This history belongs to the view, never the saved simulation.
-  function steer(crowd,constrain,fixed,t) {
+  function steer(crowd,constrain,fixed,t,ceremony=true) {
+    passing(crowd);
     for (const a of crowd) {
       const prev=a.previous, dt=t-prev?.t;
-      if (a.horse || (Math.hypot(a.x,a.z)>5.5 &&
-          !(a.perimeter && dt<0.5 && Math.hypot(prev.x,prev.z)<5.5))) continue;
+      const square=ceremony && (Math.hypot(a.x,a.z)<=5.5 ||
+        (a.perimeter && dt<0.5 && Math.hypot(prev.x,prev.z)<5.5));
+      if (a.horse || (!square && !(a.pace>0))) continue;
       a.nearby=true;
       // The pair shares a choreographed path from the aisle to the arch.
       // A late frame or an old detour must never hold one partner back.
@@ -2287,8 +2380,10 @@ const Village = ((land) => {
           a.x=a.perimeter*Math.sin(angle); a.z=a.perimeter*Math.cos(angle);
         }
       }
-      if (dt) land.detour(a,prev,fixed);
+      const detour=dt && land.detour(a,prev,fixed);
       const dx=a.x-prev.x, dz=a.z-prev.z, distance=Math.hypot(dx,dz);
+      // Leave long catch-up steps and detours free to double back.
+      a.road=!detour && !square && a.tangent!=null && Math.hypot(a.x,a.z)>4.6 && distance<0.9;
       // Leave a little slack. Once someone makes room for a neighbour they
       // can stay there, instead of constantly pushing back into the gap.
       const slack=a.spectator ? 0.21 : 0;
@@ -2297,11 +2392,11 @@ const Village = ((land) => {
       // Carry a little of the last stride through a change of direction.
       // Give a walker time to brake rather than spinning on the spot.
       const coast=move && prev.vx!=null && !a.priority && !a.spectator && !a.voting
-        ? Math.exp(-dt*12)*ease(distance/0.18) : 0;
+        ? Math.exp(-dt*12)*(square ? ease(distance/0.18) : 1) : 0;
       a.x=prev.x+dx*scale*(1-coast)+(prev.vx||0)*dt*coast;
       a.z=prev.z+dz*scale*(1-coast)+(prev.vz||0)*dt*coast;
     }
-    separate(crowd,a=>{
+    separateSteps(crowd,a=>{
       if (a.perimeter) {
         const r=Math.hypot(a.x,a.z);
         if (r>0 && r<a.perimeter) {
@@ -2309,7 +2404,16 @@ const Village = ((land) => {
         }
       }
       if (a.limit!=null) {
-        const prev=a.previous, dx=a.x-prev.x, dz=a.z-prev.z;
+        const prev=a.previous;
+        let dx=a.x-prev.x, dz=a.z-prev.z;
+        // Brake or yield sideways when a neighbour presses into the lane.
+        // A brief squeeze should not turn both walkers back up the road.
+        if (a.road) {
+          const x=Math.sin(a.angle), z=Math.cos(a.angle);
+          const retreat=Math.min(0,x*dx+z*dz);
+          dx-=retreat*x; dz-=retreat*z;
+          a.x=prev.x+dx; a.z=prev.z+dz;
+        }
         const distance=Math.hypot(dx,dz);
         if (distance>a.limit) {
           a.x=prev.x+dx*a.limit/distance; a.z=prev.z+dz*a.limit/distance;
@@ -2328,19 +2432,33 @@ const Village = ((land) => {
       } else if (a.limit && step>(t-prev.t)*0.26) {
         a.moving=true;
         a.heading=Math.atan2(dx,dz);
+        if (a.road && prev.heading!=null) a.heading=turnTo(prev.heading,a.heading,1-Math.exp(-24*(t-prev.t)));
+      } else if (a.road) {
+        a.heading=prev.heading;
       }
       a.walk={x:a.x,z:a.z,t,heading:a.heading,moving:a.moving,travel:(prev?.travel||0)+step};
-      if (a.limit) {
+      if (a.limit===0 && prev.vx!=null) {
+        a.walk.vx=prev.vx; a.walk.vz=prev.vz;
+      } else if (a.limit) {
         a.walk.vx=dx/(t-prev.t);
         a.walk.vz=dz/(t-prev.t);
       }
     }
   }
-  function position(v, p, t) {
+  function position(v, p, t, walk) {
     const route = journey(v,p);
     const horse = mounted(v,p);
     const pause = horse ? mountingTime(p) : 0;
-    const progress = Math.max(0, Math.min(1, (t - p.depart - pause) / (p.arrive - p.depart - pause*2 || 1)));
+    // Ease into a shared stride, then part before the turning. Adjust
+    // distance on each route so both feet follow the bend, even on a dogleg.
+    let shift=0, glance=0;
+    if (walk) {
+      const {side,start,end,lead,tail}=walk;
+      const f=ease(Math.min(t-start,end-t)/1.7);
+      glance=-side*f;
+      shift=(lead+(tail-lead)*ease((t-start)/(end-start)))*0.45*f;
+    }
+    const progress = Math.max(0, Math.min(1, (t+shift - p.depart - pause) / (p.arrive - p.depart - pause*2 || 1)));
     let left = route.length * progress;
     let a = route.path[0],
       b = a;
@@ -2350,7 +2468,7 @@ const Village = ((land) => {
       left -= d;
       a = b;
     }
-    let angle = Math.atan2(b.x - a.x, b.z - a.z), moving = t < p.arrive;
+    let angle = Math.atan2(b.x - a.x, b.z - a.z), tangent, moving = t < p.arrive;
     const spread = (id) => (id === 0 ? 0.72 : 0.37);
     const radius = spread(p.from) * (1 - progress) + spread(p.to) * progress;
     let x = a.x + Math.sin(angle) * left;
@@ -2382,7 +2500,8 @@ const Village = ((land) => {
       const lane = Math.min(1, route.length * Math.min(progress, 1-progress) / 2.3);
       const width=p.exit!=null && p.from===0 ? radius*progress : radius;
       const normal=0.37+(p.id%7)*0.032;
-      const offset=moving && lane>0 && distance>0?land.lane(v,a,b,left,normal):normal;
+      const laneAim=normal+(0.43-normal)*Math.abs(glance)-glance*0.275;
+      const offset=moving && lane>0 && distance>0?land.lane(v,a,b,left,laneAim):laneAim;
       // Round the walking offset through the bend. Switching the normal
       // instantly would teleport a walker across the width of the road.
       let nx=Math.cos(angle), nz=-Math.sin(angle);
@@ -2397,6 +2516,7 @@ const Village = ((land) => {
       };
       blend(route.path[i-1],a,left);
       blend(b,route.path[i+2],length-left);
+      tangent=Math.atan2(-nz,nx);
       x += (Math.sin(p.id*2.4)*width*(1-lane)+nx*offset*lane)*distance;
       z += (Math.cos(p.id*2.4)*width*(1-lane)+nz*offset*lane)*distance;
     }
@@ -2607,7 +2727,7 @@ const Village = ((land) => {
     const px = Math.abs(z - edge.bz) < 0.96 ? Math.max(edge.end + 0.09, x) : x;
     const pace=t<p.arrive && !(v.gathering?.[2]===0 && Math.hypot(x,z)<3.5)
       ? route.length/(p.arrive-p.depart) : 0;
-    return { work, study, x: px, z, y: v.map.ground(px, z), angle, moving, pace, running:pace>1.7, spectator, priority, aisle, voting, perimeter };
+    return { work, study, x: px, z, y: v.map.ground(px, z), angle, tangent, glance, moving, pace, running:pace>1.7, spectator, priority, aisle, voting, perimeter };
   }
   const activities=(typeof module==='undefined'?activityBook:require('./activities'))({
     mentor,apprentice,attending,repairing,mounted,gardenVisit,recess,person,name,role,invited,netTrip,workWish,note,forecast,
@@ -2642,7 +2762,7 @@ const Village = ((land) => {
     stone,
     graveAt, epitaph,
     attending,
-    registerLimit, restoreMill, openSquare, lesson, recess, yardDuty, gardenVisit, threshold, yieldToHorse, separate, steer, advanceWalk, walkFacing, playmate, journey,
+    registerLimit, restoreMill, openSquare, lesson, recess, yardDuty, gardenVisit, threshold, yieldToHorse, separate, steer, advanceWalk, walkFacing, playmate, journey, sharedWalks, stroll,
     step,
     position,
     person,

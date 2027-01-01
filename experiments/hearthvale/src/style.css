@@ -1313,6 +1313,49 @@ input {
 }
 #benchBar strong { font:650 16px Bitter,Georgia,serif; }
 #benchBar button { min-height:36px; padding:4px 8px; }
-#benchBar select { width:auto; max-width:44vw; padding:7px; background:#264737; color:var(--ink); }
+#benchBar #spotPicker {
+  min-width:178px; justify-content:space-between; padding:8px 12px;
+  border:1px solid #efcf8d80; background:var(--pine); font:600 15px Bitter,Georgia,serif;
+}
+#spotPicker:is(:hover,[aria-expanded=true]) { color:var(--gold); }
+#spotPicker[aria-expanded=true] i { transform:rotate(180deg); }
+#spotPicker svg { width:16px; }
+#spotList {
+  position:absolute; top:calc(100% + 7px); left:50%; transform:translateX(-50%);
+  width:min(292px,92vw); max-height:calc(100dvh - 182px); overflow:auto; overscroll-behavior:contain;
+  z-index:3; padding:9px; border-radius:12px; border:1px solid #725430;
+  background:var(--paper); color:#273e32; scrollbar-color:#966738 #ead8b5;
+  box-shadow:0 10px 30px #20170e55,inset 0 0 0 3px #f2e1bc,inset 0 0 0 4px #ac834d87;
+}
+#spotList strong {
+  display:flex; align-items:center; gap:8px; margin:6px 11px;
+  font:italic 650 14px Bitter,Georgia,serif; color:#824921;
+}
+#spotList strong::after { content:""; height:1px; background:#b4874b94; flex:1; }
+#spotList [role=option] {
+  position:relative; isolation:isolate; width:100%; min-height:41px; justify-content:flex-start;
+  text-align:left; padding:7px 14px; font:600 15px Bitter,Georgia,serif; scroll-margin:6px;
+}
+#spotList [role=option] svg { width:18px; color:#826137; }
+#spotList [role=option] svg:last-child:not(:first-child) { margin-left:auto; }
+#spotList [role=option]:is(:hover,:focus-visible) { background:#c18d3d38; outline:1px solid #aa713b; outline-offset:-1px; }
+#spotList [aria-selected=true] { color:#fff6d9; }
+#spotList [aria-selected=true] svg { color:var(--gold); }
+#spotList [aria-selected=true]::before {
+  position:absolute; content:""; inset:0; z-index:-1;
+  background:var(--pine); mask:var(--brush) center / 100% 100% no-repeat;
+}
+@media(max-width:600px) {
+  #benchBar { display:grid; grid-template-columns:auto 1fr auto; padding:8px 10px; gap:5px; width:min(356px,96vw); }
+  #benchBar #benchTitle { font-size:14px; }
+  #benchBar #spotPicker { min-width:0; font-size:14px; gap:5px; padding:6px 8px; }
+  #benchBar #cancelBench { grid-row:1; grid-column:3; }
+  #benchBar #dropBench { grid-column:2/4; }
+  #benchBar #benchWait { grid-column:1/-1; }
+  #benchBar #otherSpots { font-size:13px; }
+}
 #benchBar #dropBench { background:#efcf8d; color:#253b32; border-radius:7px; }
 #benchBar #cancelBench { padding:4px; }
+#benchWait { flex-basis:100%; text-align:center; color:var(--gold); margin:0; }
+#body .moveNotice { margin:6px 0 12px; padding:0 10px; border-left:2px solid var(--gold); }
+#body .moveNotice p { margin:4px 0; }
