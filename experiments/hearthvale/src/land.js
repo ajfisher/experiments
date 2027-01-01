@@ -1060,6 +1060,7 @@ const Land = (() => {
     const lanes=edges.filter(([,b])=>!aisles.has(b) && !sites.some(s=>s.door===b))
       .map(([a,b])=>strip(points[a],points[b],0.77));
     const gardenBounds=[...footprints,...reserved,...yards,...lanes];
+    const firstGarden=gardenBounds.length;
     function layGarden(s,rail) {
       const wall=footprints.find(b=>b.id===s.id);
       const draw=random(seed^Math.imul(s.id,17389));
@@ -1283,6 +1284,8 @@ const Land = (() => {
     const blocked=[...reserved,...yards,...rails,...footprints,...memorials,
       box(sites[school],1.88,1.85,3.15,1.67),box(sites[0],3.44,3.44),
       ...walks.map(id=>box(sites[id],1.87,1.97,0,0.77))];
+    // Keep the old junction search here only to recover the order and
+    // reference positions of numbered destinations in existing links.
     const roadsides=streets.map(([a,b,width])=>strip(points[a],points[b],width/2+0.19));
     const gates=new Set(sites.map(s=>s.door));
     const junctions=[...new Set(streets.flatMap(([a,b])=>[a,b]))].filter(i=>i!==0)
@@ -1308,6 +1311,70 @@ const Land = (() => {
             'The wayside','The quiet bend','The village path'][rests.length-1]});
         break;
       }
+    }
+    // The anchors above are part of existing saves. Keep their IDs, and
+    // move obstructed seats to a free verge beside a lane. Local -x is the front of the bench, z runs along it.
+    const frontages=footprints.map(w=>box(sites[w.id],w.rx+0.31,0.61,0,w.rz+0.46));
+    const obstacles=[...blocked,...frontages,...gardenBounds.slice(firstGarden)];
+    // The painter measures from the centreline to each edge, including
+    // rounded end caps. Protect the entire width of private paths too.
+    const pavement=streets.map(([a,b,r])=>{
+      const lane=strip(points[a],points[b],r);
+      lane.rz+=r;
+      return lane;
+    });
+    function fits(spot) {
+      const {x,z,door}=spot;
+      const seat=box(spot,0.29,0.78);
+      if (pavement.some(r=>overlaps(r,seat))) return false;
+      const feet=box(spot,0.56,0.76,-0.25);
+      const path=strip(points[door],spot,0.26);
+      if (obstacles.some(w=>overlaps(w,feet,0.075) || overlaps(w,path))) return false;
+      if (river(x,z)<1.12 || level(x,z)<0.15) return false;
+      const y=ground(x,z);
+      for (const i of [-1,1]) for (const j of [-1,1]) {
+        const leg=box(spot,0,0,i*0.15,j*0.55);
+        if (Math.abs(ground(leg.x,leg.z)-y)>0.078) return false;
+      }
+      return true;
+    }
+    // Keep safe spots overlooking a junction or the end of a walk.
+    // For the rest, try both verges of each lane, facing passing walkers.
+    const fitted=[], moved=[], verges=[];
+    for (const id of rests) {
+      const anchor=sites[id];
+      (fits(anchor)?fitted:moved).push(anchor);
+    }
+    for(const [a,b,width] of streets) {
+      for (const door of [a,b]) {
+        const p=points[door], q=points[door===a?b:a];
+        if (!door || hypot(p.x,p.z)>27) continue;
+        const start={...p,angle:atan2(q.x-p.x,q.z-p.z)};
+        const reach=Math.min(2.5,hypot(q.x-p.x,q.z-p.z));
+        for (const side of [1,-1]) for (let along=0;along<=reach;along+=0.5) {
+          const {x,z}=box(start,0,0,side*(width+0.55),along);
+          const spot={x,z,door,angle:start.angle+(side<0?PI:0)};
+          if (!fits(spot)) continue;
+          const penalty=(privateEnds.has(b)?1.5:0)+(gates.has(door)?1:0)+along*0.35;
+          verges.push({spot,penalty});
+        }
+      }
+    }
+    // Give the nearest benches first choice. A displaced bench should
+    // not take the only good spot next to a different bench's own lane.
+    const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+    const closest=s=>Math.min(...verges.map(({spot})=>distance(s,spot)));
+    moved.sort((a,b)=>closest(a)-closest(b));
+    for (const anchor of moved) {
+      let best, score=Infinity;
+      for(const {spot,penalty} of verges) {
+        const gap=Math.min(...fitted.map(s=>distance(s,spot)));
+        if (gap<2.15) continue;
+        const cost=penalty+distance(anchor,spot)+(anchor.door===spot.door?0:1)+Math.max(0,3.75-gap)*4;
+        if (cost<score) { best=spot; score=cost; }
+      }
+      if (best) fitted.push(Object.assign(anchor,best));
+      else anchor.retired=true; // Readable in old saves, never offered for a new bench.
     }
     const exits=ring.map(start=>sites.map(s=>outside(start,s.door)));
     const routes=sites.map(a=>sites.map(b=>walk(a.door,b.door)));

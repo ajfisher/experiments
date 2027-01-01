@@ -234,7 +234,7 @@ test('two independent benches use walkable town spots and keep legacy placements
     for (const id of m.rests) {
       const s=m.sites[id], seat=Land.bench(s);
       assert.ok(![...m.footprints,...m.rails].some(b=>Land.overlaps(seat,b)));
-      assert.ok(!m.edges.some(([a,b,width])=>Land.overlaps(seat,Land.strip(m.points[a],m.points[b],width/2))));
+      assert.ok(!m.edges.some(([a,b,width])=>Land.overlaps(seat,Land.strip(m.points[a],m.points[b],width))));
       assert.ok(Number.isFinite(m.routes[0][id].length));
     }
     const old=JSON.parse(Share.pack(v));
@@ -258,6 +258,35 @@ test('two independent benches use walkable town spots and keep legacy placements
     const reopened=await Share.decode(await Share.encode(v));
     assert.deepEqual(V.activities.benches(reopened),[a,b]);
     assert.equal(Share.pack(reopened),Share.pack(v));
+  }
+});
+
+test('town benches face a path without intruding on the lane, stoop or garden',()=>{
+  const Land=require('./src/land');
+  for(const kind of [0,1,2]) for (const seed of [0,1,4,13,17,34,36,1729]) {
+    const v=V.create(seed,kind), m=v.map;
+    const lanes=m.edges.map(([a,b,r])=>Land.strip(m.points[a],m.points[b],r));
+    const fronts=m.footprints.map(w=>Land.box(m.sites[w.id],w.rx+0.25,0.5,0,w.rz+0.46));
+    const verges=m.rests.filter(id=>V.activities.canPlace(v,id));
+    assert.ok(verges.length>=2);
+    for (const id of verges) {
+      const s=m.sites[id], seat=Land.bench(s);
+      const feet=Land.box(s,0.54,0.72,-0.25);
+      assert.ok(!lanes.some(r=>Land.overlaps(seat,r,0.06)));
+      assert.ok(![...fronts,...m.rails,...m.footprints].some(w=>Land.overlaps(feet,w)));
+      // Face either the junction itself or the lane alongside it.
+      const junction=m.points[s.door], front=Land.box(s,0.01,0.01,-0.85);
+      const end=Land.box(s,0,0,-1.26);
+      assert.ok(Math.hypot(end.x-junction.x,end.z-junction.z)<1e-6 ||
+        lanes.some(r=>Math.abs(seat.a*r.a+seat.c*r.c)>0.999 && Land.overlaps(front,r)));
+      for(const i of [-1,1]) for(const j of [-1,1]) {
+        const leg=Land.box(s,0,0,i*0.15,j*0.55);
+        assert.ok(Math.abs(m.ground(leg.x,leg.z)-m.ground(s.x,s.z))<=0.078);
+      }
+    }
+    const first=m.sites[verges[0]];
+    first.retired=true;
+    assert.equal(V.activities.moveBench(v,first.id),false);
   }
 });
 

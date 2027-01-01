@@ -89,7 +89,9 @@ stays on your device.
 Select the village name for the food stores, capacity, seed and landscape
 picker. Under **Village benches**, pick either bench and choose a marked
 spot in town or along a scenic walk. Preview it on the map, then choose
-**Place here**. You can move or remove each bench when its two seats
+**Place here**. Town spots leave room for the lane, doorsteps and gardens.
+When opening an older save, a spot that blocked the way may have shifted
+to a different verge. You can move or remove each bench when its two seats
 are free. Older neighbours often stop to rest. Friends may seek each
 other out there. A villager’s card can tell you about a favourite haunt
 after a conversation on the bench or repeated chats at an inn or picnic.

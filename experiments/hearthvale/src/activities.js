@@ -189,8 +189,9 @@ function activityBook(sim) {
     return sky.active && (sky.wet || sky.snow || sky.extreme);
   }
   const suitable=(v,id)=>v.map.walks.includes(id) || v.map.rests.includes(id);
+  const canPlace=(v,id)=>suitable(v,id) && !v.map.sites[id].retired && !hasBench(v,id);
   function moveBench(v,id,index=0) {
-    if (index!==0 && index!==1 || id!==null && (!suitable(v,id) || hasBench(v,id))) return false;
+    if (index!==0 && index!==1 || id!==null && !canPlace(v,id)) return false;
     if (occupied(v,benches(v)[index])) return false;
     if (index===0) v.bench=id;
     else v.secondBench=id;
@@ -267,6 +268,6 @@ function activityBook(sim) {
     }
   }
   return {uses,reserve,current,task,pack,restore,canJoin,join,booked,surfaces,finishLessons,crew,repairRole,
-    remember,suggest,moveBench,occupied,company,benches,hasBench};
+    remember,suggest,moveBench,canPlace,occupied,company,benches,hasBench};
 }
 if(typeof module!=='undefined') module.exports=activityBook;

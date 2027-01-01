@@ -131,7 +131,7 @@ const Rooms=(()=>{
         }
         if(home) {
           b.pole(iron,x-0.091,0.567,z,0.089,0.114,0.122,12);
-          b.pole(walnut,x-0.091,0.626,z,0.103,0.005);
+          b.pole(oak,x-0.091,0.626,z,0.103,0.005);
           for(const side of [-1,1]) b.beam(iron,[x-0.09,0.605,z+side*0.109],[x-0.09,0.725,z],0.015);
           b.pole(iron,x-0.09,0.749,z,0.009,0.071);
         } else if(type==='Bakehouse') {

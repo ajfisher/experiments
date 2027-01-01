@@ -656,6 +656,7 @@
       'start a dance on the green','take the long way through the fields'][p.wish];
     return wait+habit+' I’ll look for chances to '+want+'.';
   }
+  const benchSites=()=>[...v.map.rests,...v.map.walks].filter(id=>V.activities.canPlace(v,id)).map(id=>v.map.sites[id]);
   function benchControls() {
     const placing=panel==='bench';
     $('hud').classList.toggle('placing',placing);
@@ -663,7 +664,7 @@
     $('benchSpots').hidden=!placing || selection.drop!=null;
     if (!placing) return;
     const {slot,drop}=selection;
-    const sites=[...v.map.rests,...v.map.walks].filter(id=>!V.activities.hasBench(v,id)).map(id=>v.map.sites[id]);
+    const sites=benchSites();
     $('benchTitle').textContent='Bench '+(slot+1);
     $('dropBench').hidden=$('otherSpots').hidden=drop==null;
     $('dropBench').disabled=V.activities.occupied(v,V.activities.benches(v)[slot]);
@@ -678,12 +679,12 @@
   }
   function showSpots(slot) {
     open('bench',{slot});
-    view.placement([...v.map.rests,...v.map.walks].map(id=>v.map.sites[id]));
+    view.placement(benchSites());
   }
   function previewSpot(id) {
     selection.drop=id;
     if(id!=null) view.locate(v.map.sites[id]);
-    else view.placement([...v.map.rests,...v.map.walks].map(i=>v.map.sites[i]));
+    else view.placement(benchSites());
     benchControls();
   }
   function visitBar() {
@@ -884,7 +885,7 @@
               v.people.filter(q=>q.home===s.id && q.age<3 && !V.carrier(v,q)).map(q=>row(q,q.age?'At home':'In the cradle')).join('') ||
               (arriving.length?'<p>'+V.name(arriving[0])+' is on the way.</p>':'<p>The room is quiet. Watch for someone at the door.</p>')):'')+history;
         }
-        if (s.type==='Landmark' || s.type==='Wayside') {
+        if (s.type==='Landmark' || (s.type==='Wayside' && (!s.retired || V.activities.hasBench(v,s.id)))) {
           const benches=V.activities.benches(v), slot=benches.indexOf(s.id), busy=V.activities.occupied(v,s.id);
           const free=benches.indexOf(null);
           history+='<h3>Village bench'+(slot>=0?' '+(slot+1):'')+'</h3><p>'+(busy?'Wait until the bench is free to move it.':

@@ -479,7 +479,6 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const plan=Rooms.plan(v.map,s,building.userData.entrance?.door);
       const floor=Rooms.draw(plan,s,mat.solid,!!visit);
       if (visit) {
-        if(visit.x==null) Object.assign(visit,Rooms.start(plan));
         // A warm pool of light around the candle and hearth.
         const glow=new T.PointLight(0xffbc72,0.83,3.35,1.06);
         glow.position.set(plan.round?0:plan.store.rx*0.62,0.89,plan.round?0:-plan.d+0.245);
@@ -492,6 +491,8 @@ function valleyView(canvas, onPick, onPan, onMove) {
       world.add(floor);
       cutaway={plan,building,floor,world:v,enclosed:!!visit};
     }
+    // A quick exit and re-entry can reuse the mesh between frames.
+    if (visit && visit.x==null) Object.assign(visit,Rooms.start(cutaway.plan));
     cutaway.occupants=Rooms.occupants(v,s,t);
     return cutaway;
   }
@@ -701,6 +702,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     return project(new T.Vector3(point.x,village.map.ground(point.x,point.z)+0.45,point.z));
   }
   function placement(sites) {
+    if (!sites.length) return;
     const spots=sites.map(Land.bench);
     const xs=spots.map(s=>s.x), zs=spots.map(s=>s.z);
     const w=Math.max(...xs)-Math.min(...xs), d=Math.max(...zs)-Math.min(...zs);

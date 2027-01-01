@@ -3,12 +3,29 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const THREE=require('../evergreen/vendor/three.min.js');
 const V=require('./src/village'), Land=require('./src/land');
-const source=['models','trades','wildlife'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
-const {Models,Wildlife}=new Function('THREE','Village','Land','module',source+';return {Models,Wildlife}')(THREE,V,Land);
+const source=['models','trades','wildlife','interiors','rooms'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
+const {Models,Wildlife,Rooms}=new Function('THREE','Village','Land','module',source+';return {Models,Wildlife,Rooms}')(THREE,V,Land);
 const material=new THREE.MeshLambertMaterial({vertexColors:true});
 const v=V.create(1729,0);
 const adult=v.people.find(p=>p.age>=18);
 const palm=l=>l.wrist.localToWorld(new THREE.Vector3(0,-0.03,0));
+
+test('every furnished building draws both a floor plan and a walk-in room',()=>{
+  const sites=v.map.sites.filter(Rooms.available);
+  sites.push({...v.map.sites[v.map.oldMill],type:'Granary'});
+  assert.deepEqual(new Set(sites.map(s=>s.type)),new Set(Object.keys(Rooms.uses)));
+  for (const s of sites) {
+    const plan=Rooms.plan(v.map,s);
+    for (const enclosed of [false,true]) {
+      const room=Rooms.draw(plan,s,material,enclosed);
+      const geometry=room.geometry;
+      assert.ok(geometry.attributes.position.count>0,s.type);
+      for (const attr of Object.values(geometry.attributes))
+        assert.ok(attr.array.every(Number.isFinite),s.type);
+      geometry.dispose();
+    }
+  }
+});
 
 test('trades use moving hands and put away tools after work',()=>{
   for(const trade of ['Smith','Farrier','Teacher','Baker','Miller','Innkeeper','Weaver',

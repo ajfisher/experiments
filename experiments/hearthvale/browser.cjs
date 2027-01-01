@@ -177,6 +177,24 @@ async function run() {
       };
       const place=id=>click('#body [data-place="'+id+'"]');
       await openScene();
+      await click('#places');
+      await place(V.homes(v)[0].id);
+      // Exercise the cottage hearth in both views. Check the camera actually
+      // renders after each entry, even if the game was paused on arrival.
+      for (const fromPlan of [false,true]) {
+        if (fromPlan) await click('#room');
+        await click('#enterRoom');
+        await page.waitForSelector('#insideBar');
+        await page.waitForTimeout(150);
+        assert.deepEqual(errors,[]);
+        const yaw=await page.locator('#compass').evaluate(e=>e.style.transform);
+        await page.keyboard.press('ArrowLeft');
+        await page.waitForFunction(before=>document.getElementById('compass').style.transform!==before,yaw);
+        if (fromPlan) await page.keyboard.press('Escape');
+        else await click('#outside');
+        await page.waitForSelector('#enterRoom');
+      }
+      await shot('cottage-reentry');
       for (const [slot,id] of [v.map.walks[0],v.map.rests[0]].entries()) {
         await click('#village');
         await click('[data-slot="'+slot+'"]');
