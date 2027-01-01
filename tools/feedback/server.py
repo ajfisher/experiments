@@ -17,6 +17,7 @@ from notes import ROOT, append, log_path, queue
 HERE = Path(__file__).resolve().parent
 MAX_BYTES = 32768
 MAX_IMAGE = 1500000
+MAX_REPLAY = 17000
 
 
 def screenshot(data):
@@ -45,6 +46,14 @@ def note(data, name):
         raise ValueError()
     row = dict(type='note', id=key, project=name, text=text.strip(), context=context,
                dictated=data.get('dictated') is True)
+    if 'shareCode' in data:
+        code, view = data['shareCode'], data.get('view')
+        if (name != 'hearthvale' or not isinstance(code, str) or len(code) >= 16000
+                or not re.fullmatch(r'#v1\.[a-zA-Z0-9_-]+', code)
+                or not isinstance(view, list) or len(view) != 11
+                or any(type(n) not in (int, float) or not -1e10 <= n <= 1e10 for n in view)):
+            raise ValueError('Invalid village snapshot')
+        row.update(shareCode=code, view=view)
     if 'reopen' in data:
         parent = data['reopen']
         if not isinstance(parent, str) or not re.fullmatch('[a-f0-9]{12}', parent):
@@ -111,6 +120,14 @@ class Preview(SimpleHTTPRequestHandler):
             if not build.modules or self.path != path + '?' + build.version:
                 return self.send_error(404)
             return self.respond(build.modules, 'text/javascript; charset=utf-8')
+        replay = re.fullmatch(r'/_feedback/replay/([a-f0-9]{12})', path)
+        if replay:
+            if name != 'hearthvale' or self.headers.get('X-Playtest') != name:
+                return self.send_error(403)
+            item = queue(self.server.log, replay=replay[1])
+            if not item:
+                return self.send_error(404)
+            return self.respond(json.dumps(item).encode(), 'application/json')
         image = re.fullmatch(r'/_feedback/shots/([a-f0-9]{12}\.jpg)', path)
         if image:
             if self.headers.get('X-Playtest') != name:
@@ -125,7 +142,7 @@ class Preview(SimpleHTTPRequestHandler):
             if self.headers.get('X-Playtest') != name:
                 return self.send_error(403)
             rows = [dict({k: item[k] for k in ('id', 'text', 'status', 'updated', 'message')},
-                         shots=item.get('shots', []))
+                         shots=item.get('shots', []), replays=item.get('replays', []))
                     for item in queue(self.server.log).values()]
             try:
                 version = self.build().version
@@ -168,15 +185,16 @@ class Preview(SimpleHTTPRequestHandler):
         try:
             length = int(self.headers.get('Content-Length', '0'))
             writing = self.path == '/_feedback/notes'
-            if not 0 < length <= MAX_BYTES + (MAX_IMAGE * 4 // 3 + 64 if writing else 0):
+            budget = MAX_BYTES + (MAX_REPLAY if writing and self.server.project=='hearthvale' else 0)
+            if not 0 < length <= budget + (MAX_IMAGE * 4 // 3 + 64 if writing else 0):
                 return self.send_error(413)
             data = json.loads(self.rfile.read(length))
             image = None
             if writing and isinstance(data, dict) and 'image' in data:
                 image = screenshot(data.pop('image'))
-                if len(json.dumps(data, ensure_ascii=False).encode()) > MAX_BYTES:
+                if len(json.dumps(data, ensure_ascii=False).encode()) > budget:
                     return self.send_error(413)
-            elif length > MAX_BYTES:
+            elif length > budget:
                 return self.send_error(413)
             if self.path == '/_feedback/archive':
                 if not isinstance(data, dict) or not isinstance(data.get('archived'), bool):

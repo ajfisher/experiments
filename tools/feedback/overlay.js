@@ -171,10 +171,15 @@
     $('#status').textContent = text;
     $('#status').toggleAttribute('data-error', error);
   }
-  let capturing = false;
+  let capturing = false, replay;
+  function captureReplay() {
+    if (project !== 'hearthvale' || !window.previewReplay) return;
+    replay = window.previewReplay().catch(() => null);
+  }
   function showContext() {
     const { village, seed, landscape, date, panel } = draft.context;
-    $('#where').textContent = [village || project, landscape, seed && 'Seed ' + seed, date, panel]
+    $('#where').textContent = [village || project, landscape, seed && 'Seed ' + seed, date, panel,
+      replay && 'Local replay']
       .filter(Boolean).join(' · ');
   }
   function picture() {
@@ -221,6 +226,7 @@
         if (src.length > 2000023 || !src.startsWith('data:image/jpeg;base64,')) throw Error();
         draft.image = src;
         draft.context = capture();
+        captureReplay();
         showContext();
         picture();
         status('Attached to this draft. Save a note to store it locally.');
@@ -402,6 +408,14 @@
           minute: '2-digit',
         });
         article.append(stamp, label, row.text);
+        for (const [i, id] of (row.replays || []).entries()) {
+          const link = document.createElement('a');
+          link.href = '/hearthvale/#replay.' + id;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = i ? 'Replay follow-up ' + i : 'Replay village';
+          article.append(link);
+        }
         for (const shot of row.shots || []) {
           const link = document.createElement('a');
           link.href = '#';
@@ -464,6 +478,7 @@
     showQueue(false);
     $('#bar').hidden = true;
     clearTimeout(timer);
+    if (!draft) captureReplay();
     draft ??= {
       id: crypto.randomUUID().replaceAll('-', '').slice(0, 12),
       context: capture(),
@@ -545,10 +560,11 @@
     controls();
     status('Saving locally…');
     try {
+      const snapshot = await replay;
       const response = await fetch('/_feedback/notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...draft, text: input.value.trim() }),
+        body: JSON.stringify({ ...draft, ...snapshot, text: input.value.trim() }),
         signal: AbortSignal.timeout(6000),
       });
       if (response.status !== 204) throw Error();
@@ -558,7 +574,8 @@
       picture();
       close();
       updateQueue();
-      $('#caption').textContent = 'Saved ✓';
+      $('#caption').textContent = replay && !snapshot ? 'Saved without replay' : 'Saved ✓';
+      replay = null;
       timer = setTimeout(() => {
         $('#caption').textContent = 'Note';
       }, 2100);

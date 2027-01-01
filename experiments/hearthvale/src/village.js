@@ -7,6 +7,8 @@ const Village = ((land) => {
     'Reed Bell Vale Finch Marsh Ash Moss Ward Wood Shaw Lake Ford Hill Clay Hay Fox Brook Dale West Swift'.split(
       ' ',
     );
+  const masculineNames=new Set('Ansel Auden Basil Bram Cedric Edric Edwin Elwin Emmet Ewan Felix Finn Giles Hal Hugh Ivo Kit Leo Ned Oren Oswin Otto Pip Robin Rowan Silas Tom Winn Alfred Alwin Arthur Benedict Ben Clem Colin David Edmund George Gilbert Godric Guy Henry Hughie Jasper John Julian Matthew Miles Nicholas Peter Philip Ralph Robert Roger Simon Walter William'.split(' '));
+  const masculine=p=>masculineNames.has(first[p.first]);
   const traits = ['Outgoing', 'Diligent', 'Reflective'];
   const wishes = [
     'Their own way', 'Seek company', 'Lend a hand', 'Find quiet',
@@ -234,7 +236,9 @@ const Village = ((land) => {
     // never leave a household with only children or exceed four beds.
     const household=p=>v.people.filter(q=>q.home===p.home);
     for (const [mover,host] of [[a,b],[b,a]]) {
-      if (household(host).length>=4) continue;
+      // The first parent holds the reservation. It moves with them.
+      const beds=waiting(v,mover)?.[0]===mover.id ? 2 : 1;
+      if (household(host).length+reserved(v,host.home)+beds>4) continue;
       const staying=household(mover).filter(p=>p!==mover);
       if (staying.some(p=>p.age<16 && p.parents.includes(mover.id)) ||
           (staying.length && staying.every(p=>p.age<18))) continue;
@@ -498,6 +502,37 @@ const Village = ((land) => {
   const feast = v=>v.gathering?.[0]==='Feasting with';
   const founding = v=>v.gathering?.[0]==='Founding Day';
   const festivalLength=44;
+  const reception=v=>v.gathering?.[0]==='State visit';
+  // No visitors enter the resident or family registers. Derive the party
+  // from the gathering's start so mid-procession links have the same cast.
+  function delegation(v,t=v.tick) {
+    if (!reception(v)) return;
+    const left=v.gathering[3]-t, age=festivalLength-left;
+    const n=Math.floor((yearAt(v.gathering[3]-festivalLength)-1)/19);
+    const rank=(n+v.map.seed)%4, seed=(v.map.seed+137*n)>>>0;
+    const court=Array.from({length:rank+2},(_,i)=>({
+      id:2000000+rank*10+i,first:(seed+i*17)%first.length,last:(seed+i*11)%last.length,
+      trait:i%3,age:i?20+(seed+i*5)%19:32+seed%26,
+    }));
+    const leader=court[0], title=(masculine(leader)?
+      ['Mayor','Baron','Duke','Prince']:['Mayor','Baroness','Duchess','Princess'])[rank];
+    const welcome=['Exchanging greetings','A gift of grain','A formal salute','A royal welcome'][rank];
+    return {age,left,rank,court,title:title+' '+name(leader),welcome};
+  }
+  function procession(v,event,i) {
+    const {age,left}=event, route=v.map.routes[v.map.wild][0];
+    const progress=ease((Math.min(age,left)-i*0.61)/12);
+    let d=progress*route.length;
+    for(let j=1;j<route.path.length;j++) {
+      const a=route.path[j-1],b=route.path[j],distance=Math.hypot(b.x-a.x,b.z-a.z);
+      if (d>distance && j<route.path.length-1) { d-=distance; continue; }
+      const f=ease(d/(distance||1)), open=ease((progress-0.81)/0.19);
+      const x=a.x+(b.x-a.x)*f+open*(i ? (i%2?1:-1)*(i<3?0.64:1.02):0);
+      const z=a.z+(b.z-a.z)*f+open*(i ? (i<3?-0.33:0.31):0.2);
+      const angle=progress===1?0.82*Math.sin(age*0.58+i):bearing({x:b.x-a.x,z:b.z-a.z})+(left<age?Math.PI:0);
+      return {x,z,angle,progress};
+    }
+  }
   const pollLength=52;
   // The second season of every sixth year, starting with Year 6.
   const electionPeriod=6*yearLength, firstElection=5*yearLength+quarter;
@@ -623,6 +658,11 @@ const Village = ((land) => {
       return {age,left,label,ceremony,market:1-ease(Math.min(age,left)/2.6),tables:[],cover:0,
         arch:ease(Math.min(age-2,left-2)/2)};
     }
+    if (reception(v)) {
+      const guest=delegation(v,t), {age,left}=guest;
+      return {age,left,guest,market:1-ease(Math.min(age,left)/2.6),tables:[],cover:0,
+        label:(age<15?'Arrival of ':left<15?'Farewell to ':guest.welcome+' · ')+guest.title};
+    }
     if (founding(v)) {
       const left=v.gathering[3]-t, age=festivalLength-left;
       return {age,left,market:1-ease(Math.min(age,left)/2.6),tables:[],cover:0,
@@ -655,13 +695,13 @@ const Village = ((land) => {
     const layout=green(v);
     for (let i=start;i<ids.length;i++) {
       const slot=wedding(v) ? weddingSpot(v,party[i],v.tick+9) :
-        v.poll ? pollSpot(i,ids.length) : founding(v) ? festivalSpot(i,ids.length,0) : feast(v) ? chairAt(layout,i) : {x:Math.sin(i*2*Math.PI/ids.length),z:Math.cos(i*2*Math.PI/ids.length)};
+        v.poll || reception(v) ? pollSpot(i,ids.length) : founding(v) ? festivalSpot(i,ids.length,0) : feast(v) ? chairAt(layout,i) : {x:Math.sin(i*2*Math.PI/ids.length),z:Math.cos(i*2*Math.PI/ids.length)};
       open.push({i,angle:bearing(slot),radius:Math.hypot(slot.x,slot.z)});
     }
     const lane=p=>v.map.routes[p.to || p.from][0].path;
     // The current walk may lead away from the square. Include the trip
     // back so early arrivals can fill the inside, close to their own lane.
-    const audience=wedding(v) || v.poll;
+    const audience=wedding(v) || v.poll || reception(v);
     const eta=p=>audience ? Math.max(v.tick,p.arrive)+v.map.routes[p.to][0].length/(p.age<65?2.2:1.1) : p.arrive;
     const order=party.slice(start).sort((a,b)=>eta(a)-eta(b));
     for (const p of order) {
@@ -774,6 +814,27 @@ const Village = ((land) => {
     return ease(Math.min(t-p.depart,p.arrive-t)/(mountingTime(p)||1));
   }
   const smithing = (v,p) => p.to === v.map.stables && p.job === p.to && p.arrive <= v.tick;
+  function swim(v,p,t=v.tick) {
+    if (p.to!==v.map.fishing || p.age<16 || p.age>=65 || hasRod(v,p) ||
+        invited(v,p) || p.withId || t<p.arrive || t>=p.until || v.ride?.[0]===p.id) return;
+    const spell=forecast(v,p.arrive);
+    if (!spell.active || !spell.hot) return;
+    const s=place(v,p), age=t-p.arrive;
+    const f=ease(Math.min(1,age/1.8,(p.until-t)/1.8));
+    const z=s.z+1.36+0.37*(p.id%4)+0.23*Math.sin(age*1.4);
+    const shore=v.map.bank(z), width=v.map.width(z);
+    const u=0.37+0.12*Math.sin(age*1.48+p.id);
+    const x=v.map.kind===2?Math.min(s.x-0.5+u,shore-1):shore-width*u;
+    return {x,z,f,age,angle:Math.cos(age*1.48+p.id)>0?Math.PI/2:-Math.PI/2};
+  }
+  function snowball(v,p,t=v.tick) {
+    const friend=playmate(v,p);
+    if (!friend) return;
+    const start=Math.max(p.arrive,friend.arrive), spell=forecast(v,start);
+    if (!spell.active || !spell.snow) return;
+    const sign=p.id<friend.id?1:-1, age=t-start;
+    return {friend,sign,phase:(age+(sign>0?0:1.4))%2.8,age};
+  }
   function playmate(v,p) {
     if (v.gathering?.[2]===0 || p.age<3 || p.age>=16 || p.to!==0 || !p.withId || p.meeting!==0) return;
     const friend=person(v,p.withId);
@@ -797,10 +858,18 @@ const Village = ((land) => {
   }
   const action = (v, p) => {
     const other = person(v, p.withId);
+    if (swim(v,p)) return v.map.kind===2?'Swimming by the beach':'Swimming in the river';
+    if (snowball(v,p)) return 'Throwing snowballs with '+first[other.first];
     if (playmate(v,p)) return 'Playing chase with '+first[other.first];
     if (mounted(v,p)) return v.tick-p.depart<mountingTime(p) ? 'Mounting the horse' :
       p.arrive-v.tick<=mountingTime(p) ? 'Dismounting' : 'Riding to ' + place(v,p).label;
-    if (p.age < 3) return 'Being cared for at home';
+    if (p.age < 3) {
+      const carer=carrier(v,p);
+      return carer?'In '+name(carer)+'’s arms':p.age===0?'Sleeping in the cradle':'Being cared for at home';
+    }
+    if (v.people.some(q=>q.age===0 && carrier(v,q)===p)) return 'Carrying the baby';
+    const job=repairing(v,p);
+    if (job) return job[1]<5?'Clearing debris':place(v,p).type==='Field'?'Mending a broken fence':'Repairing the cottage';
     if (!other && p.stool!=null && v.tick-p.arrive<1) return 'Finding a seat at the inn';
     if (!other && p.stool!=null && p.until-v.tick<=1) return 'Leaving the table';
     const grave = graveAt(v, p.to);
@@ -818,6 +887,7 @@ const Village = ((land) => {
         if (green(v).ceremony) return v.mayor===p.id ? 'Taking the mayor’s oath' : 'Cheering the mayor';
         return v.poll.papers.some(row=>row[0]===p.id) ? 'Watching the election' : 'Waiting to vote';
       }
+      if (reception(v)) return 'Welcoming '+delegation(v).title;
       if (founding(v)) return danceStep(v,p,v.tick)!=null ? 'Dancing on Founding Day' :
         p.exit!=null ? 'Leaving the celebrations' : 'Gathering for Founding Day';
       const stage=green(v).label;
@@ -839,6 +909,8 @@ const Village = ((land) => {
     if (other && other.to === p.to && other.until > v.tick)
       return ['Chatting with ', 'Helping ', 'Disagreeing with '][p.meeting] + first[other.first];
     if (v.project?.id === p.to) return 'Helping with construction';
+    const tutor=mentor(v,p);
+    if (tutor && p.to===tutor.job) return 'Learning the '+role(v,tutor).toLowerCase()+'’s trade from '+name(tutor);
     if (p.to === p.home) return gardenVisit(v,p,v.tick)?.label || 'Resting at home';
     if (netTrip(v,p)) return afloat(v,p,v.tick).action;
     if (hasRod(v, p) && p.to === v.map.fishing) return catches(v, p) ? 'Landing a fish' : 'Casting a line';
@@ -856,6 +928,7 @@ const Village = ((land) => {
   function words(v, p) {
     const other = person(v, p.withId);
     if (!other) return '';
+    if (snowball(v,p)) return 'Duck!';
     if (playmate(v,p)) return p.id<other.id ? 'Last one round is it!' : 'Catch me if you can!';
     if (atHall(v,p) && (p.id===v.mayor || other.id===v.mayor) && p.age>=16 && other.age>=16)
       return hallSession(v)[p.id===v.mayor?4:3];
@@ -1064,6 +1137,7 @@ const Village = ((land) => {
   function moveMill(v) {
     const {oldMill,newMill}=v.map;
     restoreMill(v);
+    for (const pair of v.apprentices||[]) if (pair[2]===oldMill) pair[2]=newMill;
     // Preserve retired millers' and ancestors' trade before hiring a keeper.
     for (const p of [...v.people,...v.graves,...(v.register||[])]) {
       if (p.job===oldMill) p.job=newMill;
@@ -1071,9 +1145,27 @@ const Village = ((land) => {
     }
     note(v,'The miller moved east. The old tower became the Old Mill Granary.',0,oldMill);
   }
+  function mentor(v,p) {
+    const pair=v.apprentices?.find(([,id])=>id===p.id);
+    return pair && person(v,pair[0]);
+  }
+  function apprentice(v,p) {
+    const pair=v.apprentices?.find(([id])=>id===p.id);
+    return pair && person(v,pair[1]);
+  }
   function employ(v) {
     const work = buildings(v).filter((s) => s.type in trades);
     const adults = v.people.filter((p) => p.age >= 16 && p.age < 65);
+    // The apprentice still helps on a farm. Resolve the promised post
+    // before filling ordinary vacancies, including on a retirement day.
+    v.apprentices=(v.apprentices||[]).filter(([teacher,pupil,job])=>{
+      const a=person(v,teacher), b=person(v,pupil);
+      if (!a || !b || a.job!==job || role(v,b)!=='Farmer') return false;
+      if (a.age<65) return true;
+      b.job=job;
+      note(v,name(b)+' took over from '+name(a)+' on their retirement at '+v.map.sites[job].label+'.',b.id,job,a.id);
+      return false;
+    });
     for (const p of v.people) if (!adults.includes(p)) {
       p.job = 0;
       if (p.wish===workWish) p.wish=0;
@@ -1081,7 +1173,7 @@ const Village = ((land) => {
     // Keep specialists in their posts and fill vacancies from the farms.
     for (const s of work.filter((s) => s.type !== 'Field')) {
       if (adults.some((p) => p.job === s.id)) continue;
-      const hire = adults.find((p) => !p.job) || adults.find((p) => v.map.sites[p.job].type === 'Field');
+      const hire = adults.find((p) => !p.job) || adults.find(p=>role(v,p)==='Farmer' && !mentor(v,p));
       if (hire) hire.job = s.id;
     }
     const farms = fields(v);
@@ -1093,6 +1185,15 @@ const Village = ((land) => {
             : b,
         ).id;
       p.trade = p.job;
+    }
+    for (const a of adults) {
+      if (a.age<57 || role(v,a)==='Farmer' || apprentice(v,a)) continue;
+      const candidates=adults.filter(p=>p.age<=36 && role(v,p)==='Farmer' && !mentor(v,p));
+      const b=candidates.find(p=>p.parents.includes(a.id)) ||
+        candidates.find(p=>a.links.some(([id,n])=>p.id===id && n>0)) || candidates[0];
+      if (!b) continue;
+      v.apprentices.push([a.id,b.id,a.job,v.tick]);
+      note(v,name(a)+' took '+name(b)+' on as an apprentice at '+v.map.sites[a.job].label+'.',a.id,a.job,b.id);
     }
   }
   // A marker belongs to a direction, just like the feeling itself.
@@ -1131,7 +1232,7 @@ const Village = ((land) => {
   const attending = (v, p) => !p.withId && invited(v, p) && p.to === v.gathering[2] && p.arrive <= v.tick;
   function gather(v, kind, subject, site) {
     if (v.gathering) return;
-    const festival=kind==='Founding Day' || kind==='Mayoral election';
+    const festival=kind==='State visit' || kind==='Founding Day' || kind==='Mayoral election';
     const family = festival ? [] : kin(v, subject).map(([q]) => q.id);
     const guests = v.people.filter((q) => {
       if (q.age < (v.poll ? 18 : 3)) return false;
@@ -1239,7 +1340,7 @@ const Village = ((land) => {
       (first?'begun by '+name(first):'first held')+' in Year '+began+' on the '+v.map.sites[0].label+'.',id,0,starter);
   }
   function meet(v, a) {
-    if (lesson(v,a)) return;
+    if (lesson(v,a) || repairing(v,a) || swim(v,a)) return;
     if (invited(v, a) || netTrip(v,a) || graveAt(v, a.to)) return;
     if (a.wish === 5 && a.to === 0 && !v.gathering && !v.tradition && untilElection(v.tick)>23 && roll(v) < 0.8) {
       gather(v, 'Dancing with', a, 0);
@@ -1252,7 +1353,7 @@ const Village = ((land) => {
       (p) =>
         p.age >= 3 &&
         !invited(v, p) && !netTrip(v,p) && !lesson(v,p) &&
-        !threshold(v, p, v.tick)?.inside &&
+        !swim(v,p) && !repairing(v,p) && !threshold(v, p, v.tick)?.inside &&
         p !== a &&
         p.to === a.to &&
         p.arrive <= v.tick &&
@@ -1371,6 +1472,11 @@ const Village = ((land) => {
     const mayor=open && person(v,v.mayor);
     if (open && p.age>=16 && p!==mayor && ((v.tick+p.id)%17===0 ||
         (mayor?.to===hall && (p.id+yearAt(v.tick))%5===0))) choices.push(hall,hall);
+    const tutor=mentor(v,p);
+    if (tutor) {
+      choices.push(tutor.job,tutor.job);
+      if (tutor.to===tutor.job) choices.push(tutor.job,tutor.job);
+    }
     const biasStart=choices.length;
     if (preference === 6) choices.push(...v.map.walks,...v.map.walks,...v.map.walks);
     else if (preference === 1) {
@@ -1405,6 +1511,17 @@ const Village = ((land) => {
     const office=p===mayor && p.from!==hall && !visiting &&
       (v.tick+quarter*yearAt(v.tick))%(2*quarter)<36;
     if (office) p.to=hall;
+    const repair=p.age>=16 && p.age<65 && !visiting && !office && v.repairs?.find(
+      ([id])=>id!==p.from && v.people.filter(q=>q.to===id && q.age>=16).length<2);
+    if (repair) p.to=repair[0];
+    if (!p.wish && !repair && !office && !visiting && seasonAt(v.tick)===1 && p.age>=16 &&
+        p.age<65 && !hasRod(v,p) && p.from!==v.map.fishing && !p.intent) {
+      const water=v.map.fishing;
+      const arrival=v.tick+Math.ceil(v.map.routes[p.from][water].length/1.1);
+      const sky=forecast(v,arrival);
+      if (sky.hot && sky.active && arrival+7<sky.end &&
+          v.people.filter(q=>q.to===water && !hasRod(v,q)).length<3) p.to=water;
+    }
     // Spring lessons leave time for the longer walk from the high street.
     const school=v.map.school;
     const term=v.tick%yearLength<quarter && v.built.includes(school) && (p.job===school || pupil(p));
@@ -1435,19 +1552,45 @@ const Village = ((land) => {
     p.depart = v.tick;
     const riding=v.ride?.[0]===p.id;
     if (p.wish && p.wish!==workWish && p.wish!==5 && p.wish!==p.trait+1 && !p.intent &&
-        choice>=biasStart && choice<biasEnd && !office && !visiting && !expected && !deliveryDue && !riding &&
+        choice>=biasStart && choice<biasEnd && !office && !repair && !visiting && !expected && !deliveryDue && !riding &&
         !(term && p.from!==school)) p.intent=p.wish;
     const length=journey(v,p).length;
-    const hurry=(wedding(v) || v.poll || founding(v) || v.gathering?.[0]==='Dancing with') && p.age>=6 && p.age<65 && length>4 &&
+    const hurry=(wedding(v) || v.poll || reception(v) || founding(v) || v.gathering?.[0]==='Dancing with') && p.age>=6 && p.age<65 && length>4 &&
       ((p.to===0 && expected) || (p.from===0 && p.exit!=null));
     p.arrive=v.tick+(riding?4:0)+Math.max(1,Math.ceil(length/(riding ? 2.15 : hurry ? 2.2 : 1.1)));
     p.until = p.arrive + 6 + Math.floor(roll(v) * 6);
+    if (p.to===v.map.fishing && !hasRod(v,p) && forecast(v,p.arrive).hot) p.until+=4;
     if (p.to === v.map.fishing && p.job === p.to && (p.arrive+p.id)%3 !== 0) p.until += 10;
     if (term && p.to===school) p.until=Math.max(p.arrive+6,v.tick-v.tick%yearLength+quarter+26);
+    if (repair && p.to===repair[0]) p.until+=8;
     if (p.to===hall && open && p===mayor) p.until+=12;
     if (place(v,p).type === 'Landmark') p.until += 4;
     if (p.job === p.to && place(v, p).type === 'Field') p.until += 5;
     if (invited(v, p) && p.to === v.gathering[2]) p.until = Math.max(p.arrive + 1, v.gathering[3]);
+  }
+  const buildSteps=['Laying foundations','Setting the sills','Raising posts','Fitting braces',
+    'Joining wall plates','Filling the walls','Lifting rafters','Fixing the ridge','Laying the roof','Finishing the eaves'];
+  function construction(v) {
+    if (!v.project) return;
+    const {id,work}=v.project, site=v.map.sites[id];
+    const step=Math.floor(work*buildSteps.length/buildWork);
+    const plot=v.map.footprints.find(b=>b.id===id);
+    const field=site.type==='Field', paddock=field || site.type==='Pasture';
+    const w=field?2.55:plot?.rx??1.61, d=field?2.42:plot?.rz??(paddock?0.7:1.39);
+    const label=paddock ? (step<4?'Marking the boundary':step<8?'Setting fence posts':'Hanging rails') : buildSteps[step];
+    return {step,w,d,paddock,label};
+  }
+  const builders=v=>v.project?v.people.filter(
+    p=>p.arrive<=v.tick && p.to===v.project.id && p.age>=16 && p.age<65):[];
+  function workSpot(v,site,crew,p,t) {
+    const i=crew.indexOf(p);
+    if (i<0 || p.withId) return;
+    const {d,w}=site;
+    const across=Math.max(2,Math.floor(w*2/0.6)), n=i%across;
+    const u=(n%2?-1:1)*(0.31+0.6*Math.floor(n/2));
+    const spot=land.box(v.map.sites[p.to],0,0,u,d+0.48+Math.floor(i/across)*0.56);
+    const f=ease(Math.min(t-p.arrive,p.until-t)/1.2);
+    return {...spot,f,angle:v.map.sites[p.to].angle+Math.PI};
   }
   function startProject(v,site) {
     v.project = { id: site.id, work: 0 };
@@ -1488,6 +1631,7 @@ const Village = ((land) => {
     if (v.mayor===p.id) delete v.mayor;
     const { id, first, last, home, age, trade, trait, partner, parents } = p;
     const record = { id, first, last, home, age, trade, trait, partner, parents };
+    if (p.adopted) record.adopted=true;
     if (p.age >= p.span) {
       const memorial = { ...record, died: v.tick };
       v.archive?.remember(memorial);
@@ -1525,6 +1669,80 @@ const Village = ((land) => {
     const winter=cold>0.42?'Hard winter':cold< -0.42?'Soft winter':'Ordinary winter';
     return {warmth,cold,summer,winter};
   }
+  // A separate draw for each quarter keeps forecasts independent of people's choices.
+  function forecast(v,t=v.tick) {
+    const q=Math.floor(t/quarter), season=q%4;
+    const draw=land.random(v.map.seed ^ Math.imul(q+1,1640531527) ^ Math.imul(v.map.kind,10949));
+    const {warmth,cold}=weather(v,t);
+    const extreme=q>=4 && draw()<0.036;
+    const hot=season===1 && (extreme || warmth>0.28);
+    const snow=season===3 && (extreme || cold> -0.48);
+    const storm=!hot && !snow && (extreme || draw()<0.12);
+    const wet=storm || (!hot && !snow && draw()<0.51);
+    const start=q*quarter+8+Math.floor(draw()*17);
+    const end=start+(hot||snow ? 40 : storm?29:22);
+    const active=(hot||snow||wet) && t>=start && t<end;
+    const strength=active?Math.min(1,(t-start)/4,(end-t)/4):0;
+    const title=hot?(extreme?'Heatwave':'Hot spell'):snow?(extreme?'Blizzard':'Snowfall'):
+      storm?(extreme?'Great storm':'Storm'):'Rain';
+    return {start,end,active,extreme,hot,snow,wet,storm,strength,title};
+  }
+  const damage=(v,id)=>v.repairs?.find(r=>r[0]===id);
+  function repairing(v,p) {
+    return p.age>=16 && !p.withId && p.arrive<=v.tick && !invited(v,p) && damage(v,p.to);
+  }
+  function weatherWork(v) {
+    const sky=forecast(v);
+    if (sky.extreme && v.tick===sky.end) {
+      const choose=items=>items[(v.tick+v.map.seed)%items.length];
+      const cause=sky.hot?'The heatwave split the shutters at ':sky.snow?'A blizzard loosened the eaves at ':'A great storm stripped tiles from ';
+      for (const s of [choose(homes(v).filter(h=>!h.terrace)),choose(fields(v))]) {
+        if (!s || damage(v,s.id)) continue;
+        (v.repairs??=[]).push([s.id,0]);
+        note(v,s.type==='Field'?'The '+sky.title.toLowerCase()+' damaged the fence at '+s.label+'.':cause+s.label+'.',0,s.id);
+      }
+    }
+    if (!v.repairs?.length) return;
+    for(const job of v.repairs) {
+      const workers=v.people.filter(p=>repairing(v,p)===job);
+      if ((job[1]+=workers.length)>=14) {
+        const s=v.map.sites[job[0]];
+        note(v,name(workers[0])+' helped mend the '+(s.type==='Field'?'fence':'house')+' at '+s.label+'.',workers[0].id,s.id);
+      }
+    }
+    v.repairs=v.repairs.filter(job=>job[1]<14);
+  }
+  const waiting=(v,p)=>v.expecting?.find(([a,b])=>a===p.id || b===p.id);
+  function pregnancy(v,p,t=v.tick) {
+    if (masculine(p)) return 0;
+    const pair=waiting(v,p);
+    if (!pair || !masculine(person(v,p.partner))) return 0;
+    return Math.max(0,Math.min(1,1-(pair[2]-t)/(3*quarter)));
+  }
+  function reserved(v,id) {
+    return v.expecting?.filter(([a])=>person(v,a)?.home===id).length || 0;
+  }
+  function welcome(v) {
+    if(!v.expecting?.length) return;
+    v.expecting=v.expecting.filter(([a,b,due])=>{
+      if(v.tick<due) return true;
+      const parent=person(v,a), partner=person(v,b);
+      const p=add(v,0,parent.home,parent.last);
+      p.parents=[a,b];
+      if (masculine(parent)===masculine(partner)) p.adopted=true;
+      gather(v,'Welcoming',p,p.home);
+      const phrase=p.adopted?' joined the family by adoption at ':' was born at ';
+      note(v,name(p)+phrase+v.map.sites[p.home].label+'.',p.id,p.home);
+      return false;
+    });
+  }
+  function carrier(v,child) {
+    if (child.age!==0) return;
+    return child.parents.map(id=>person(v,id)).find(p=>p && p.home===child.home &&
+      p.from===p.home && (p.to===0 || p.to===v.map.church || v.map.walks.includes(p.to)) &&
+      !invited(v,p) && !p.withId && !v.baskets.some(([id])=>id===p.id) &&
+      !v.gathering && delivery(v,p)==null && !mounted(v,p));
+  }
   function season(v) {
     const count = v.people.length;
     const supply = yieldOf(v);
@@ -1561,10 +1779,11 @@ const Village = ((land) => {
         if (p.age >= p.span) depart(v, p, ' passed away aged ' + p.age + '.');
       }
     }
+    welcome(v);
     if (v.food < 2 && v.people.length > 14) {
       const mover = pick(
         v,
-        v.people.filter((p) => p.age >= 18 && p.age < 40),
+        v.people.filter((p) => p.age >= 18 && p.age < 40 && !waiting(v,p) && !v.people.some(c=>c.age<3 && c.parents.includes(p.id))),
       );
       if (mover) depart(v, mover, ' moved away after a poor harvest.');
     }
@@ -1587,7 +1806,7 @@ const Village = ((land) => {
     }
     const poor = season===2 && harvest<supply*1.14;
     const bounty = season===2 && harvest>supply*1.55;
-    const occupancy=h=>v.people.filter(p=>p.home===h.id).length;
+    const occupancy=h=>v.people.filter(p=>p.home===h.id).length+reserved(v,h.id);
     const beds=()=>homes(v).filter(h=>occupancy(h)<4);
     if (poor && v.people.length>=26) {
       // Prefer a small household free to travel. Keep children and their
@@ -1604,7 +1823,7 @@ const Village = ((land) => {
         // The remaining household may lodge together with neighbours.
         const left=v.people.filter(p=>p.home===home);
         const host=beds().find(s=>s.id!==home && occupancy(s)>0 && occupancy(s)+left.length<=4);
-        if (host && left.length && !left.some(p=>p.age<3)) {
+        if (host && left.length && !left.some(p=>p.age<3 || waiting(v,p))) {
           for (const p of left) moveHome(v,p,host);
           note(v,'The last household at '+v.map.sites[home].label+' took lodgings nearby.',0,home);
         }
@@ -1619,14 +1838,14 @@ const Village = ((land) => {
     if (bounty && v.food>45 && yearAt(v.tick)>8) {
       // Keep a spare bed for a young household when possible.
       const reserve=growing ? 3 : v.people.some(p=>p.partner && p.age>=20 && p.age<=40) ? 1 : 0;
-      for (let i=0;i<2 && v.people.length<capacity(v)-reserve;i++) {
+      for (let i=0;i<2 && v.people.length+(v.expecting?.length||0)<capacity(v)-reserve;i++) {
         const h=habitable().sort((a,b)=>occupancy(a)-occupancy(b))[0];
         if (!h) break;
         const newcomer=add(v,19+Math.floor(roll(v)*16),h.id,Math.floor(roll(v)*last.length));
         note(v,name(newcomer)+' settled at '+h.label+' after a plentiful harvest.',newcomer.id,h.id);
       }
     }
-    const room = capacity(v) - v.people.length;
+    const room = capacity(v) - v.people.length - (v.expecting?.length||0);
     if (
       room > 0 && !poor && habitable().length &&
       (v.food > 10 || v.people.length < 16) &&
@@ -1645,7 +1864,7 @@ const Village = ((land) => {
             q &&
             q.partner === p.id &&
             Math.abs(p.age - q.age) <= 10 &&
-            [p, q].every((parent) => parent.age >= 20 && parent.age <= 43) &&
+            [p, q].every((parent) => parent.age >= 20 && parent.age <= 42 && !waiting(v,parent)) &&
             (available.some((h) => h.id === p.home) || lodger(p)) &&
             !v.people.some(
               (child) => child.age < 2 && child.parents.some((id) => id === p.id || id === q.id),
@@ -1660,21 +1879,16 @@ const Village = ((land) => {
       if (birth && !available.some((h) => h.id === parent.home)) {
         moveHome(v,lodger(parent),pick(v, available));
       }
-      const p = birth
-        ? add(v, 0, parent.home, parent.last)
-        : add(v, 19 + Math.floor(roll(v) * 16), pick(v, available).id, Math.floor(roll(v) * last.length));
       if (birth) {
-        p.parents = [parent.id, parent.partner];
-        gather(v, 'Welcoming', p, p.home);
+        const partner=person(v,parent.partner);
+        const adoption=masculine(parent)===masculine(partner);
+        (v.expecting??=[]).push([parent.id,partner.id,v.tick+3*quarter]);
+        note(v,name(parent)+' and '+name(partner)+(adoption?' prepared to adopt a child.':' were expecting a baby.'),
+          parent.id,parent.home,partner.id);
+      } else {
+        const p=add(v,19+Math.floor(roll(v)*16),pick(v,available).id,Math.floor(roll(v)*last.length));
+        note(v,name(p)+' moved into '+v.map.sites[p.home].label+'.',p.id,p.home);
       }
-      note(
-        v,
-        birth
-          ? name(p) + ' was born at ' + v.map.sites[p.home].label + '.'
-          : name(p) + ' moved into ' + v.map.sites[p.home].label + '.',
-        p.id,
-        p.home,
-      );
     }
     employ(v);
     tendHouses(v);
@@ -1739,6 +1953,15 @@ const Village = ((land) => {
       delete v.electionDue;
       startPoll(v);
     }
+    // Come back another summer if the green is already booked.
+    if (!v.gathering && v.tick%yearLength===quarter+12 && yearAt(v.tick)%19===8) {
+      gather(v,'State visit',null,0);
+      const {title,court,rank}=delegation(v);
+      const arrival=['brought news from a neighbouring town','presented a gift of grain',
+        'received a salute from the villagers','waved beneath the royal colours'][rank];
+      if (rank===1) v.food=Math.min(150,v.food+6);
+      note(v,title+' and '+(court.length-1)+' '+(court.length===2?'attendant':'attendants')+' '+arrival+' at the '+v.map.sites[0].label+'.',0,0);
+    }
     if (v.poll) conductPoll(v);
     if (v.tradition && !v.revival) reviveDance(v);
     for (const p of v.people) {
@@ -1774,10 +1997,8 @@ const Village = ((land) => {
       if (p.arrive <= v.tick && p.job && p.to === p.job) v.food = Math.min(150, v.food + 0.0056);
     }
     if (v.project) {
-      const builders = v.people.filter(
-        (p) => p.arrive <= v.tick && p.to === v.project.id && p.age >= 16 && p.age < 65,
-      );
-      v.project.work += builders.length;
+      const crew=builders(v);
+      v.project.work += crew.length;
       if (v.project.work >= buildWork) {
         const id = v.project.id;
         const before = parish(v);
@@ -1787,11 +2008,12 @@ const Village = ((land) => {
           'A new bell rang out from the tower of St Anne’s.' :
           'The neighbours extended the nave of St Anne’s.', 0, v.map.church);
         if (v.map.sites[id].type === 'Cottage') tendHouses(v);
-        note(v, 'The village finished ' + v.map.sites[id].label + '.', builders[0].id, id);
+        note(v, 'The village finished ' + v.map.sites[id].label + '.', crew[0].id, id);
         v.project = null;
         employ(v);
       }
     }
+    weatherWork(v);
     if (v.tick % quarter === 0) season(v);
     if (!v.map.square && v.people.length>=50) {
       openSquare(v,v.tick);
@@ -2071,7 +2293,13 @@ const Village = ((land) => {
       z += (Math.cos(p.id*2.4)*width*(1-lane)+nz*offset*lane)*distance;
     }
     const friend=playmate(v,p);
-    if (friend) {
+    const snow=snowball(v,p,t);
+    if(snow) {
+      const f=ease(Math.min(1,snow.age,p.until-t));
+      x+=(snow.sign*1.31-x)*f;
+      z+=(0.23*Math.cos(snow.age*2)-z)*f;
+      angle=-snow.sign*Math.PI/2; moving=f<1;
+    } else if (friend) {
       const start=Math.max(p.arrive,friend.arrive);
       const mix=Math.min(1,Math.max(0,t-start),Math.max(0,p.until-t));
       const phase=(t-start)*2.31+(p.id<friend.id?0:Math.PI);
@@ -2121,11 +2349,11 @@ const Village = ((land) => {
         // opening instead of cutting across the other dancers or vows.
         const guest=()=>{
           const phase=2*Math.PI*index/ids.length+age*0.69;
-          const dest=v.poll ? pollSpot(index,ids.length) :
+          const dest=v.poll || reception(v) ? pollSpot(index,ids.length) :
             founding(v) ? festivalSpot(index,ids.length,age) :
             wedding(v)?weddingSpot(v,p,t):
               {x:0.66*Math.sin(phase),z:0.66*Math.cos(phase)};
-          if ((wedding(v) && layout.left>22) || v.poll) {
+          if ((wedding(v) && layout.left>22) || v.poll || reception(v)) {
             const join=ease(Math.min(elapsed+1.75,age)/2.65);
             // Follow the rim to the near side of the group before turning
             // in. Let people settle a little either side of their opening.
@@ -2188,10 +2416,10 @@ const Village = ((land) => {
           } else spectator=!moving;
         }
         angle=Math.atan2(dest.x-x,dest.z-z);
-        const joining=(v.poll || wedding(v)) && !tableTime;
+        const joining=(v.poll || reception(v) || wedding(v)) && !tableTime;
         const blend=(joining || elapsed>=0 ? 1 : enter)*depart*ease(age/1.6);
         x+=(dest.x-x)*blend; z+=(dest.z-z)*blend;
-      } else if ((wedding(v) || v.poll) && p.exit==null) {
+      } else if ((wedding(v) || v.poll || reception(v)) && p.exit==null) {
         // This trip isn't joining the event. Both through traffic and
         // callers to the closed market keep outside the last row.
         const r=v.poll ? 3.94 : 3.74;
@@ -2286,11 +2514,12 @@ const Village = ((land) => {
     visitor, parish, mounted, saddle, mountPose, smithing, hallSession, atHall,
     delivery, marketTask,
     innSeat, sitAt, interaction,
-    ballot, tally, pollLength, founding, festivalLength, danceRings, danceStep, danceFigure, vows, weddingPhase, weddingSpot, green, chairAt,
+    reception, delegation, procession, ballot, tally, pollLength, founding, festivalLength, danceRings, danceStep, danceFigure, vows, weddingPhase, weddingSpot, green, chairAt,
     newlywed,
     seasons,
-    weather, seasonAt,
-    yearAt, yearLength, quarter, buildWork, stoneWear,
+    weather, forecast, damage, repairing, swim, snowball, seasonAt,
+    mentor, apprentice, masculine, waiting, pregnancy, carrier,
+    construction, builders, workSpot, yearAt, yearLength, quarter, buildWork, stoneWear,
     create,
     founders,
     kin,

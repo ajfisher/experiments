@@ -85,10 +85,27 @@ saving. The filename includes the village, season and year. The picture
 stays on your device.
 
 Select the village name for the food stores, capacity, seed and landscape
-picker. Starting a new village replaces the local autosave. Keep a share code
-first if you want to return.
+picker. Starting a new village replaces the local autosave. Choose **Share → Save file** first to keep a copy with the full journal.
 
 ## Village life
+
+A builder’s work advances a site through ten stages. Watch the frame,
+rafters and roof go up, or see neighbours set fence posts around a new
+field. Choose **Look inside** on a completed building to see a furnished
+ground floor. Two people can use the work surfaces at a time. **Step
+outside** closes the cutaway.
+
+A specialist aged 57 or older can take a younger farmer as an apprentice.
+Their own children and friends get first consideration. The apprentice
+visits the workshop between errands and takes over when the mentor
+retires at 65. Their cards link to each other while they train.
+
+Watch for visiting dignitaries on the green. Mayors and noble households
+arrive with their own colours and attendants, then leave again. The
+chronicle records the visit. Summer heat brings swimmers to the water and
+snow brings children out to play. Rare storms, blizzards and heatwaves can
+damage homes or fields. Neighbours clear the debris and make repairs on
+their own.
 
 At 1×, seasons last 75 seconds and a year takes five minutes. At 5× a
 year takes a minute, at 10× it takes 30 seconds and at 50× it takes six
@@ -138,7 +155,10 @@ others darken with moss. Vines spread up the walls as the years pass. Select a
 cottage to see its construction, additions and most recent renovation.
 Earlier saves have no record of past alterations or the dates of later builds.
 
-Infants stay home until age three. Households keep a family record separate
+Babies sleep in cradles and sometimes go out in a parent’s arms.
+Toddlers stay indoors until three. A household reserves a bed for three
+seasons during a pregnancy or while preparing to adopt. New adoptions
+appear in family records and the chronicle. Households keep a family record separate
 from recent social encounters. Close adult friends may marry. New births record both parents, each aged 20 to 43 and within ten years
 of one another. Couples wait at least two years between births. A single
 adult without dependants may move to make room. Expand the tree to see
@@ -219,6 +239,14 @@ and `make check-gallery` at the repository root with Chrome and Playwright.
 Check the collection preview and its image descriptions in `gallery/index.html`.
 
 ## Sharing a village
+
+**Share → Save file** downloads a Hearthvale JSON file containing the
+simulation, favourites and all available chronicle pages, including
+departed residents. **Open file** lets you inspect it paused without
+replacing the local save. Choose **Keep on this device** and confirm to
+replace that village and its history. A file made from a short share link
+can only include the history available during that visit. The file limit
+is 32 MiB.
 
 Open Share to capture a snapshot. The hosted link carries a versioned,
 DEFLATE-compressed fragment. The terrain and paths regenerate from the seed.

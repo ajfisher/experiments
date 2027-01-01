@@ -55,7 +55,7 @@ class Chronicle {
       if (p.died) add(p.died, sim.name(p) + ' died aged ' + p.age + '.', p.id, null, 'register');
       const year = sim.yearAt(p.died ?? v.tick) - p.age;
       if (p.parents.length && year > 0 && year < sim.yearAt(this.firstEntry))
-        add((year-1)*Chronicle.yearLength, sim.name(p) + ' was born in Year ' + year + '.', p.id, null, 'birth');
+        add((year-1)*Chronicle.yearLength, sim.name(p) + (p.adopted?' joined the family by adoption in Year ':' was born in Year ') + year + '.', p.id, null, 'birth');
     }
     for (const year of this.dirty) this.chapters.get(year).rows.sort((a,b) => a[0] - b[0]);
   }
@@ -145,6 +145,55 @@ class Chronicle {
       start = year+10;
     }
     return result;
+  }
+  // A file carries the journal the player actually has, including the
+  // provenance of reconstructed years on older saves and shared visits.
+  static fileLimit=32*1024*1024;
+  file(v,favourites) {
+    const codec=typeof module==='undefined'?Share:require('./share');
+    return JSON.stringify({format:'Hearthvale',version:1,snapshot:codec.pack(v),
+      chapters:[...this.chapters.values()],favourites:[...favourites]});
+  }
+  static restore(text) {
+    const codec=typeof module==='undefined'?Share:require('./share');
+    const sim=typeof module==='undefined'?Village:require('./village');
+    const check=ok=>{if (!ok) throw Error('Invalid Hearthvale file');};
+    check(typeof text==='string' && text.length<=Chronicle.fileLimit);
+    const {format,version,snapshot,chapters,favourites}=JSON.parse(text);
+    check(format==='Hearthvale' && version===1);
+    const v=codec.unpack(snapshot), village=[v.map.seed,v.map.kind,v.map.revision].join('/');
+    const ref=id=>Number.isInteger(id) && id>=0 && id<v.next;
+    const index=(list,i)=>Number.isInteger(i) && i>=0 && i<list.length;
+    check(Array.isArray(favourites) && favourites.every(id=>Number.isInteger(id) && id && ref(Math.abs(id))));
+    check(Array.isArray(chapters) && chapters.length>0);
+    const years=new Set(), ids=new Set(v.people.map(p=>p.id));
+    const saved=chapters.map(page=>{
+      const {year,yearLength,rows,people}=page;
+      check(page.village===village && yearLength===Chronicle.yearLength &&
+        Number.isInteger(year) && year>=1 && year<=Chronicle.decade(v.tick) && !years.has(year));
+      years.add(year);
+      const date=t=>Number.isInteger(t) && t>=0 && t<=v.tick && Chronicle.decade(t)===year;
+      check(Array.isArray(rows) && rows.every((e,i)=>Array.isArray(e) && [3,5,6].includes(e.length) &&
+        date(e[0]) && (!i || rows[i-1][0]<=e[0]) && typeof e[1]==='string' && e[1].length<180 &&
+        ref(e[2]) && (e.length===3 || ((e[3]===null || index(v.map.sites,e[3])) && ref(e[4]))) &&
+        (e.length<6 || ['deed','keeper','vacant','register','birth'].includes(e[5]))));
+      check(Array.isArray(people));
+      for (const p of people) {
+        check(p && Object.keys(p).every(k=>['id','first','last','home','age','trade','trait','partner','parents','died','left','adopted'].includes(k)) &&
+          ref(p.id) && p.id && !ids.has(p.id) && index(sim.first,p.first) && index(sim.last,p.last) &&
+          Number.isInteger(p.age) && p.age>=0 && p.age<=91 && index(sim.traits,p.trait) &&
+          v.built.includes(p.home) && v.map.sites[p.home].type==='Cottage' && v.built.includes(p.trade) &&
+          ref(p.partner) && p.partner!==p.id && Array.isArray(p.parents) && p.parents.length<=2 &&
+          p.parents.every(n=>ref(n) && n && n!==p.id) && (p.adopted===undefined || p.adopted===true) &&
+          ((p.died===undefined && date(p.left)) || (p.left===undefined && date(p.died))));
+        ids.add(p.id);
+      }
+      return {village,yearLength,year,rows,people};
+    });
+    const archive=new Chronicle(v,saved);
+    archive.replace=true;
+    archive.dirty=new Set(archive.chapters.keys());
+    return {v,archive,favourites};
   }
   static open() {
     return new Promise((resolve, reject) => {

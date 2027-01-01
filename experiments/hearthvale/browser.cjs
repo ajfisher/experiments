@@ -194,6 +194,42 @@ async function run() {
       await shot('busy-town');
       return;
     }
+    if (process.argv.includes('--files')) {
+      const V=require('./src/village'), Chronicle=require('./src/chronicle');
+      const world=V.create(183,2), book=world.archive=new Chronicle(world);
+      while (world.tick<26*V.yearLength) V.step(world);
+      await visit(origin+'/');
+      await click('#pause');
+      await click('#share');
+      const local=()=>page.evaluate(()=>localStorage.getItem('hearthvale-v1'));
+      const before=await local();
+      assert.ok(before);
+      const upload=buffer=>page.setInputFiles('#filePicker',{name:'village.json',mimeType:'application/json',buffer});
+      await upload(Buffer.from('{}'));
+      await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Could not open'));
+      await upload(Buffer.from(book.file(world,[-1])));
+      await page.waitForFunction(()=>document.querySelector('#year').textContent==='Year 27');
+      assert.equal(await local(),before);
+      await click('#share');
+      const download=page.waitForEvent('download');
+      await click('#saveFile');
+      const copy=Chronicle.restore(fs.readFileSync(await (await download).path(),'utf8'));
+      assert.deepEqual(copy.archive.chapters,book.chapters);
+      assert.deepEqual(copy.favourites,[-1]);
+      page.once('dialog',d=>d.dismiss());
+      await click('#keepFile');
+      assert.equal(await local(),before);
+      page.once('dialog',d=>d.accept());
+      await click('#keepFile');
+      await page.waitForSelector('#keepFile',{state:'detached'});
+      assert.equal(await local(),Share.pack(world));
+      await visit(origin);
+      await click('#news');
+      await click('#years');
+      assert.match(await page.innerText('#decades'),/Years 1–10/);
+      await shot('restored-archive');
+      return;
+    }
     if (process.argv.includes('--memories')) {
       const V=require('./src/village'), world=V.create(1729,0);
       const first=world.people[0], home=first.home;

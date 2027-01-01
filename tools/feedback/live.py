@@ -19,7 +19,33 @@ def digest(data):
 # changing any live bindings. Keep the existing camera and frame loop.
 HOOK = b"""
   // Read the active village at capture time, including visits and live updates.
-  // Return only map identifiers and the clock, never the village or its save.
+  // Pack synchronously, before compression yields or the next tick runs.
+  const replayAnimals=['fox','deer','bear','rabbit','horse','cow','sheep'];
+  window.previewReplay = () => {
+    const subject=selection?.animal ? -1-replayAnimals.indexOf(selection.animal) : selection?.person||0;
+    const place=selection?.inside ? -2-selection.site : selection?.site??-1;
+    const pose=[...view.previewPose(),fraction,clock,subject,place,selection?.market?2:+following];
+    return Share.encode(v).then(shareCode=>({shareCode,view:pose}));
+  };
+  if (replayView) {
+    const [,,,,,,sub,at,id,place,track]=replayView;
+    fraction=sub;
+    clock=at;
+    v.archive=archive;
+    const animal=replayAnimals[-id-1];
+    if (animal) {
+      view.previewPose(replayView,v,animal);
+      open('animals',{animal});
+      following=!!track;
+      refresh(true);
+    } else if (id && V.person(v,id)) {
+      inspect(id);
+      following=!!track;
+      refresh(true);
+    } else if (place < -1 && v.map.sites[-place-2]) open('site',{site:-place-2,inside:true});
+    else if (v.map.sites[place]) open('site',{site:place,market:track===2});
+    view.previewPose(replayView,v,animal);
+  }
   window.previewVillage = () => ({
     seed: String(v.map.seed),
     landscape: Land.kinds[v.map.kind],
@@ -45,6 +71,38 @@ HOOK = b"""
 """
 
 
+REPLAY = b"""
+  let replayView;
+  if (/^#replay[.][a-f0-9]{12}$/.test(location.hash)) {
+    try {
+      const response=await fetch('/_feedback/replay/'+location.hash.slice(8), {
+        headers:{'X-Playtest':'hearthvale'},cache:'no-store'
+      });
+      if (!response.ok) throw Error();
+      const data=await response.json();
+      v=await Share.decode(data.shareCode);
+      replayView=data.view;
+      shared=paused=true;
+    } catch {
+      $('loading').textContent='This local replay could not be opened.';
+      return;
+    }
+  } else if (location.hash) {
+"""
+POSE = b"""
+  function previewPose(data, world, animal) {
+    if (!data) return [...center.toArray(),radius,angle,tilt];
+    if (world!==village) sync(world);
+    if (data[10]===1 && data[8]) focus=animal || data[8];
+    target.fromArray(data);
+    center.copy(target);
+    zoom=radius=data[3];
+    yaw=angle=data[4];
+    pitch=tilt=data[5];
+  }
+  return { previewPose, render, picture,"""
+
+
 def bundle(project, html, overlay):
     fallback = Bundle(html, digest(html + overlay.encode()))
     if project != 'hearthvale':
@@ -66,7 +124,10 @@ def bundle(project, html, overlay):
     code = engine + code
     # Materials are allocated by the renderer and cannot be replaced in place.
     materials = code.split(b'const Landscape =', 1)[-1].split(b'function distance(', 1)[0]
-    shell = digest(prefix + head + tail + materials + overlay.encode() + HOOK)
+    shell = digest(prefix + head + tail + materials + overlay.encode() + HOOK + REPLAY + POSE)
+    if html.count(b'  if (location.hash) {') != 1 or html.count(b'  return { render, picture,') != 1:
+        return fallback
+    html = html.replace(b'  if (location.hash) {', REPLAY).replace(b'  return { render, picture,', POSE)
     version = '.'.join((shell, digest(code), digest(styles)))
     modules = (code + b'\nexport {Land,Village,Models,Landscape,Share};\nexport const styles='
                + json.dumps(styles.decode()).encode() + b';\n')

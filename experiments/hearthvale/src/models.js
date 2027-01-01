@@ -1521,19 +1521,62 @@ const Models = (() => {
     group.add(hinge);
     group.userData.entrance={door:-0.36,front:1,hinge};
   }
+  // Batch completed parts, leaving only the latest lift free to settle.
+  function raising(b,group,s,map,mat) {
+    const {step,w,d,paddock}=group.userData.sitePlan;
+    const lift=new Batch(mat);
+    const part=n=>n===step ? lift : b;
+    for (let j=0;j<10-step;j++)
+      b.box(j%2?lightWood:timber,-w*0.66,0.096+Math.floor(j/2)*0.088,d+0.12+j%2*0.12,
+        Math.min(0.91,w),0.084,0.104,0,j*0.014);
+    if (paddock) {
+      for(let i=0;i<=step;i++) {
+        const side=i<5?-1:1, z=-d+(i%5)*d/2;
+        const pos=Land.box(s,0,0,side*w,z);
+        const y=map.ground(pos.x,pos.z)-map.ground(s.x,s.z);
+        part(i).pole(timber,side*w,y+0.31,z,0.061,0.79);
+        if (i%5) for(const h of [0.22,0.53]) part(i).box(lightWood,side*w,y+h,z-d/4,0.058,0.081,d/2);
+      }
+    } else {
+      const tower=s.type==='Windmill', h=tower?3.4:s.terrace?2.57:s.type==='Town hall'?2.24:1.52;
+      const rise=tower?0.72:1.02;
+      for (let i=0;i<8;i++) for(const side of [-1,1])
+        part(0).box(i%3?stone:0xb2a18f,(i-3.5)*w/4,0.072,side*d,w/4-0.012,0.26,0.23);
+      for (const side of [-1,1]) {
+        b.box(stone,side*w,0.07,0,0.21,0.26,2*d);
+        if(step>=1) part(1).box(timber,0,0.23,side*d,w*2+0.18,0.11,0.13);
+        if(step>=2) for (const u of [-w,-0.38,0.38,w])
+          part(2).box(timber,u,h/2+0.092,side*d,0.11,h-0.14,0.13);
+        if(step>=3) for(const j of [-1,1]) part(3).beam(lightWood,[w*j,h-0.63,side*d],
+          [j*0.38,h,side*d],0.09);
+        if(step>=4) {
+          part(4).box(timber,0,h,side*d,2*w+0.21,0.12,0.13);
+          part(4).box(timber,side*w,h,0,0.12,0.12,2*d);
+        }
+        if(step>=5) {
+          part(5).box(0xdfc397,side*w,h/2,0,0.082,h,2*d);
+          part(5).box(0xe3cdab,side*(w+0.38)/2,h/2,d,w-0.48,h,0.082);
+        }
+        if(step>=6) for(let j=-2;j<=2;j++) part(6).beam(lightWood,
+          [0,h+rise,j*d/2],[side*(w+0.14),h-0.12,j*d/2],0.082);
+        if(step>=8) for(let i=0;i<(step===9?8:4);i++) {
+          const f=(i+0.5)/8;
+          part(i<4?8:9).box(i%2?0xbe883f:0xc29247,side*w*f,h+rise*(1-f)+0.06,0,
+            Math.hypot(w,rise)/8+0.03,0.09,2*d+0.16,0,0,-side*Math.atan2(rise,w));
+        }
+      }
+      if(step>=7) part(7).box(timber,0,h+rise,0,0.15,0.14,2*d+0.33);
+    }
+    group.userData.lift=lift.mesh();
+    group.add(group.userData.lift);
+  }
   function site(s, mat, map, progress, house, wear, grave, keeper, stock, vacancy, joined) {
     const group = new T.Group(),
       b = new Batch(mat);
     const roll = Land.random(map.seed + s.id * 7887);
     if (progress != null) {
-      b.box(stone, 0, 0.03, 0, 2.35, 0.27, 2.15);
-      for (const sign of [-1, 1]) {
-        for (const j of [-1, 1]) b.box(timber, sign * 1.11, 0.76, j * 1, 0.12, 1.57, 0.12);
-        b.box(lightWood, 0, 1.5, sign * 1, 2.3, 0.11, 0.11);
-        if (progress > 0) b.box(timber, sign * 1.11, 1.5, 0, 0.11, 0.11, 2.18);
-        if (progress > 1)
-          for (const j of [-1, 0, 1]) b.beam(lightWood, [0, 2.49, j], [sign * 1.16, 1.5, j], 0.09);
-      }
+      group.userData.sitePlan=progress;
+      raising(b,group,s,map,mat);
     } else if (s.terrace) rowHouse(b,s,group,mat,house,joined);
     else if (s.type === 'Windmill') {
       group.userData.sails = mill(b, mat, s.rotor);
@@ -1598,10 +1641,7 @@ const Models = (() => {
       role === 'Forester' ? 'hood' : role === 'Farmer' && roll() < 0.4 ? 'straw' :
         ['cap', 'hood', 'bare', 'linen', 'bare', 'band', 'bonnet'][dress.headwear];
     const apron = role === 'Brewer' ? 0x8a582c : role === 'Baker' || role === 'Miller' ? 0xf1e0bf : role === 'Smith' ? 0x694433 : 0;
-    const masculine =
-      'Ansel Auden Basil Bram Cedric Edric Edwin Elwin Emmet Ewan Felix Finn Giles Hal Hugh Ivo Kit Leo Ned Oren Oswin Otto Pip Robin Rowan Silas Tom Winn Alfred Alwin Arthur Benedict Ben Clem Colin David Edmund George Gilbert Godric Guy Henry Hughie Jasper John Julian Matthew Miles Nicholas Peter Philip Ralph Robert Roger Simon Walter William'
-        .split(' ')
-        .includes(Village.first[p.first]);
+    const masculine = Village.masculine(p);
     const features=Land.random(Math.imul(35419,p.id+47));
     const beard = masculine && p.age >= 20 ? Math.floor(features()*5) : 0;
     const hairStyle=Math.floor(features()*6);
@@ -2080,6 +2120,54 @@ const Models = (() => {
     };
     return g;
   }
+  function swaddle(p,material,crib=false) {
+    const b=new Batch(material), cream=0xffedc5, wool=tunics[p.id%tunics.length];
+    const face=skin[p.first%4];
+    b.orb(wool,0,0,0,0.156,0.076,0.077);
+    b.orb(cream,0,0.037,0,0.132,0.054,0.066);
+    b.orb(cream,0.117,0.047,0,0.092,0.093,0.095);
+    b.orb(face,0.122,0.083,0.027,0.075,0.073,0.074);
+    for (const side of [-1,1]) {
+      b.orb(dark,0.131+side*0.025,0.133,0.08,0.012,0.005,0.007);
+      b.box(wool,-0.013,0.046,0.038,0.053,0.077,0.092,0,0,side*0.73);
+    }
+    if(crib) {
+      b.box(0xb27a44,0,-0.071,0,0.467,0.054,0.257);
+      for(const side of [-1,1]) {
+        b.box(lightWood,0,0.006,side*0.126,0.46,0.143,0.032);
+        b.box(timber,side*0.23,-0.046,0,0.037,0.328,0.282);
+        b.box(lightWood,side*0.23,-0.22,0,0.068,0.046,0.347);
+      }
+    }
+    return b.mesh();
+  }
+  function care(g,p,amount,child,mat,clock) {
+    const data=g.userData;
+    if (amount && !data.bump) {
+      const b=new Batch(mat);
+      b.orb(look(p,'',data.season,data.mayor).robe,0,0,0,0.14,0.142,0.148);
+      data.bump=b.mesh();
+      data.pelvis.add(data.bump);
+    }
+    if(data.bump) {
+      data.bump.visible=!!amount;
+      data.bump.position.set(0,0.096,0.047+0.036*amount);
+      data.bump.scale.set(0.68+0.32*amount,0.47+0.53*amount,0.16+0.84*amount);
+    }
+    if(child && data.bundle?.userData.id!==child.id) {
+      if(data.bundle) {g.remove(data.bundle);data.bundle.geometry.dispose();}
+      data.bundle=swaddle(child,mat);
+      data.bundle.userData.id=child.id;
+      g.add(data.bundle);
+    }
+    if(data.bundle) data.bundle.visible=!!child;
+    if(child) {
+      const y=0.572+0.013*sin(clock*3.24);
+      data.bundle.position.set(0,y,0.202);
+      data.bundle.rotation.z=0.18;
+      for(const side of [-1,1]) Trades.grip(g,side,new T.Vector3(side*0.114,y-0.029,0.234));
+    }
+  }
   function animate(g, p, time, mode) {
     const { height, width, limbs, head, spine, pelvis, neck, hoe, rod, skirt } = g.userData;
     const { moving, casting, gathering, mourning, working, chatting } = mode;
@@ -2135,7 +2223,7 @@ const Models = (() => {
     const cheer=applause && (p.id%3===0 || (p.trait===0 && p.id%2===1));
     const clap=applause && !cheer;
     const rhythm=time*(12+0.87*(p.id%6))+p.id*2.4;
-    if (oath) spine.rotation.x=0.025-0.065*applause;
+    if (oath) spine.rotation.x=mode.salute ? applause*0.53 : 0.025-0.065*applause;
     spine.scale.y = 1 + 0.011 * sin(time * 2.7 + p.id);
     spine.rotation.y = walk ? -stride * 0.204 : dance ? sway * 0.32 : working ? -0.28 * pull : 0;
     spine.rotation.z = dance ? 0.157 * sway : walk ? -0.087*weight : lean;
@@ -2240,6 +2328,8 @@ const Models = (() => {
         shoulder.rotation.z=side*0.26;
         shoulder.rotation.x=side===1 ? -1.72 : -0.08;
         elbow.rotation.x=-0.84;
+      } else if (mode.salute) {
+        shoulder.rotation.x=-applause*0.54;
       } else if (cheer && (p.id%4===0 || side===(p.id%2 ? 1 : -1))) {
         const wave=sin(rhythm*0.37+side*0.58);
         shoulder.rotation.z+=side*applause*(0.24+wave*0.16);
@@ -2391,6 +2481,17 @@ const Models = (() => {
       wrist.rotation.x=!free ? 0 : walk ? 0.13*sin(phase-0.73)*side :
         dance ? 0.3*cos(beat-0.5)*side : chatting ? 0.26*sin(beat+side) : 0.055;
       wrist.rotation.z=free ? -side*(0.097+0.062*sin(beat*0.7)) : 0;
+      if(mode.swim) {
+        const a=mode.swim.age*4+side*PI/2;
+        shoulder.rotation.x=-1.35+0.92*cos(a);
+        shoulder.rotation.z=side*(0.82+0.43*sin(a));
+        elbow.rotation.x=-0.77;
+        hip.rotation.x=0.32*sin(a);
+      } else if(mode.snow && side>0) {
+        const f=mode.snow.phase;
+        shoulder.rotation.x=f<0.84?-2.85*f/0.84:-2.85*Math.max(0,1-(f-0.84)/0.73);
+        elbow.rotation.x=f<0.84?-1.23:-0.26;
+      }
       wrist.rotation.y=free && chatting ? side*(0.61+0.29*sway) : 0;
     }
     if (clap) {
@@ -2421,6 +2522,10 @@ const Models = (() => {
       }
     }
     Trades.animate(g,p,time,mode);
+    if (mode.indoor && !moving && !working) {
+      for (const side of [-1,1]) Trades.grip(g,side,new T.Vector3(side*0.117,
+        0.515+0.071*sin(time*3.75+side),0.26+0.06*cos(time*3.75)));
+    }
     if (paper.visible) {
       // Drive the slip from the palm, even on the way round the chest.
       // Once released it tips down through the assigned slot.
@@ -2500,5 +2605,5 @@ const Models = (() => {
     pair(left,right);
     if (both) pair(-left,-right);
   }
-  return { joinHands, flutter, Batch, fishingBoat, picnic, horse, fence, feast, ballotBox, maypole, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
+  return { swaddle, care, joinHands, flutter, Batch, fishingBoat, picnic, horse, fence, feast, ballotBox, maypole, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();

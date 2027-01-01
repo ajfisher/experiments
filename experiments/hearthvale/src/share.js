@@ -35,6 +35,8 @@ const Share = ((land, sim) => {
       [sim.yearLength, v.gathering ? v.occasionStart ?? v.tick : null,
         v.tradition ?? null, v.revival ?? false,
         v.people.filter(p=>p.intent).map(p=>[p.id,p.intent])],
+      [v.repairs||[], v.expecting||[],
+        [...v.people,...v.graves,...(v.register||[])].filter(p=>p.adopted).map(p=>p.id),v.apprentices||[]],
     ]);
   }
   function check(ok) {
@@ -44,7 +46,7 @@ const Share = ((land, sim) => {
     check(typeof data === 'string' && data.length <= 32000);
     const state = JSON.parse(data),
       legacy = state.length === 10, oldClock = state.length < 18;
-    check(Array.isArray(state) && (legacy || [12, 13, 14, 15, 16, 17, 18].includes(state.length)));
+    check(Array.isArray(state) && (legacy || [12, 13, 14, 15, 16, 17, 18, 19].includes(state.length)));
     const [
       seed,
       kind,
@@ -229,7 +231,7 @@ const Share = ((land, sim) => {
     if (gathering !== null) {
       check(Array.isArray(gathering) && gathering.length === 5);
       const [occasion, id, where, end, guests] = gathering;
-      const festival=sim.founding(v) || !!v.poll;
+      const festival=sim.founding(v) || sim.reception(v) || !!v.poll;
       check(
         (festival ? id===0 && where===0 :
           ['Celebrating the wedding of', 'Welcoming', 'Remembering', 'Dancing with', 'Feasting with'].includes(occasion) &&
@@ -338,6 +340,47 @@ const Share = ((land, sim) => {
         const p=sim.person(v,entry[0]);
         check(p && !p.intent);
         p.intent=entry[1];
+      }
+    }
+    if (state.length>18) {
+      const extra=state[18];
+      check(Array.isArray(extra) && [1,3,4].includes(extra.length));
+      const [repairs]=extra;
+      check(Array.isArray(repairs) && repairs.length<=map.sites.length &&
+        repairs.every(r=>Array.isArray(r) && r.length===2 && built.includes(r[0]) &&
+          ['Field','Cottage'].includes(map.sites[r[0]].type) && int(r[1],13)) &&
+        new Set(repairs.map(r=>r[0])).size===repairs.length);
+      v.repairs=repairs;
+      const [,expecting=[],adopted=[],apprentices=[]]=extra;
+      check(Array.isArray(apprentices) && apprentices.length<=rows.length/2);
+      const assigned=new Set();
+      for (const pair of apprentices) {
+        check(Array.isArray(pair) && pair.length===4);
+        const [teacher,pupil,job,since]=pair;
+        const a=sim.person(v,teacher), b=sim.person(v,pupil);
+        check(a && b && !assigned.has(teacher) && !assigned.has(pupil) &&
+          a.job===job && a.age>=57 && a.age<65 && sim.role(v,a)!=='Farmer' &&
+          sim.role(v,b)==='Farmer' && b.age<45 && int(since,tick));
+        assigned.add(teacher); assigned.add(pupil);
+      }
+      v.apprentices=apprentices;
+      const parents=new Set();
+      check(Array.isArray(expecting) && expecting.length<=3);
+      for (const row of expecting) {
+        check(Array.isArray(row) && row.length===3);
+        const [a,b,due]=row;
+        const p=sim.person(v,a), q=sim.person(v,b);
+        check(a!==b && p && q && p.partner===b && q.partner===a && !parents.has(a) && !parents.has(b) &&
+          p.age>=20 && q.age>=20 && p.age<=43 && q.age<=43 && due%sim.quarter===0 &&
+          int(due,tick+3*sim.quarter,tick+1));
+        parents.add(a); parents.add(b);
+      }
+      v.expecting=expecting;
+      check(Array.isArray(adopted) && adopted.length<=rows.length+graves.length+register.length);
+      for (const id of adopted) {
+        const child=sim.relative(v,id);
+        check(child && child.parents.length===2);
+        child.adopted=true;
       }
     }
     sim.restoreMill(v);

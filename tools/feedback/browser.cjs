@@ -14,7 +14,8 @@ async function run() {
   });
   try {
     const errors = [];
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
     page.setDefaultTimeout(5000);
     page.on('pageerror', (error) => {
       console.error(error);
@@ -28,7 +29,7 @@ async function run() {
     const hearthvale = project === 'hearthvale';
     if (hearthvale) {
       for (const file of ['dist/hearthvale/index.html', 'exports/Hearthvale.html']) {
-        if (fs.existsSync(file)) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\/_feedback\/|previewFrame|previewVillage/);
+        if (fs.existsSync(file)) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\/_feedback\/|previewFrame|previewVillage|previewReplay|previewPose/);
       }
     }
     const overlay = page.locator('aside:has(#launch)');
@@ -62,6 +63,9 @@ async function run() {
         while (visit.tick<75) Village.step(visit);
         await page.goto(url.slice(0,-1)+await Share.encode(visit));
         await page.waitForSelector('#loading',{state:'hidden'});
+        await page.click('#places');
+        await page.click('[data-place="'+visit.people[0].home+'"]');
+        await page.click('#room');
         await click('#queue');
       }
       await overlay.getByText('Reopen', { exact: true }).click();
@@ -77,6 +81,12 @@ async function run() {
       assert.equal(await filter.inputValue(), 'done');
       await filter.selectOption('open');
       await overlay.locator('article[data-state=queued]').filter({ hasText: 'A follow-up' }).waitFor();
+      if (hearthvale) {
+        await page.goto(await overlay.getByText('Replay village').evaluate(a=>a.href));
+        await page.waitForSelector('#loading',{state:'hidden'});
+        assert.equal(await page.innerText('#room'),'Step outside');
+        assert.equal(await page.evaluate(()=>window.previewVillage().tick),'75');
+      }
       assert.deepEqual(errors, []);
       return;
     }
@@ -133,8 +143,24 @@ async function run() {
       assert.match(await overlay.locator('#items').innerText(), /A villager walks west/);
       if (hearthvale) {
         const saved = page.waitForEvent('download');
-        await click('article a');
+        await click('article a[href="#"]');
         assert.ok(fs.statSync(await (await saved).path()).size > 30000);
+        const link = overlay.getByText('Replay village');
+        const stored = await page.evaluate(()=>localStorage.getItem('hearthvale-v1'));
+        const snapshot = await page.evaluate(()=>window.previewReplay());
+        const second = await context.newPage();
+        second.setDefaultTimeout(5000);
+        try {
+          await second.goto(await link.evaluate(a=>a.href));
+          await second.waitForSelector('#loading',{state:'hidden'});
+          const reopened = await second.evaluate(()=>window.previewReplay());
+          assert.equal(reopened.shareCode,snapshot.shareCode);
+          assert.deepEqual(reopened.view.slice(6),snapshot.view.slice(6));
+          assert.equal(await second.innerText('#follow'),'Stop following');
+          assert.equal(await second.getAttribute('#pause','aria-label'),'Play');
+        } finally { await second.close(); }
+        assert.equal(await page.evaluate(()=>localStorage.getItem('hearthvale-v1')),stored);
+        console.log('Verified paused local replay and untouched autosave.');
         const version = await page.locator('script[data-version]').getAttribute('data-version');
         const [shell, engine, style] = version.split('.');
         assert.ok(engine && style);

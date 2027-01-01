@@ -32,17 +32,39 @@ function valleyView(canvas, onPick, onPan, onMove) {
   // Reuse one light particle field for drifting leaves and winter flurries.
   const weather = new T.BufferGeometry(),
     rng = Land.random(2971);
-  const flakes = new Float32Array(2400 * 3);
+  const flakes = new Float32Array(3000 * 3);
   const source = Float32Array.from(flakes, () => rng());
   weather.setAttribute('position', new T.BufferAttribute(flakes, 3));
   const drift = new T.Points(weather, new T.PointsMaterial({ transparent: true, depthWrite: false }));
   drift.frustumCulled = false;
   scene.add(drift);
   const ramp = (a, b, t) => T.MathUtils.smoothstep(t, a, b);
-  function seasonsEffect(t, clock, cold, wind) {
+  const drops=new Float32Array(6*3000);
+  const shower=new T.LineSegments(new T.BufferGeometry(),
+    new T.LineBasicMaterial({color:0xd6e2ef,transparent:true,depthWrite:false}));
+  shower.geometry.setAttribute('position',new T.BufferAttribute(drops,3));
+  shower.frustumCulled=false;
+  scene.add(shower);
+  function seasonsEffect(t, clock, cold, wind, spell) {
+    const rain=spell.wet?spell.strength:0;
+    shower.visible=rain>0;
+    if (rain) {
+      const n=spell.storm?3000:1650;
+      for (let i=0;i<n;i++) {
+        const f=(source[(3*i+1)%source.length]+clock*0.86)%1;
+        const x=center.x+(source[3*i%source.length]-0.5)*42+wind.x*f;
+        const z=center.z+(source[(3*i+2)%source.length]-0.5)*42+wind.z*f;
+        const y=(1-f)*14, j=6*i;
+        drops[j]=x; drops[j+1]=y; drops[j+2]=z;
+        drops[j+3]=x-0.023*wind.x; drops[j+4]=y+0.32; drops[j+5]=z-0.023*wind.z;
+      }
+      shower.material.opacity=rain*(spell.storm?0.48:0.34);
+      shower.geometry.setDrawRange(0,2*n);
+      shower.geometry.attributes.position.needsUpdate=true;
+    }
     const year = (t % V.yearLength)*60/V.yearLength;
     const fall = ramp(34, 41, year) * (1 - ramp(44, 47, year));
-    const snow = (0.71+cold*0.29)*ramp(45, 50, year) * (1 - ramp(56, 60, year));
+    const snow = spell.snow ? spell.strength*(spell.extreme?1.25:0.84) : 0;
     const frost = (0.76+cold*0.24)*ramp(45, 54, year) * (1 - ramp(57, 60, year));
     const density = 1 - ramp(36, 47, year) + ramp(56, 60, year);
     const geo = landscape.leaves;
@@ -64,9 +86,9 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const phase = i + clock * (winter ? 1.35 : 2.4);
       const fraction = (source[i + 1] + clock * (winter ? 0.155 : 0.235)) % 1;
       const x = (source[i] - 0.5) * 40;
-      flakes[i] = x + Math.sin(phase) * 0.32 + fraction * wind.x;
+      flakes[i] = center.x+x + Math.sin(phase) * 0.32 + fraction * wind.x;
       flakes[i + 1] = (1 - fraction) * (winter ? 10 : 4.6) + 0.58;
-      flakes[i + 2] = (source[i + 2] - 0.5) * 40 + 0.22 * Math.cos(phase) + fraction * wind.z;
+      flakes[i + 2] = center.z+(source[i + 2] - 0.5) * 40 + 0.22 * Math.cos(phase) + fraction * wind.z;
     }
     weather.setDrawRange(0, count);
     weather.attributes.position.needsUpdate = true;
@@ -96,7 +118,46 @@ function valleyView(canvas, onPick, onPan, onMove) {
       if (child.isMesh) child.geometry.dispose();
     });
   }
-  let traveller = null;
+  let traveller = null, procession=[];
+  function welcome(v,party,clock) {
+    if (!party || procession[0]?.userData.person!==party.court[0].id) {
+      procession.forEach(remove);
+      procession=[];
+    }
+    if (!party) return;
+    const {age,left,rank,court}=party;
+    court.forEach((p,i)=>{
+      if (!procession[i]) {
+        const g=Models.citizen(p,mat.faces,'Traveller',false,0,i===0);
+        const b=new Models.Batch(mat.solid), gold=0xf8be47;
+        if (!i) {
+          b.pole(gold,0,0.145,0,0.158,0.06);
+          for(let k=0;k<rank*2+3;k++) {
+            const a=k*Math.PI*2/(rank*2+3);
+            b.pole(gold,0.14*Math.sin(a),0.196,0.14*Math.cos(a),0.034,0.102,0.006);
+          }
+          g.userData.head.add(b.mesh());
+        } else {
+          const x=i%2?0.24:-0.24, ink=[0x32726c,0xa43627,0x314688,0x762767][rank];
+          b.pole(0x774426,x,0.9,-0.12,0.019,1.69);
+          b.orb(gold,x,1.76,-0.12,0.044,0.065,0.044);
+          b.box(ink,x,1.45,-0.12,0.35,0.48,0.024);
+          b.box(gold,x,1.45,-0.12,0.135,0.135,0.03,0,0,0.785);
+          b.box(gold,x,1.235,-0.12,0.36,0.04,0.03);
+          g.add(b.mesh());
+        }
+        world.add(g);
+        procession.push(g);
+      }
+      const g=procession[i], pos=V.procession(v,party,i);
+      g.visible=pos.progress>0;
+      g.position.set(pos.x,v.map.ground(pos.x,pos.z),pos.z);
+      g.rotation.y=pos.angle;
+      Models.animate(g,p,clock,{moving:pos.progress<1,
+        winner:!i,oath:!i && age>15 && left>14 && rank>1 ? 0.5:0,
+        chatting:!i && rank===0 && pos.progress===1, basket:i===1 && rank===1});
+    });
+  }
   function sync(v) {
     if (v !== village) {
       if (world) {
@@ -105,6 +166,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         buildings.clear();
         people.clear();
         traveller = null;
+        procession=[];
       }
       village = v;
       const high = v.map.kind === 1;
@@ -133,7 +195,8 @@ function valleyView(canvas, onPick, onPan, onMove) {
       world.add(traveller);
     }
     for (const s of v.map.sites) {
-      const stage = v.project?.id === s.id ? Math.floor(v.project.work * 3 / V.buildWork) : null;
+      const plan=v.project?.id===s.id ? V.construction(v) : null;
+      const stage=plan?.step??null;
       if (!v.built.includes(s.id) && stage === null) continue;
       if (s.type === 'Woodland') continue;
       const existing = buildings.get(s.id);
@@ -143,16 +206,30 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const keeper = house && V.person(v, house.keeper);
       const wear = s.type === 'Church' ? V.parish(v) : house ? V.weathering(v, s) : grave ? V.stoneWear(v,grave) : 0;
       const layout = s.id === 0 && V.green(v);
-      const details = s.type === 'Church' ? wear : (house
+      const damage=V.damage(v,s.id);
+      const details = (damage ? (damage[1]<5?'broken':'work') : '') + (s.type === 'Church' ? wear : (house
         ? [house.keeper, keeper?.trait, house.improved, wear, V.vacancy(v,s), !!s.terrace && v.built.includes(v.map.terracePlots[1])].join(',')
-        : s.id === 0 ? [v.map.square, v.gathering?.[0], layout.tables.length, ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave ? grave.id+'-'+wear : s.type);
+        : s.id === 0 ? [v.map.square, v.gathering?.[0], layout.tables.length, ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave ? grave.id+'-'+wear : s.type));
       if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
       const g = isField
         ? Landscape.field(v.map, s, mat)
-        : Models.site(s, mat.solid, v.map, stage, house, wear, grave, keeper, v.stock,
+        : Models.site(s, mat.solid, v.map, plan, house, wear, grave, keeper, v.stock,
           V.vacancy(v,s), v.built.includes(v.map.terracePlots[1]));
+      if (damage) {
+        const b=new Models.Batch(mat.solid), x=0.79,z=isField?2.48:g.userData.entrance.front+0.21;
+        for (let i=0;i<4;i++) b.box(i%2?0x956342:0xd2a968,x+i*0.06,0.32,z+i*0.057,
+          0.086,1.08,0.068,0,0,damage[1]<5?0.84-i*0.52:0.23);
+        if (damage[1]<5) for(let i=0;i<8;i++) b.box(0x8e5134,x+Math.sin(i)*0.45,0.09,z+0.18+0.21*Math.cos(i),
+          0.22,0.105,0.13,0.1,i,0.25);
+        const debris=b.mesh();
+        if (isField) {
+          debris.rotation.y=s.angle;
+          debris.position.set(s.x,v.map.ground(s.x,s.z),s.z);
+        }
+        g.add(debris);
+      }
       if (layout) {
         if (v.poll || V.founding(v) || V.weddingPhase(v)) {
           g.userData.arch=v.poll ? Models.ballotBox(mat.solid) : V.founding(v) ? Models.maypole(mat.solid) : Models.weddingGreen(mat.solid);
@@ -176,6 +253,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       g.userData.details = details;
       if (!isField) g.position.set(s.x, v.map.ground(s.x, s.z), s.z);
       g.userData.stage = stage;
+      if (plan && existing) g.userData.placed=v.tick;
       if (g.userData.chimney) {
         g.userData.smoke = [];
         for (let j = 0; j < 6; j++) {
@@ -354,6 +432,34 @@ function valleyView(canvas, onPick, onPan, onMove) {
       }
     }
   }
+  function enter(s) {
+    focus=null;
+    target.set(s.x,village.map.ground(s.x,s.z)+0.41,s.z);
+    zoom=Math.max(5.7,4.5/Math.max(camera.aspect,0.5));
+    yaw=s.angle+0.23;
+    pitch=1.07;
+  }
+  let cutaway;
+  function showRoom(v,s,t) {
+    const building=s && buildings.get(s.id);
+    if (cutaway && (building!==cutaway.building || v!==cutaway.world)) {
+      cutaway.building.visible=true;
+      if (v===cutaway.world) remove(cutaway.floor);
+      cutaway=null;
+    }
+    if (!building) return;
+    if (!cutaway) {
+      const plan=Rooms.plan(v.map,s,building.userData.entrance?.door);
+      const floor=Rooms.draw(plan,s,mat.solid);
+      floor.position.copy(building.position);
+      floor.userData.site=s.id;
+      building.visible=false;
+      world.add(floor);
+      cutaway={plan,building,floor,world:v};
+    }
+    cutaway.occupants=Rooms.occupants(v,s,t);
+    return cutaway;
+  }
   function locate(s,market=false) {
     focus = null;
     target.set(s.x, village.map.ground(s.x, s.z) + 0.97, s.z);
@@ -531,6 +637,48 @@ function valleyView(canvas, onPick, onPan, onMove) {
       sync(v);
       lastTick = v.tick;
     }
+    const project=v.project && buildings.get(v.project.id)?.userData;
+    const crew=project && V.builders(v);
+    if (project?.lift && project.placed!=null) {
+      const fall=1-clamp((t-project.placed)/0.86,0,1);
+      project.lift.position.y=fall*fall*0.69;
+      project.lift.rotation.z=0.068*fall;
+    }
+    const tracked=focus && V.person(v,focus);
+    const roomId=selection?.inside ? selection.site : tracked && V.threshold(v,tracked,t)?.inside && !V.gardenVisit(v,tracked,t) ? tracked.home : null;
+    const room=showRoom(v,v.map.sites[roomId],t);
+    const carried=new Map();
+    const atHome=[];
+    for(const baby of v.people) if (baby.age<3) {
+      const adult=V.carrier(v,baby);
+      if (adult) carried.set(adult.id,baby);
+      else if(room && baby.home===roomId) atHome.push(baby);
+    }
+    if(room) {
+      const key=atHome.map(p=>p.id+'-'+p.age).join();
+      if(key!==room.nurseryKey) {
+        room.nurseryKey=key;
+        if (room.nursery) remove(room.nursery);
+        room.nursery=new T.Group();
+        room.floor.add(room.nursery);
+        for (const [i,baby] of atHome.entries()) {
+          const g=baby.age===0 ? Models.swaddle(baby,mat.solid,true) :
+            Models.citizen(baby,mat.faces,'Child',false,V.seasonAt(v.tick));
+          const side=room.plan.door<0?1:-1;
+          g.position.set(side*(room.plan.w-0.34-i*0.42),baby.age===0?0.37:0.13,room.plan.d-0.31);
+          if(baby.age) {
+            g.scale.setScalar(0.44+baby.age*0.04);
+            g.rotation.y=-side*2.15;
+            g.userData.toddler=baby;
+          }
+          room.nursery.add(g);
+        }
+      }
+      for(const g of room.nursery.children) {
+        if(g.userData.toddler) Models.animate(g,g.userData.toddler,clock,{chatting:true});
+        else g.rotation.x=0.06*Math.sin(2*clock);
+      }
+    }
     const k = 1 - Math.exp(-dt * 9);
     const season = V.seasonAt(t);
     const scheme = seasons[season];
@@ -544,12 +692,22 @@ function valleyView(canvas, onPick, onPan, onMove) {
     const transition = changed ? 1 : k * 0.24;
     const {warmth,cold}=V.weather(v,t);
     const wind = Land.breeze(v.map.seed, clock);
-    seasonsEffect(t, clock, cold, wind);
+    const spell=V.forecast(v,t);
+    const gale=(spell.storm || (spell.snow && spell.extreme)) ? spell.strength:0;
+    wind.x+=gale*(3+Math.sin(clock*1.7));
+    wind.z-=gale*1.6;
+    const shade=spell.hot?0:spell.strength*(spell.storm?0.65:0.34);
+    seasonsEffect(t,clock,cold,wind,spell);
+    sky.color.setHex(v.map.kind===1?0xd6e9ff:0xfff9f1)
+      .lerp(new T.Color(spell.hot?0xffd497:0x8597ae),spell.strength*0.73);
+    scene.fog.color.setHex(v.map.kind===1?0xb0c3ce:v.map.kind===2?0x87abb8:0xd7e4dd)
+      .lerp(new T.Color(spell.hot?0xfce3b5:0x7e93a8),spell.strength*0.75);
     buildings.get(0)?.traverse(g=>Models.flutter(g,wind,clock));
     for (const [i, m] of [mat.ground, mat.leaves, mat.grass, sun].entries())
       m.color.lerp(new T.Color(scheme[i]), transition);
     if (v.map.kind === 1) sun.color.lerp(new T.Color(0xfff5f1), 0.42);
-    sun.intensity += (scheme[4] * (season===1 ? 1+warmth*0.15 : 1) * (v.map.kind === 1 ? 0.88 : 1) - sun.intensity) * k;
+    if (spell.hot) sun.color.lerp(new T.Color(0xffc275),spell.strength*0.18);
+    sun.intensity += (scheme[4] * (1-shade+(spell.hot?0.22*spell.strength:0)) * (season===1 ? 1+warmth*0.15 : 1) * (v.map.kind === 1 ? 0.88 : 1) - sun.intensity) * k;
     for (const g of buildings.values()) {
       if (g.userData.entrance) g.userData.entrance.hinge.rotation.y = 0;
     }
@@ -588,6 +746,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     }
     barriers.push(Land.box(v.map.sites[v.map.church],1.09,V.parish(v)?1.63:0.96));
     const layout=V.green(v,t), green=buildings.get(0).userData;
+    if (layout.guest || procession.length) welcome(v,layout.guest,clock);
     const unfold=(mesh,f)=>{
       mesh.visible=f>0;
       mesh.scale.set(0.68+0.32*f,Math.max(0.001,f),0.68+0.32*f);
@@ -736,8 +895,25 @@ function valleyView(canvas, onPick, onPan, onMove) {
         y=v.map.ground(x,z);
         y+=(v.map.ground(inn.x,inn.z)-y)*phase.approach;
       }
-      const garden=V.gardenVisit(v,p,t);
-      const crossing = !garden && V.threshold(v, p, t);
+      const task=project && p.to===v.project.id && V.workSpot(v,project.sitePlan,crew,p,t);
+      if (task) {
+        x+=(task.x-x)*task.f;
+        z+=(task.z-z)*task.f;
+        y=v.map.ground(x,z);
+        angle=task.angle;
+        moving=task.f<1;
+        work=moving ? null : project.stage<1 ? 1 : 3;
+      }
+      const repair=V.repairing(v,p);
+      if (repair) {
+        const site=v.map.sites[p.to], spot=Land.box(site,0,0,0.51,p.to===p.home?1.67:site.type==='Field'?2.86:1.73);
+        const f=clamp(Math.min(t-p.arrive,p.until-t),0,1);
+        x+=(spot.x-x)*f; z+=(spot.z-z)*f; y=v.map.ground(x,z);
+        angle=site.angle+Math.PI; moving=f<1;
+        work=moving?null:repair[1]<5?1:3;
+      }
+      const garden=!repair && V.gardenVisit(v,p,t);
+      const crossing = !repair && !garden && V.threshold(v, p, t);
       if (garden) ({x,y,z,angle,moving}=garden);
       const home = buildings.get(p.home);
       g.visible = !crossing?.inside;
@@ -755,6 +931,23 @@ function valleyView(canvas, onPick, onPan, onMove) {
         y += (home.position.y + 0.13 - y) * blend;
         moving = true;
         angle = a + (crossing.entering ? Math.PI : 0);
+      }
+      const swim=V.swim(v,p,t), snow=V.snowball(v,p,t);
+      if (swim) {
+        const f=swim.f;
+        x+=(swim.x-x)*f; z+=(swim.z-z)*f;
+        y+=(-0.58*g.userData.height+0.048*Math.sin(swim.age*4)-y)*f;
+        angle=swim.angle; moving=false;
+      }
+      const slot=room?Rooms.station(room.occupants,p):-1;
+      const indoor=slot>=0 && Rooms.pose(room.plan,p,t,slot);
+      if (indoor) {
+        const site=v.map.sites[p.to], pos=Land.box(site,0,0,indoor.x,indoor.z);
+        x=pos.x; z=pos.z; y=room.floor.position.y+0.135;
+        moving=indoor.moving;
+        angle=site.angle+indoor.angle;
+        g.visible=true;
+        work=!moving && site.type==='Smithy' ? 3 : null;
       }
       const partner = offsets.get(p.withId);
       const mourning = !moving && V.graveAt(v, p.to);
@@ -774,14 +967,16 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const figure=dance!=null ? V.danceFigure(p,dance) : null;
       if (figure) dancers.add(p.id);
       const vote=gathering && V.ballot(v,p,t);
-      const oath=gathering && layout.ceremony ? (13-layout.left)/6 : 0;
-      const winner=p.id===v.mayor;
+      const salute=gathering && layout.guest && layout.age>15 && layout.left>14;
+      const oath=gathering && layout.ceremony ? (13-layout.left)/6 :
+        salute ? (layout.age-15)/15 : 0;
+      const winner=!salute && p.id===v.mayor;
       if (figure || vote?.approach>0.92 || oath>0.31) moving=false;
       g.position.set(x, y, z);
       const casting = !boat && g.userData.rod && !moving && (V.hasRod(v,p) && p.to === v.map.fishing || garden?.fish) && !partner;
       if (casting) g.userData.depth=garden?.fish ? y+1.1 : v.map.kind===2 ? 0.72 : 1.36;
 
-      const facing = garden || pos.study ? angle : vote?.approach>0.92 ? (vote.z>0 ? Math.PI : 0) :
+      const facing = indoor || swim || snow || garden || pos.study ? angle : vote?.approach>0.92 ? (vote.z>0 ? Math.PI : 0) :
         oath ? (winner ? 0 : Math.atan2(-x,0.83-z)) : figure ? Math.atan2(-x,-z)+figure.turn : boat || picnic || station || chair!==null ? angle : gathering && layout.dining ? (v.gathering[4].indexOf(p.id)%2 ? Math.PI : 0)
         : seated || working ? angle : casting
         ? v.map.kind === 2
@@ -792,7 +987,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
           : look
             ? Math.atan2(look.x - x, look.z - z)
             : p.id * 2.4 + Math.PI;
-      const onFoot=!garden && !pos.study && !(vote?.approach>0.92 || oath) && dance==null && !boat && !picnic && !station && !crossing && chair===null && !working;
+      const onFoot=!indoor && !swim && !snow && !garden && !pos.study && !(vote?.approach>0.92 || oath) && dance==null && !boat && !picnic && !station && !crossing && chair===null && !working;
       g.rotation.y=V.walkFacing(onFoot?pos:{},g.rotation.y,facing,changed?1:Math.min(1,k*1.13));
       if (mounted) {
         g.rotation.y=angle+mount.turn;
@@ -800,14 +995,40 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const size = p.age < 16 ? 0.54 + p.age * 0.027 : 1;
       const { height, width } = g.userData;
       g.scale.set(width * size, height * size, width * size);
+      if (swim || snow || g.userData.play) {
+        if (!g.userData.play) {
+          const b=new Models.Batch(mat.faces);
+          b.orb(0xf6fafb,0,0,0,0.074);
+          const play=g.userData.play=new T.Group();
+          const ball=b.mesh();
+          for(let i=0;i<8;i++) play.add(i?ball.clone():ball);
+          g.add(play);
+        }
+        const play=g.userData.play;
+        play.visible=!!(swim || snow);
+        for(const [i,drop] of play.children.entries()) {
+          if(swim) {
+            const a=(swim.age*1.8+i*0.31)%1;
+            drop.visible=swim.f>0.91;
+            drop.position.set((i%2?-1:1)*(0.28+a*0.22),0.59+1.26*a*(1-a),0.09+i*0.041);
+            drop.scale.setScalar(0.37);
+          } else if (snow) {
+            const f=clamp((snow.phase-0.82)/0.62,0,1);
+            drop.visible=!i && snow.age>0.9 && snow.phase>0.42 && snow.phase<1.44;
+            drop.scale.setScalar(1.18);
+            drop.position.set(0.17*(1-f),0.91+2.72*f*(1-f)-0.18*f,0.12+2.47*f/g.scale.z);
+          }
+        }
+      }
       Models.animate(g, p, clock, {
-        trade:!moving && phase.turn>0.5 ? trade : null, watch, oars:boat && landscape.boat.userData.oars,
-        running:pos.running && moving, studying:!moving && !trade && (pos.study || (V.atHall(v,p) && p.id===v.mayor && !partner)), dance, figure, vote, oath, winner, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
-        playing: !!V.playmate(v,p) || !!V.recess(v,p,t), boat, picnic, mounted, basket, vows: gathering && V.vows(v), seated:garden?.sit || seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && (!wedding || wedding==='Wedding dance'), mourning, working:working || garden?.tend, work:garden?.tend ? 0 : work, chatting: !!partner || !!stall,
+        indoor, trade:!indoor && !moving && phase.turn>0.5 ? trade : null, watch, oars:boat && landscape.boat.userData.oars,
+        salute:salute && layout.guest.rank===2, swim, snow, running:pos.running && moving, studying:!moving && !trade && (pos.study || (V.atHall(v,p) && p.id===v.mayor && !partner)), dance, figure, vote, oath, winner, mount, reach:stall ? phase.turn : 0, pet: p.to===v.map.stables && !smithing && !mounted ? phase.turn : 0,
+        playing: !!V.playmate(v,p) || !!V.recess(v,p,t), boat, picnic, mounted, basket, vows: gathering && V.vows(v), seated:indoor ? 0 : garden?.sit || seated, moving: moving && !mounted, casting, gathering: gathering && !moving && !layout.label && (!wedding || wedding==='Wedding dance'), mourning, working:working || garden?.tend, work:garden?.tend ? 0 : work, chatting: !!partner || !!stall,
         lift: V.catches(v, p) ? Math.min(1, (t - v.tick) * 2.6) : 0,
-        meal: moving || (chair!==null && seated<0.95) ? null : V.meal(v, p),
+        meal: indoor ? null : moving || (chair!==null && seated<0.95) ? null : V.meal(v, p),
         soil: working ? v.map.level(x + Math.sin(angle)*0.31, z + Math.cos(angle)*0.31) + 0.029 : y,
       });
+      Models.care(g,p,V.pregnancy(v,p,t),carried.get(p.id),mat.faces,clock);
     }
     if (V.vows(v)) {
       const [a,b]=v.gathering[4];
@@ -906,7 +1127,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     // Keep the subject and the road behind it clear, even from overhead.
     // Only the more distant slopes recede into the sky colour.
     scene.fog.near = radius + 5;
-    scene.fog.far = radius + (v.map.kind===2 ? 63 : 48);
+    scene.fog.far = radius + (v.map.kind===2 ? 63 : 48)*(1-shade);
     landscape.water.userData.time.value = clock;
     const selected =
       people.get(selection?.person) ||
@@ -978,5 +1199,5 @@ function valleyView(canvas, onPick, onPan, onMove) {
       }
     });
   }
-  return { render, picture, grab, follow, hasAnimal, locate, tag, reset, magnify, rotate, pan };
+  return { render, picture, enter, grab, follow, hasAnimal, locate, tag, reset, magnify, rotate, pan };
 }

@@ -40,6 +40,25 @@ class FeedbackTests(unittest.TestCase):
                             Origin=origin or 'http://' + self.http.authority,
                             **{'Content-Type': 'application/json'})[0]
 
+    def test_replay(self):
+        entry=dict(self.note,shareCode='#v1.Ab_-',view=[0]*11)
+        self.assertEqual(self.post(entry),400)
+        self.http.project='hearthvale'
+        header={'X-Playtest':'hearthvale'}
+        self.assertEqual(self.post(dict(entry,shareCode='wrong')),400)
+        self.assertEqual(self.post(entry),204)
+        self.assertEqual(self.post(entry),204)
+        path='/_feedback/replay/'+entry['id']
+        self.assertEqual(self.request('GET',path)[0],403)
+        self.assertEqual(json.loads(self.request('GET',path,**header)[1])['shareCode'],entry['shareCode'])
+        append(self.http.log,dict(type='done',id=entry['id']))
+        more=dict(entry,reopen=entry['id'],id='222222222222',shareCode='#v1.New')
+        self.assertEqual(self.post(more),204)
+        status,payload=self.request('GET','/_feedback/queue',**header)
+        self.assertEqual(status,200)
+        self.assertNotIn(b'shareCode',payload)
+        self.assertEqual(json.loads(payload)[0]['replays'],[entry['id'],more['id']])
+
     def test_screenshot(self):
         data = b'\xff\xd8\xff\xe0test\xff\xd9'
         prefix = 'data:image/jpeg;base64,'

@@ -12,7 +12,9 @@ From the collection root, run `make feedback NAME=hearthvale`. Open
   context at that instant. The game continues to run.
 - Hearthvale shows the active landscape and seed on the draft. Each note
   and follow-up logs the seed, landscape name and kind, map revision and
-  simulation tick. Taking a screenshot refreshes these details. This also
+  simulation tick plus a private share code, camera pose and selection.
+  **Replay village** in Queue opens a paused visit in a new tab. Taking a
+  screenshot refreshes these details together. This also
   works when visiting another village through a share link.
 - Type or choose **Dictate**. If offered, choose **Install English** once,
   then **Dictate** again and allow microphone access. **Stop** ends listening
@@ -74,13 +76,15 @@ The log is `.local/feedback/<slug>.jsonl` in the current worktree. It's ignored
 by Git, outside the served directory and never included in a share link.
 To recreate the Hearthvale map from a note's `context`, use
 `Village.create(Number(context.seed), Number(context.kind), Number(context.revision))`.
-The tick helps locate the reported moment. Player choices can alter later
-events and the log contains no save or share code.
+For new notes prefer the last `replays` ID. Open `/hearthvale/#replay.<id>`
+on the loopback preview. Only this local adapter stores `shareCode` and `view`
+in the log. A replay includes the share snapshot, camera and selected resident,
+animal or site. Archived decades, transient menus and exact pixels can differ.
 It contains saved text, an ID, timestamps, project, dictation flag, viewport
 and optional context. The loopback preview exposes just the ID,
-text, current status, attachment names, message and update time to its queue via a GET with
+text, current status, attachment and replay IDs, message and update time to its queue via a GET with
 the project’s X-Playtest header. Anyone with access to the local service
-can read those fields and fetch attached images with the same header. Use **Reopen** on a completed note to type or
+can read those fields and fetch attached images and replays with the same header. Use **Reopen** on a completed note to type or
 dictate a follow-up. Saving returns the same ID to the queue, retaining
 the original text and recording the new context. Work status changes
 come from the command line.

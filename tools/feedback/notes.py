@@ -93,7 +93,7 @@ def append(path, event, image=None):
         return row
 
 
-def queue(path):
+def queue(path, replay=None):
     if not path.exists():
         return {}
     with path.open(encoding='utf-8') as file:
@@ -101,6 +101,13 @@ def queue(path):
         notes = {}
         order = []
         for row in records(file):
+            submission = row.get('submission', row['id'])
+            if replay:
+                if submission == replay and row.get('shareCode'):
+                    return {k: row[k] for k in ('shareCode', 'view')}
+                continue
+            has_replay = row.pop('shareCode', None)
+            row.pop('view', None)
             if row['type'] == 'note':
                 order.append(row['id'])
                 notes[row['id']] = dict(row, status='queued', message='', updated=row['at'])
@@ -116,6 +123,8 @@ def queue(path):
                 notes[row['id']].update(status=FILING[row['type']], updated=row['at'])
             else:
                 notes[row['id']].update(status=row['type'], message=row.get('message', ''), updated=row['at'])
+            if has_replay:
+                notes[row['id']].setdefault('replays', []).append(submission)
             if row.get('shot'):
                 notes[row['id']].setdefault('shots', []).append(row['shot'])
         return {key: notes[key] for key in order}

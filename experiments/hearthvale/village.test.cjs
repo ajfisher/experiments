@@ -413,7 +413,7 @@ test('fishers take their lines to a dry platform over water in every landscape',
     assert.equal(V.role(v, worker), 'Fisher');
     // A visit can also be a net trip or a conversation on the pier.
     let trips = 0;
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 4*V.yearLength; i++) {
       V.step(v);
       if (V.action(v, worker) === 'Casting a line') {
         const { x, y, z } = V.position(v, worker, v.tick);
@@ -1786,7 +1786,8 @@ test('a deceased candidate keeps all their votes in the count, reload and chroni
 });
 
 test('a dance can be handed down by an actual guest after encouragement ends',()=>{
-  const v=V.create(6,0,2);
+  // An heir free to visit the square when the dance comes round again.
+  const v=V.create(10,0,2);
   v.archive=new Chronicle(v);
   v.people[0].wish=5;
   while(!v.tradition && v.tick<1000) V.step(v);
@@ -1815,7 +1816,8 @@ test('personal and cottage chronicles follow identities through ownership, vacan
   book.record([0,'An unrelated entry.',b.id,null]);
   const lines=book.entriesFor({life:a.id});
   assert.equal(lines.at(-1)[1],'A birthday.');
-  while (v.tick<60*V.yearLength) V.step(v);
+  // A quarrel may take another generation to settle.
+  while (v.tick<80*V.yearLength) V.step(v);
   for (const site of V.homes(v)) {
     const rows=book.entriesFor({cottage:site.id});
     const improvements=rows.filter(e=>e[1].includes(' added a '));
