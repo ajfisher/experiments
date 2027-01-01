@@ -2288,7 +2288,7 @@ const Village = ((land) => {
   // Project two paths onto their relative direction of travel. The
   // perpendicular miss distance is stable on both sides of the crossing,
   // so a pair gives way early and returns to its lane without swapping.
-  function passing(crowd) {
+  function passing(crowd,fixed) {
     const walkers=crowd.filter(p=>p.pace>0 && !p.horse);
     for (const p of walkers) {
       // Predict from the rounded bend, not the instantaneous road segment.
@@ -2321,7 +2321,11 @@ const Village = ((land) => {
     }
     for (const p of walkers) {
       const f=0.35/Math.max(0.35,Math.hypot(p.stepX,p.stepZ));
-      p.x+=f*p.stepX; p.z+=f*p.stepZ;
+      if (!p.stepX && !p.stepZ) continue;
+      const target={x:p.x+f*p.stepX,z:p.z+f*p.stepZ};
+      // A passing sidestep mustn't undo the planned turn around a corner.
+      if (fixed && fixed.some(w=>land.crosses(p,target,w,p.radius||0.25))) continue;
+      p.x=target.x; p.z=target.z;
     }
   }
   function separate(crowd, constrain) {
@@ -2359,7 +2363,7 @@ const Village = ((land) => {
   // two perfectly clear destinations can still put walkers through each other.
   // This history belongs to the view, never the saved simulation.
   function steer(crowd,constrain,fixed,t,ceremony=true) {
-    passing(crowd);
+    passing(crowd,fixed);
     for (const a of crowd) {
       const prev=a.previous, dt=t-prev?.t;
       const square=ceremony && (Math.hypot(a.x,a.z)<=5.5 ||
@@ -2445,27 +2449,42 @@ const Village = ((land) => {
       }
     }
   }
-  function lanePoint(v,p,t,route,walk,horse) {
-    const pause = horse ? mountingTime(p) : 0;
-    // Ease into a shared stride, then part before the turning. Adjust
-    // distance on each route so both feet follow the bend, even on a dogleg.
-    let shift=0, glance=0;
-    if (walk) {
-      const {side,start,end,lead,tail}=walk;
-      const f=ease(Math.min(t-start,end-t)/1.7);
-      glance=-side*f;
-      shift=(lead+(tail-lead)*ease((t-start)/(end-start)))*0.45*f;
-    }
-    const progress = Math.max(0, Math.min(1, (t+shift - p.depart - pause) / (p.arrive - p.depart - pause*2 || 1)));
-    let left = route.length * progress;
+  function roadSegment(route,left) {
     let a = route.path[0],
       b = a;
-    for (b of route.path.slice(1)) {
+    for (let i=1;i<route.path.length;i++) {
+      b=route.path[i];
       const d = Math.hypot(b.x - a.x, b.z - a.z);
       if ((left <= d || b===route.path.at(-1)) && d > 0) break;
       left -= d;
       a = b;
     }
+    return {a,b,left};
+  }
+  function lanePoint(v,p,t,route,walk,horse,guide) {
+    const pause = horse ? mountingTime(p) : 0;
+    // Ease into a shared stride, then part before the turning. Adjust
+    // distance on each route so both feet follow the bend, even on a dogleg.
+    let shift=0, glance=0, file=0;
+    if (walk) {
+      const {side,start,end,lead,tail}=walk;
+      const f=ease(Math.min(t-start,end-t)/1.7);
+      glance=-side*f;
+      const behind=lead+(tail-lead)*ease((t-start)/(end-start));
+      shift=behind*0.45*f;
+      if (f && guide?.squeeze) {
+        const pace=route.length/(p.arrive-p.depart);
+        const {a,b,left}=roadSegment(route,(t+shift-p.depart)*pace);
+        const angle=Math.atan2(b.x-a.x,b.z-a.z);
+        file=guide.squeeze({x:a.x+Math.sin(angle)*left,z:a.z+Math.cos(angle)*left});
+        // Keep the same leader throughout the bend, even when their
+        // normal speeds differ slightly. Neither errand is rescheduled.
+        const order=Math.abs(lead)>0.1 ? -Math.sign(lead) : side;
+        shift+=file*f*order*0.34/pace;
+      }
+    }
+    const progress = Math.max(0, Math.min(1, (t+shift - p.depart - pause) / (p.arrive - p.depart - pause*2 || 1)));
+    const {a,b,left}=roadSegment(route,route.length*progress);
     let angle = Math.atan2(b.x - a.x, b.z - a.z), tangent, moving = t < p.arrive;
     const spread = (id) => (id === 0 ? 0.72 : 0.37);
     const radius = spread(p.from) * (1 - progress) + spread(p.to) * progress;
@@ -2498,8 +2517,8 @@ const Village = ((land) => {
       const lane = Math.min(1, route.length * Math.min(progress, 1-progress) / 2.3);
       const width=p.exit!=null && p.from===0 ? radius*progress : radius;
       const normal=0.37+(p.id%7)*0.032;
-      const laneAim=normal+(0.43-normal)*Math.abs(glance)-glance*0.275;
-      const offset=moving && lane>0 && distance>0?land.lane(v,a,b,left,laneAim):laneAim;
+      const laneAim=normal+(0.43-normal)*Math.abs(glance)-glance*0.275*(1-file);
+      const offset=moving && lane>0 && distance>0?land.lane(v,a,b,left,laneAim,guide?.lanes):laneAim;
       // Round the walking offset through the bend. Switching the normal
       // instantly would teleport a walker across the width of the road.
       let nx=Math.cos(angle), nz=-Math.sin(angle);
@@ -2518,18 +2537,18 @@ const Village = ((land) => {
       x += (Math.sin(p.id*2.4)*width*(1-lane)+nx*offset*lane)*distance;
       z += (Math.cos(p.id*2.4)*width*(1-lane)+nz*offset*lane)*distance;
     }
-    return {x,z,a,b,left,angle,tangent,moving,glance};
+    return {x,z,a,b,left,angle,tangent,moving,glance:glance*(1-file)};
   }
   function position(v,p,t,walk,guide) {
     const route=journey(v,p), horse=mounted(v,p);
-    const point=lanePoint(v,p,t,route,walk,horse);
+    const point=lanePoint(v,p,t,route,walk,horse,guide);
     if (horse) return point;
     const {a,b,left,glance}=point;
     let {x,z,angle,tangent,moving}=point;
     if (guide && moving && tangent!=null && t>=p.depart) {
       const time=p.arrive-p.depart;
       const detour=guide(p,route.length,(t-p.depart)/time,walk?.other.id,
-        f=>lanePoint(v,p,p.depart+f*time,route,walk,false));
+        f=>lanePoint(v,p,p.depart+f*time,route,walk,false,guide));
       if (detour) {
         x=detour.x; z=detour.z;
         angle=tangent=detour.angle;

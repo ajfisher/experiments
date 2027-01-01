@@ -501,3 +501,63 @@ test('a new roadside obstruction changes the approach without changing the erran
   assert.deepEqual(V.position(v,p,6,null,Land.footpaths([])),at(6));
   assert.equal(Share.pack(v),before);
 });
+
+test('a long row of garden fronts leaves a continuous path past a narrow opening',()=>{
+  const Land=require('./src/land');
+  const walls=Array.from({length:9},(_,i)=>Land.box({x:2+2*i,z:-0.4},0.4,0.2));
+  walls.push(Land.box({x:6,z:0.66},0.68,0.26));
+  const guide=Land.footpaths(walls);
+  for (const sign of [1,-1]) {
+    const p={depart:0,arrive:20,to:1};
+    const pointAt=f=>({x:10+sign*(20*f-10),z:0});
+    let prev=pointAt(0);
+    for(let i=1;i<=600;i++) {
+      const pos=guide(p,20,i/600,null,pointAt) || pointAt(i/600);
+      const next={x:pos.x,z:pos.z,radius:0.25};
+      Land.keepClear(next,walls);
+      assert.ok(Math.hypot(next.x-pos.x,next.z-pos.z)<1e-6,'no push out of a fence');
+      assert.ok(!walls.some(w=>Land.crosses(prev,pos,w,0.25)));
+      assert.ok((pos.x-prev.x)*sign>0.015 && Math.abs(pos.x-prev.x)<0.06);
+      prev=pos;
+    }
+  }
+});
+
+test('three pairs take turns through a crowded frontage and draw level again',()=>{
+  const Land=require('./src/land');
+  const v=V.create(), start={x:0,z:-28},end={x:20,z:-28};
+  v.map.routes[1][2]={path:[start,end],length:20};
+  v.map.routes[2][1]={path:[end,start],length:20};
+  const table=Land.box({x:10,z:-28.68},0.79,0.79);
+  const bed=Land.box({x:10,z:-26.42},1.35,0.24);
+  const walls=[table,bed], guide=Land.footpaths(walls),avoid=a=>Land.keepClear(a,walls);
+  const group=v.people.slice(0,6).map((p,i)=>{
+    const depart=i===2||i===3 ? 1.5 : 0;
+    return {...p,age:29,from:i<4?1:2,to:i<4?2:1,depart,arrive:depart+20,until:27,exit:null,withId:0};
+  });
+  const tracks=new Map(),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  for(let f=120;f<540;f++){
+    const t=f/30;
+    const crowd=group.map((p,i)=>{
+      const walk={side:i%2?1:-1,other:group[i^1],start:p.depart,end:p.arrive,lead:0,tail:0};
+      const a=V.position(v,p,t,walk,guide);
+      return {...a,id:i,want:a,radius:0.25,previous:tracks.get(i)};
+    });
+    crowd.forEach(avoid);
+    V.steer(crowd,avoid,walls,t,false);
+    for(const a of crowd) {
+      tracks.set(a.id,a.walk);
+      if(a.previous) {
+        assert.ok(dist(a,a.previous)<=2.55/30+1e-6,'no jump to catch up');
+        assert.ok(!walls.some(w=>Land.crosses(a.previous,a,w,0.24)));
+      }
+      assert.ok(dist(a,a.want)<0.6,'nobody left behind');
+      for(const b of crowd) if(a!==b) assert.ok(dist(a,b)>0.49);
+    }
+    for(const i of [0,2,4]) {
+      const dx=Math.abs(crowd[i].x-crowd[i+1].x);
+      if(t===6 || t===15) assert.ok(dx<0.1,'abreast on the open road');
+      if(t===10+group[i].depart) assert.ok(dx>0.4,'single file at the table');
+    }
+  }
+});

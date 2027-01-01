@@ -856,7 +856,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       mesh.scale.set(0.68+0.32*f,Math.max(0.001,f),0.68+0.32*f);
     };
     barriers.push(Land.box({x:-2.96,z:-1.55},0.52,0.49));
-    const fixed=v.map.rails.filter(rail=>buildings.has(rail.id));
+    const fixed=v.map.rails.filter(rail=>buildings.has(rail.id)).map(rail=>rail.boundary || rail);
     fixed.push(...furniture,...v.map.memorials.filter(b=>buildings.has(b.id)));
     for (const id of v.map.walks) {
       const s=v.map.sites[id];
@@ -872,6 +872,9 @@ function valleyView(canvas, onPick, onPan, onMove) {
     if (v.poll && layout.arch>0.1) fixed.push(Land.box(v.map.sites[0],0.95,0.26));
     if (V.founding(v) && layout.arch>0.1) fixed.push(Land.box(v.map.sites[0],0.11,0.11));
     barriers.push(...fixed);
+    // Sidesteps and short detours need the garden beds and building
+    // corners too. Don't turn a passing horse into a wall to route around.
+    const street=barriers.slice();
     if (green.arch) unfold(green.arch,layout.arch);
     green.tables.forEach((mesh,i)=>{
       const f=ramp(i*0.1,0.7+i*0.1,layout.cover);
@@ -919,7 +922,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       if (!pos.horse) Land.keepClear(pos,barriers);
     };
     crowd.forEach(avoid);
-    V.steer(crowd,avoid,fixed,t,!!(v.poll || V.weddingPhase(v)));
+    V.steer(crowd,avoid,street,t,!!(v.poll || V.weddingPhase(v)));
     const dancers=new Set();
     for (const p of v.people) {
       const g = people.get(p.id);

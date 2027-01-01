@@ -240,7 +240,7 @@ const Land = (() => {
     const trips=new WeakMap(), cells=new Map();
     const cell=x=>Math.floor(x/3);
     for (const b of boxes) {
-      const r=hypot(b.rx,b.rz)+0.6;
+      const r=hypot(b.rx,b.rz)+1.6;
       for (let x=cell(b.x-r);x<=cell(b.x+r);x++) for (let z=cell(b.z-r);z<=cell(b.z+r);z++) {
         const key=x*256+z;
         if (!cells.has(key)) cells.set(key,[]);
@@ -255,10 +255,10 @@ const Land = (() => {
     const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
     // Shortest visible chain of corners around a group of touching
     // obstacles. Going round one box at a time can lead into the next.
-    function bypass(start,end,walls,span) {
+    function bypass(start,end,walls,span,margin=0.36) {
       const nodes=[start,end];
       for (const b of walls) for (const i of [-1,1]) for (const j of [-1,1]) {
-        const u=(b.rx+0.36)*i, w=(b.rz+0.36)*j;
+        const u=(b.rx+margin)*i, w=(b.rz+margin)*j;
         const corner={x:b.x+u*b.c+w*b.a,z:b.z-u*b.a+w*b.c};
         if (distance(start,corner)+distance(corner,end)>span*1.6+0.6 ||
             near(corner).some(q=>inside(corner,q,0.285))) continue;
@@ -302,14 +302,26 @@ const Land = (() => {
         if (near(p).some(b=>inside(p,b,0.305))) blocked.push(i);
       }
       const bends=[];
-      for (let i=0;i<blocked.length;i++) {
-        // Start turning before the first contact and return gradually.
-        const lo=Math.max(0,blocked[i]-6);
-        while(i+1<blocked.length && blocked[i+1]-blocked[i]<=12) i++;
-        const hi=Math.min(count,blocked[i]+6);
+      function fit(lo,hi) {
         const start={x:samples[lo].x,z:samples[lo].z,radius:0.3};
         const end={x:samples[hi].x,z:samples[hi].z,radius:0.3}, span=(hi-lo)*step;
-        if (span<0.6 || span>9 || distance(start,end)<span*0.46) continue;
+        if (span<0.6) return;
+        // A row of garden fronts can extend over many junctions. Keep
+        // each search local and join the paths in a gap, or at the same
+        // pavement point alongside an uninterrupted boundary.
+        if (span>9 || (span>3 && distance(start,end)<span*0.46)) {
+          const mid=Math.floor((lo+hi)/2), reach=Math.floor((hi-lo)/4);
+          let split=mid;
+          for (let j=0;j<=reach;j++) {
+            const clear=[mid-j,mid+j].find(i=>[i-1,i,i+1].every(k=>
+              !near(samples[k]).some(b=>inside(samples[k],b,0.31))));
+            if (clear!=null) { split=clear; break; }
+          }
+          fit(lo,split);
+          fit(split,hi);
+          return;
+        }
+        if (distance(start,end)<span*0.46) return;
         const walls=boxes.filter(b=>distance(start,b)+distance(end,b)<span*1.6+2*hypot(b.rx,b.rz)+1.6);
         // A doorway may sit just inside a table or flower bed's padding.
         // Join its standing point on the pavement rather than abandoning
@@ -317,13 +329,24 @@ const Land = (() => {
         keepClear(start,walls);
         keepClear(end,walls);
         if (walls.some(b=>inside(start,b,0.285) || inside(end,b,0.285)) ||
-            distance(start,end)<0.1) continue;
-        const path=bypass(start,end,walls,span);
+            distance(start,end)<0.1) return;
+        // A narrow opening may have room for a walker but not the extra
+        // clearance normally reserved for rounding a corner.
+        let path=bypass(start,end,walls,span);
+        if (!path || path.at(-1).at>span+0.25) {
+          const tight=bypass(start,end,walls,span,0.29);
+          if (tight && (!path || tight.at(-1).at+0.18<path.at(-1).at)) path=tight;
+        }
         if (path) bends.push({from:lo/count,to:hi/count,path});
+      }
+      for (let i=0;i<blocked.length;i++) {
+        const lo=Math.max(0,blocked[i]-6);
+        while(i+1<blocked.length && blocked[i+1]-blocked[i]<=12) i++;
+        fit(lo,Math.min(count,blocked[i]+6));
       }
       return bends;
     }
-    return function guide(p,length,f,other,pointAt) {
+    function guide(p,length,f,other,pointAt) {
       if (length<1) return;
       let trip=trips.get(p);
       if (!trip || trip.depart!==p.depart || trip.to!==p.to || trip.arrive!==p.arrive || trip.other!==other) {
@@ -347,19 +370,34 @@ const Land = (() => {
         const [x,dx]=axis('x'), [z,dz]=axis('z');
         return {x,z,angle:atan2(dx,dz)};
       }
+    }
+    // Measure the street at the pair's common position. Ease into single
+    // file before either shoulder reaches a hedge, wall or piece of furniture.
+    guide.squeeze=p=>{
+      let clearance=1.55;
+      for (const b of near(p)) {
+        const dx=p.x-b.x, dz=p.z-b.z;
+        const x=Math.abs(dx*b.c-dz*b.a)-b.rx, z=Math.abs(dx*b.a+dz*b.c)-b.rz;
+        if (x<clearance && z<clearance) clearance=Math.min(clearance,hypot(Math.max(x,0),Math.max(z,0)));
+      }
+      return Math.min(1,(1.55-clearance)/0.77);
     };
+    guide.lanes={walls:boxes,edges:new WeakMap()};
+    return guide;
   }
   // Sample the usable width perpendicular to a route, including angled
   // walls. Cache the profile for walkers travelling along the same edge.
   const lanesByVillage=new WeakMap();
-  function lane(v,a,b,along,offset) {
+  function lane(v,a,b,along,offset,lanes) {
     const length=hypot(b.x-a.x,b.z-a.z);
     if (length<1 || along<=0 || along>=length) return offset;
-    let lanes=lanesByVillage.get(v);
-    if (!lanes || lanes.count!==v.built.length || lanes.plot!==v.project?.id) {
-      const walls=v.map.footprints.filter(w=>v.built.includes(w.id) || v.project?.id===w.id);
-      lanes={count:v.built.length,plot:v.project?.id,walls,edges:new WeakMap()};
-      lanesByVillage.set(v,lanes);
+    if (!lanes) {
+      lanes=lanesByVillage.get(v);
+      if (!lanes || lanes.count!==v.built.length || lanes.plot!==v.project?.id) {
+        const walls=v.map.footprints.filter(w=>v.built.includes(w.id) || v.project?.id===w.id);
+        lanes={count:v.built.length,plot:v.project?.id,walls,edges:new WeakMap()};
+        lanesByVillage.set(v,lanes);
+      }
     }
     let from=lanes.edges.get(a);
     if (!from) lanes.edges.set(a,from=new WeakMap());
@@ -1177,6 +1215,9 @@ const Land = (() => {
       .map(([a,b])=>strip(points[a],points[b],0.77));
     const gardenBounds=[...footprints,...reserved,...yards,...lanes];
     const firstGarden=gardenBounds.length;
+    // Leave a two-way footway between the outer stools and a garden
+    // boundary, including when the inn opens later on an infill plot.
+    const tables=sites.filter(s=>s.type==='The Stag Inn').map(innBox);
     function layGarden(s,rail) {
       const wall=footprints.find(b=>b.id===s.id);
       const draw=random(seed^Math.imul(s.id,17389));
@@ -1185,7 +1226,9 @@ const Land = (() => {
       const clear=b=>!gardenBounds.some(q=>q.id!==s.id && overlaps(b,q,0.03));
       const depth=(side,limit)=>{
         for(let n=limit;n>0.49;n-=0.14) {
-          if(clear(box(s,w,n/2,0,side*(rear+n/2)))) return n;
+          const plot=box(s,w,n/2,0,side*(rear+n/2));
+          if (side===1 && tables.some(table=>overlaps(plot,table,1.35))) continue;
+          if(clear(plot)) return n;
         }
         return 0.45;
       };
@@ -1218,7 +1261,13 @@ const Land = (() => {
     for (const s of sites) {
       const rail=(a,b,c,d)=>{
         const p=box(s,0,0,a,b),q=box(s,0,0,c,d);
-        rails.push({...strip(p,q,0.054),id:s.id,ends:[[a,b],[c,d]]});
+        const edge={...strip(p,q,0.054),id:s.id,ends:[[a,b],[c,d]]};
+        // Hedge leaves and stone coping extend past the last fence post.
+        // Keep the original construction line for the map and saved plots.
+        const style=gardens[s.id]?.fence;
+        const depth=style===1 ? 0.19 : style===3 ? 0.08 : 0;
+        if (depth) edge.boundary={...edge,rx:depth,rz:edge.rz+depth};
+        rails.push(edge);
       };
       if (s.type==='Cottage') layGarden(s,rail);
       if (s.id===school) {
