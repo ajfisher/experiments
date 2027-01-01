@@ -2445,9 +2445,7 @@ const Village = ((land) => {
       }
     }
   }
-  function position(v, p, t, walk) {
-    const route = journey(v,p);
-    const horse = mounted(v,p);
+  function lanePoint(v,p,t,route,walk,horse) {
     const pause = horse ? mountingTime(p) : 0;
     // Ease into a shared stride, then part before the turning. Adjust
     // distance on each route so both feet follow the bend, even on a dogleg.
@@ -2519,6 +2517,23 @@ const Village = ((land) => {
       tangent=Math.atan2(-nz,nx);
       x += (Math.sin(p.id*2.4)*width*(1-lane)+nx*offset*lane)*distance;
       z += (Math.cos(p.id*2.4)*width*(1-lane)+nz*offset*lane)*distance;
+    }
+    return {x,z,a,b,left,angle,tangent,moving,glance};
+  }
+  function position(v,p,t,walk,guide) {
+    const route=journey(v,p), horse=mounted(v,p);
+    const point=lanePoint(v,p,t,route,walk,horse);
+    if (horse) return point;
+    const {a,b,left,glance}=point;
+    let {x,z,angle,tangent,moving}=point;
+    if (guide && moving && tangent!=null && t>=p.depart) {
+      const time=p.arrive-p.depart;
+      const detour=guide(p,route.length,(t-p.depart)/time,walk?.other.id,
+        f=>lanePoint(v,p,p.depart+f*time,route,walk,false));
+      if (detour) {
+        x=detour.x; z=detour.z;
+        angle=tangent=detour.angle;
+      }
     }
     const friend=playmate(v,p);
     const snow=snowball(v,p,t);

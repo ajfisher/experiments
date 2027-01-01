@@ -151,12 +151,14 @@ to the green. Click a stall to see what remains for sale. Shoppers take their
 purchases home. Fishers cast a line or row out to set a net. A farrier tends the horses.
 Riders follow clear bridleways between fences and buildings. Through-roads
 ease over hills and widen between junctions. Walkers keep left, make room
-as they pass and use gates to reach the fields. Neighbours heading the
-same way can fall into step and chat on a wide road. Select one to read
-the exchange or follow their companion by name. They part at the turning
-without changing their errands. They give the horse room on the lane. The saddle horse waits in its own stable bay. Residents can also share a
-picnic at a landmark. Look for the
-brewer’s copper vat and the shepherd’s trough as new workplaces open.
+as they pass and use gates to reach the fields. They turn early to pass
+garden beds, fences, cottage extensions and outdoor tables. Neighbours
+heading the same way can fall into step and chat on a wide road. Select
+one to read the exchange or follow their companion by name. They part
+at the turning without changing their errands. They give the horse room
+on the lane. The saddle horse waits in its own stable bay. Residents can
+also share a picnic at a landmark. Look for the brewer’s copper vat and
+the shepherd’s trough as new workplaces open.
 Travellers call at the Stag Inn and sit outside with villagers. They leave
 again without using a cottage bed. Diners take individual stools. Residents
 change into lighter clothes in summer and wool mantles in winter. Sleeves

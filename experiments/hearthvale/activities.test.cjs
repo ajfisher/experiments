@@ -445,3 +445,59 @@ test('neighbours share a stride and a conversation only on the common part of th
     assert.notEqual(V.stroll(w,V.person(w,p.id))?.other.id,other.id);
   }
 });
+
+test('walkers anticipate a garden corner beside a table without sliding along the boundary',()=>{
+  const Land=require('./src/land');
+  const bed=Land.box({x:0.66,z:3.1,angle:-0.2},0.62,0.83);
+  const fence=Land.box({x:0.1,z:4.15,angle:0.32},0.06,0.89);
+  const walls=[bed,fence,Land.box({x:-1.72,z:4,angle:0.1},0.41,0.51)];
+  const guide=Land.footpaths(walls);
+  for(const sign of [1,-1]) {
+    const person={depart:0,arrive:8,to:1};
+    let samples=0, prev, turned=false;
+    const pointAt=f=>{samples++;return {x:0,z:4+sign*(8*f-4)}};
+    for(let i=0;i<=320;i++) {
+      const f=i/320;
+      const pos=guide(person,8,f,null,pointAt) || {x:0,z:4+sign*(8*f-4)};
+      const {x,z}=pos;
+      const check={x,z,radius:0.25};
+      Land.keepClear(check,walls);
+      assert.ok(Math.hypot(check.x-x,check.z-z)<1e-6,'no last-moment push');
+      assert.ok(x<=0.001 && x> -1.1);
+      if (Math.abs(z-4)<0.1) assert.ok(x< -0.17);
+      if (sign===1 && z<1.75 && x< -0.025) turned=true;
+      if (prev) {
+        const step=Math.hypot(x-prev.x,z-prev.z);
+        assert.ok(step>0.012 && step<0.045,'continuous progress');
+        assert.ok(!walls.some(w=>Land.crosses(prev,pos,w,0.25)));
+      }
+      prev=pos;
+    }
+    if(sign===1) assert.ok(turned);
+    assert.ok(samples<60,'the trip is planned once');
+    person.depart+=10; person.arrive+=10;
+    const straight=f=>({x:3,z:f*8});
+    assert.equal(guide(person,8,0.5,null,straight),undefined,'next trip is clear');
+  }
+});
+
+test('a new roadside obstruction changes the approach without changing the errand or a paused frame',()=>{
+  const Land=require('./src/land');
+  const v=V.create(), p={...v.people[0],from:0,to:v.map.walks[0],depart:0,arrive:30,until:45};
+  const before=Share.pack(v), at=t=>V.position(v,p,t);
+  const planter=Land.box(at(6),0.29,0.39), guide=Land.footpaths([planter]);
+  const planned=t=>V.position(v,p,t,null,guide);
+  assert.deepEqual(planned(2),at(2));
+  assert.deepEqual(planned(30),at(30));
+  const paused=planned(6);
+  let prev=planned(3);
+  for(let i=91;i<=300;i++) {
+    const a=planned(i/30);
+    assert.ok(Math.hypot(a.x-prev.x,a.z-prev.z)<0.075);
+    assert.ok(!Land.crosses(prev,a,planter,0.25));
+    prev=a;
+  }
+  assert.deepEqual(planned(6),paused);
+  assert.deepEqual(V.position(v,p,6,null,Land.footpaths([])),at(6));
+  assert.equal(Share.pack(v),before);
+});

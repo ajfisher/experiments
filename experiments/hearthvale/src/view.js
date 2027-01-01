@@ -158,6 +158,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         chatting:!i && rank===0 && pos.progress===1, basket:i===1 && rank===1});
     });
   }
+  let guide;
   function sync(v) {
     if (v !== village) {
       if (world) {
@@ -202,7 +203,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const existing = buildings.get(s.id);
       const placed=V.activities.hasBench(v,s.id);
       if (s.type==='Wayside' && !placed) {
-        if (existing) { remove(existing); buildings.delete(s.id); }
+        if (existing) { remove(existing); buildings.delete(s.id); guide=null; }
         continue;
       }
       const grave = V.graveAt(v, s.id);
@@ -277,6 +278,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         }
       }
       if (g.userData.sails) sails = g.userData.sails;
+      if (s.id!==0) guide=null;
       buildings.set(s.id, g);
       world.add(g);
     }
@@ -843,10 +845,8 @@ function valleyView(canvas, onPick, onPan, onMove) {
       if (s.type==='The Stag Inn') furniture.push(Land.innBox(s));
       if (s.type==='Bakehouse') barriers.push(Land.box(s,0.51,0.51,-1.21,0.41));
       if (s.type==='Brewhouse') barriers.push(Land.box(s,0.42,0.45,0.77,b.rz+0.45));
-      if (v.houses[s.id]?.improved & 2) {
-        const door=buildings.get(b.id).userData.entrance.door;
-        barriers.push(Land.box(s,0.56,0.37,(door>0?-1:1)*(b.rx-0.46),-1.24));
-      }
+      const edge=buildings.get(b.id)?.userData.gardenEdge;
+      if (edge) barriers.push(...edge);
     }
     barriers.push(Land.box(v.map.sites[v.map.church],1.09,V.parish(v)?1.63:0.96));
     const layout=V.green(v,t), green=buildings.get(0).userData;
@@ -862,6 +862,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const s=v.map.sites[id];
       if (s.label==='The old oak') fixed.push(Land.box(s,0.52,0.52));
     }
+    guide??=Land.footpaths([...barriers,...fixed]);
     green.stalls.forEach((mesh,i)=>{
       const f=ramp(i*0.16,0.68+i*0.16,layout.market);
       unfold(mesh,f);
@@ -881,7 +882,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     const pairs=V.sharedWalks(v);
     for (const p of v.people) {
       if (p.age < 3) continue;
-      const pos = V.position(v, p, t, pairs.get(p.id));
+      const pos = V.position(v, p, t, pairs.get(p.id),guide);
       const lot = V.delivery(v, p), order = v.baskets.find(([id]) => id === p.id);
       pos.basket = p.exit==null && (lot != null || !!order) && !V.attending(v, p) && !layout.tables.length;
       const errand = V.marketTask(v,p);
@@ -1173,7 +1174,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const age = guest.tick + t - v.tick;
       const phase=V.interaction({arrive:6,until:24},age);
       const seated=phase.settle;
-      const pos = V.position(v, guest, t);
+      const pos = V.position(v,guest,t,null,guide);
       const prev=traveller.userData.walk;
       if (age>=6 && age<=24) {
         Object.assign(pos,v.map.points[guest.inn.door]);

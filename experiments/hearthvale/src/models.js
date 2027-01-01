@@ -287,7 +287,7 @@ const Models = (() => {
       b.box(c, x, 1.244, z + 0.72, w / 9, 0.156, 0.054);
     }
   }
-  function homestead(b,s,map,house) {
+  function homestead(b,s,map,house,group) {
     const {w,rear,back,front,crop,dock,surface,fence:style}=map.gardens[s.id];
     const base=map.ground(s.x,s.z);
     const ground=(u,z)=>{
@@ -310,6 +310,10 @@ const Models = (() => {
     }
     // Keep the route from the back door to the bench or landing open.
     const h=back-rear, z=-rear-h*0.59;
+    const edge=group.userData.gardenEdge??=[];
+    // Reserve the enclosed plot for its household. On shallow plots
+    // without a fence only the beds themselves occupy the roadside.
+    if (h>0.6) edge.push(Land.box(s,w,h/2,0,-rear-h/2));
     const hue=[0xeabe58,0xc84a53,0xdb8c2b,0x9472bd,0xf3dec5,0xb83f58][crop];
     const x=w*0.62;
     const deckY=surface-base;
@@ -326,6 +330,7 @@ const Models = (() => {
     }
     for(const side of [-1,1]){
       const u=side*x, y=ground(u,z);
+      if (h<=0.6) edge.push(Land.box(s,0.2,h*0.31,u,z));
       if (!dock && side===1 && h>=0.91) {
         b.box(lightWood,u,y+0.195,z,0.31,0.06,0.64);
         for(const j of [-1,1]) b.box(timber,u,y+0.08,z+0.23*j,0.23,0.25,0.061);
@@ -351,6 +356,7 @@ const Models = (() => {
     }
     if ((house.keeper+s.id)%2 && front-rear>0.68) {
       const u=-w*0.77, y=ground(u,front-0.22);
+      edge.push(Land.box(s,0.14,0.14,u,front-0.22));
       b.pole(0xa66042,u,y+0.099,front-0.22,0.097,0.261,0.155);
       for(let j=0;j<7;j++)
         b.orb(j%2?hue:0x688047,u+sin(j)*0.088,y+0.28+0.05*sin(j),front-0.22+0.09*cos(j),0.082);
@@ -816,8 +822,19 @@ const Models = (() => {
       b.box(0xdfb960, w * 0.4, 1.1, d * 0.5 + 0.683, 0.19, 0.19, 0.03, 0, 0, PI / 4);
     }
     if (house) {
-      const x = gardenSide * (w * 0.5 - 0.32);
+      // A centred door on a narrow cottage still needs a clear approach.
+      const x = gardenSide * Math.max(w/2-0.32,0.77-Math.abs(door));
       garden(b, s, house, keeper, gardenSide, x, front + 0.369, accent);
+      // Use the same side of the doorway for the flower bed, trellis and wing
+      // in both the model and the pedestrian map.
+      const edge=group.userData.gardenEdge=[Land.box(s,0.46,0.24,x,front+0.369)];
+      if (house.improved & 2) {
+        const depth=1.57-front;
+        edge.push(Land.box(s,0.56,depth/2+0.04,gardenSide*(w/2-0.46),-front-depth/2));
+      }
+      if (house.improved & 1) for (const side of [-1,1])
+        edge.push(Land.box(s,0.04,0.04,door+side*0.403,front+0.405));
+      if (house.improved & 16) edge.push(Land.box(s,0.17,0.17,-gardenSide*(w/2-0.214),-front-0.211));
       cottageDetails(b,s,house,w,front,h,gardenSide,door,accent,wear);
       // The same patches spread over successive years. A new keeper
       // repaints shutters, but moss stays on the old side of the house.
@@ -1623,7 +1640,7 @@ const Models = (() => {
     else if (s.type === 'Graveyard') graveyard(b, map, s, roll);
     else if (grave) headstone(b, grave, wear);
     else group.userData.chimney = cottage(b, s, roll, house, map.kind, wear, keeper, group);
-    if (house && progress==null) homestead(b,s,map,house);
+    if (house && progress==null) homestead(b,s,map,house,group);
     if (vacancy) {
       delete group.userData.chimney;
       const {front,door}=group.userData.entrance;

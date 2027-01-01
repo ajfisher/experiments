@@ -220,3 +220,23 @@ test('burial age weathers the stone and grows moss, while a new burial starts cl
   assert.ok(count(age(30*V.yearLength))>count(age(1)));
   assert.equal(age(100*V.yearLength),6);
 });
+
+test('cottage beds and new wings obstruct the same side of the lane as their models',()=>{
+  const sides=new Set();
+  for (const s of V.homes(v).filter(s=>!s.terrace)) {
+    const wall=v.map.footprints.find(w=>w.id===s.id);
+    const build=improved=>Models.site(s,material,v.map,null,{...v.houses[s.id],improved},0);
+    const cottage=build(0), extended=build(2);
+    const sign=extended.userData.entrance.door>0 ? -1 : 1;
+    sides.add(sign);
+    const old=cottage.userData.gardenEdge, edges=extended.userData.gardenEdge;
+    assert.equal(edges.length,old.length+1);
+    const bed=Land.box(s,0,0,sign*(wall.rx-0.32),wall.rz+0.369);
+    const wing=Land.box(s,0,0,sign*(wall.rx-0.46),-1.54);
+    assert.ok(Land.overlaps(edges[0],bed));
+    assert.ok(Land.overlaps(edges[1],wing));
+    assert.ok(!Land.overlaps(edges[0],Land.box(s,0.25,0.2,extended.userData.entrance.door,wall.rz+0.41)));
+    for(const g of [cottage,extended]) g.traverse(o=>o.geometry?.dispose());
+  }
+  assert.equal(sides.size,2);
+});

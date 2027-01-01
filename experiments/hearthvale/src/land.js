@@ -233,6 +233,122 @@ const Land = (() => {
     }
     if (via) { pos.x=via.x; pos.z=via.z; return true; }
   }
+  // Fit just the obstructed stretches of a walk to the street as built.
+  // The painted road and arrival tick stay fixed. Other pedestrians, carts
+  // and horses still get a say on each actual step.
+  function footpaths(boxes) {
+    const trips=new WeakMap(), cells=new Map();
+    const cell=x=>Math.floor(x/3);
+    for (const b of boxes) {
+      const r=hypot(b.rx,b.rz)+0.6;
+      for (let x=cell(b.x-r);x<=cell(b.x+r);x++) for (let z=cell(b.z-r);z<=cell(b.z+r);z++) {
+        const key=x*256+z;
+        if (!cells.has(key)) cells.set(key,[]);
+        cells.get(key).push(b);
+      }
+    }
+    const near=p=>cells.get(cell(p.x)*256+cell(p.z)) || [];
+    const inside=(p,b,pad)=>{
+      const dx=p.x-b.x, dz=p.z-b.z;
+      return Math.abs(dx*b.c-dz*b.a)<b.rx+pad && Math.abs(dx*b.a+dz*b.c)<b.rz+pad;
+    };
+    const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
+    // Shortest visible chain of corners around a group of touching
+    // obstacles. Going round one box at a time can lead into the next.
+    function bypass(start,end,walls,span) {
+      const nodes=[start,end];
+      for (const b of walls) for (const i of [-1,1]) for (const j of [-1,1]) {
+        const u=(b.rx+0.36)*i, w=(b.rz+0.36)*j;
+        const corner={x:b.x+u*b.c+w*b.a,z:b.z-u*b.a+w*b.c};
+        if (distance(start,corner)+distance(corner,end)>span*1.6+0.6 ||
+            near(corner).some(q=>inside(corner,q,0.285))) continue;
+        nodes.push(corner);
+      }
+      const costs=nodes.map(()=>Infinity), prev=[], visited=new Set();
+      costs[0]=0;
+      for (;;) {
+        let i=-1;
+        for(let j=0;j<nodes.length;j++)
+          if (!visited.has(j) && costs[j]<(i<0 ? Infinity : costs[i])) i=j;
+        if (i<0) return;
+        if (i===1) break;
+        visited.add(i);
+        for(let j=1;j<nodes.length;j++) {
+          if (visited.has(j)) continue;
+          const cost=costs[i]+distance(nodes[i],nodes[j]);
+          if (cost>=costs[j] || walls.some(b=>crosses(nodes[i],nodes[j],b,0.28))) continue;
+          costs[j]=cost;
+          prev[j]=i;
+        }
+      }
+      const path=[];
+      for (let i=1;i!=null;i=prev[i]) path.unshift({x:nodes[i].x,z:nodes[i].z,at:costs[i]});
+      // Cut a small arc across each corner. The chord must leave enough
+      // space for a walker, even where a second wall faces the first.
+      for (let i=1;i<path.length-1;i++) {
+        const a=path[i-1], b=path[i], c=path[i+1];
+        const r=Math.min(0.31,(b.at-a.at)*0.42,(c.at-b.at)*0.42);
+        const toward=p=>({x:b.x+(p.x-b.x)*r/distance(p,b),z:b.z+(p.z-b.z)*r/distance(p,b)});
+        const left=toward(a), right=toward(c);
+        if (!walls.some(w=>crosses(left,right,w,0.27))) b.round=r;
+      }
+      return path;
+    }
+    function plan(length,pointAt) {
+      const count=Math.ceil(length/0.18), step=length/count, samples=[], blocked=[];
+      for (let i=0;i<=count;i++) {
+        const p=pointAt(i/count);
+        samples.push(p);
+        if (near(p).some(b=>inside(p,b,0.305))) blocked.push(i);
+      }
+      const bends=[];
+      for (let i=0;i<blocked.length;i++) {
+        // Start turning before the first contact and return gradually.
+        const lo=Math.max(0,blocked[i]-6);
+        while(i+1<blocked.length && blocked[i+1]-blocked[i]<=12) i++;
+        const hi=Math.min(count,blocked[i]+6);
+        const start={x:samples[lo].x,z:samples[lo].z,radius:0.3};
+        const end={x:samples[hi].x,z:samples[hi].z,radius:0.3}, span=(hi-lo)*step;
+        if (span<0.6 || span>9 || distance(start,end)<span*0.46) continue;
+        const walls=boxes.filter(b=>distance(start,b)+distance(end,b)<span*1.6+2*hypot(b.rx,b.rz)+1.6);
+        // A doorway may sit just inside a table or flower bed's padding.
+        // Join its standing point on the pavement rather than abandoning
+        // the entire approach to the frame-by-frame collision checks.
+        keepClear(start,walls);
+        keepClear(end,walls);
+        if (walls.some(b=>inside(start,b,0.285) || inside(end,b,0.285)) ||
+            distance(start,end)<0.1) continue;
+        const path=bypass(start,end,walls,span);
+        if (path) bends.push({from:lo/count,to:hi/count,path});
+      }
+      return bends;
+    }
+    return function guide(p,length,f,other,pointAt) {
+      if (length<1) return;
+      let trip=trips.get(p);
+      if (!trip || trip.depart!==p.depart || trip.to!==p.to || trip.arrive!==p.arrive || trip.other!==other) {
+        trip={depart:p.depart,to:p.to,arrive:p.arrive,other,bends:plan(length,pointAt)};
+        trips.set(p,trip);
+      }
+      for (const {from,to,path} of trip.bends) if (f>=from && f<=to) {
+        const at=path.at(-1).at*(f-from)/(to-from);
+        let i=1;
+        while (i<path.length-1 && path[i].at<at) i++;
+        const a=path[i-1], b=path[i], k=(at-a.at)/(b.at-a.at);
+        const j=at-a.at<a.round ? i-1 : b.at-at<b.round ? i : -1;
+        if (j<0) return {x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k,angle:atan2(b.x-a.x,b.z-a.z)};
+        const mid=path[j], before=path[j-1], after=path[j+1];
+        const r=mid.round, u=(at-mid.at+r)/(2*r);
+        const axis=key=>{
+          const left=(mid[key]-before[key])/(mid.at-before.at);
+          const right=(after[key]-mid[key])/(after.at-mid.at);
+          return [mid[key]+r*(right*u*u-left*(1-u)*(1-u)),left*(1-u)+right*u];
+        };
+        const [x,dx]=axis('x'), [z,dz]=axis('z');
+        return {x,z,angle:atan2(dx,dz)};
+      }
+    };
+  }
   // Sample the usable width perpendicular to a route, including angled
   // walls. Cache the profile for walkers travelling along the same edge.
   const lanesByVillage=new WeakMap();
@@ -1427,6 +1543,6 @@ const Land = (() => {
   // The final stretch of both scenic paths approaches from the left.
   // Keep the right verge clear for the bench, just beyond the picnic rug.
   const bench=s=>s.type==='Wayside'?box(s,0.215,0.69):box(s,0.215,0.69,1.26,1.8);
-  return { make, bench, lane, openRoads, treeHeight, breeze, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
+  return { make, bench, lane, footpaths, openRoads, treeHeight, breeze, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
 })();
 if (typeof module !== 'undefined') module.exports = Land;
