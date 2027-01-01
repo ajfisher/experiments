@@ -268,14 +268,14 @@ support ideas in S. John Ross’s [Medieval Demographics Made Easy](https://donj
 
 ## Gallery and link previews
 
-The [Featured gallery](https://experiments.ajf.io/?topic=featured) and
-[game link](https://experiments.ajf.io/hearthvale/) share the description
-in [experiment.json](experiment.json) and a [1200 × 630 cover](src/share.jpg).
-The timeline feed stays off. The hosted build copies the JPEG for link
-previews. The offline game still fits in one HTML file.
+Hearthvale is unlisted. The hosted build includes the [game](https://experiments.ajf.io/hearthvale/)
+and its [1200 × 630 cover](src/share.jpg). The gallery and timeline feed
+omit it. Anyone with the link can play once the site is deployed.
 
-After changing the cover, run `make build NAME=hearthvale`, `make gallery-card`
-and `make check-gallery` at the repository root with Chrome and Playwright.
+The card and direct link preview share the description and thumbnail in
+[experiment.json](experiment.json). The featured flag takes effect when
+the status changes to `published`. At that point, run `make build NAME=hearthvale`,
+`make gallery-card` and `make check-gallery` from the repository root.
 Check the collection preview and its image descriptions in `gallery/index.html`.
 
 ## Sharing a village
