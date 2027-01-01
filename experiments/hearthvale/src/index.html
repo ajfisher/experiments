@@ -94,6 +94,24 @@
 <div id="speeds"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="5">5×</button><button data-speed="10">10×</button><button data-speed="50">50×</button></div>
 </div>
 <button id="gathering" class="glass" hidden></button>
+<section id="insideBar" class="glass" hidden aria-label="Inside the building">
+  <button id="outside"><i data-icon="back"></i> Step outside</button>
+  <div><strong id="insideName"></strong><div id="insideWho"></div></div>
+</section>
+<div id="walkPad" class="glass" hidden aria-label="Walk around">
+  <button data-step="w" aria-label="Walk forwards"><i data-icon="down"></i></button>
+  <button data-step="a" aria-label="Step left"><i data-icon="back"></i></button>
+  <button data-step="s" aria-label="Walk backwards"><i data-icon="down"></i></button>
+  <button data-step="d" aria-label="Step right"><i data-icon="next"></i></button>
+</div>
+<small id="walkHelp" class="glass" hidden>Drag to look around · WASD to walk</small>
+<div id="benchSpots" hidden></div>
+<section id="benchBar" class="glass" hidden aria-label="Choose a place for the bench">
+  <strong id="benchTitle"></strong>
+  <select id="spotList" aria-label="Available spots"></select>
+  <button id="otherSpots">All spots</button><button id="dropBench">Place here</button>
+  <button id="cancelBench" aria-label="Cancel placement"><i data-icon="close"></i></button>
+</section>
 <div id="tag" hidden></div>
 <section class="glass" id="panel" hidden>
 <header><button id="back" data-icon="back" aria-label="Back"></button><h2 id="heading"></h2><button id="close" aria-label="Close" data-icon="close"></button></header>

@@ -177,14 +177,25 @@ async function run() {
       };
       const place=id=>click('#body [data-place="'+id+'"]');
       await openScene();
-      for (const id of v.map.walks) {
+      for (const [slot,id] of [v.map.walks[0],v.map.rests[0]].entries()) {
         await click('#village');
-        await place(id);
-        await click('#bench');
+        await click('[data-slot="'+slot+'"]');
+        await page.waitForTimeout(790);
+        await shot('drops'+slot);
+        await click('[data-spot="'+id+'"]');
+        await page.waitForTimeout(750);
+        await shot('preview'+slot);
+        await click('#dropBench');
         assert.match(await page.innerText('#bench'),/Remove/);
       }
+      await click('#village');
+      await click('[data-slot="1"]');
+      await page.selectOption('#spotList',String(v.map.walks[1]));
+      await click('#dropBench');
       await click('#bench');
       assert.match(await page.innerText('#bench'),/Place/);
+      await click('#village');
+      assert.ok(await page.isVisible('[data-place="'+v.map.walks[0]+'"]'));
       console.log('Placed, moved and removed the bench');
       const spot=v.map.walks[0];
       V.activities.moveBench(v,spot);
@@ -215,6 +226,20 @@ async function run() {
       assert.match(body,/Passing the loaf/);
       assert.match(body,/Taking the loaf/);
       assert.doesNotMatch(body,/All quiet/);
+      await click('#enterRoom');
+      await page.waitForSelector('#insideBar');
+      assert.match(await page.innerText('#insideWho'),/Passing the loaf/);
+      const before=await page.screenshot();
+      await page.keyboard.down('w');
+      await page.waitForTimeout(265);
+      await page.keyboard.up('w');
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(180);
+      assert.ok(!before.equals(await page.screenshot()));
+      await shot('inside-the-bakehouse');
+      await page.keyboard.press('Escape');
+      assert.ok(await page.isVisible('#enterRoom'));
+      await click('#room');
       await shot('baking-together');
       return;
     }

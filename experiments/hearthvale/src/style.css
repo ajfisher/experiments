@@ -1264,3 +1264,55 @@ input {
 }
 #openVillage svg { width:19px; height:19px; }
 @media (max-width:520px) { #saveVillage {display:none;} }
+
+#hud.visiting :is(#village,#camera,#nav,#panel,#gathering) { display:none; }
+#insideBar {
+  display:flex; align-items:center; gap:12px; padding:10px 17px 10px 8px;
+  top:var(--gap); left:var(--gap); max-width:min(560px,100% - 310px);
+}
+#insideBar strong { font:650 17px Bitter,Georgia,serif; }
+#outside { display:flex; gap:4px; align-items:center; color:var(--gold); min-height:39px; white-space:nowrap; }
+#insideBar>div { padding-left:15px; border-left:1px solid #ddc8926b; }
+#insideWho { font-size:13px; margin-top:3px; }
+#insideWho button { display:block; padding:1px 0; text-align:left; font-weight:450; }
+#insideWho button:hover { text-decoration:underline; }
+#walkPad {
+  bottom:var(--gap); left:var(--gap); display:grid; grid-template-columns:repeat(3,40px);
+  padding:6px; user-select:none; touch-action:none;
+}
+#walkPad button { display:grid; place-items:center; height:40px; touch-action:none; }
+#walkPad button:active { background:#ffe0a62e; border-radius:8px; }
+#walkPad button:first-child { grid-column:2; transform:rotate(180deg); }
+#walkPad button:nth-child(2) { grid-column:1; }
+#walkHelp { bottom:calc(var(--gap) + 111px); left:var(--gap); padding:10px 14px; }
+@media(max-width:790px) {
+  #hud.visiting #tools, #walkHelp { display:none; }
+  #insideBar { max-width:calc(100% - 2 * var(--gap)); gap:5px; }
+  #insideBar>div { padding-left:9px; }
+  #insideBar strong { font-size:14px; }
+  #insideWho { font-size:12px; }
+  #walkPad { bottom:calc(var(--gap) + 79px); }
+}
+@media (max-height:480px) { #walkHelp { display:none; } #walkPad { bottom:var(--gap); } }
+
+
+.benchSlot { display:flex; align-items:center; gap:8px; }
+.benchSlot .row { flex:1; min-width:0; }
+#body .benchSlot .row + button { width:auto; }
+#hud.placing :is(#village,#tools,#nav,#panel,#gathering) { display:none; }
+#hud #benchSpots { inset:0; pointer-events:none; overflow:hidden; }
+#benchSpots button {
+  position:absolute; left:0; top:0; width:39px; height:39px; pointer-events:auto;
+  display:grid; place-items:center; color:var(--gold);
+}
+#benchSpots button:hover { background:#8a532c; }
+#benchBar {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px;
+  top:var(--gap); left:50%; transform:translateX(-50%); padding:10px 13px;
+  width:max-content; max-width:calc(100% - 2 * var(--gap));
+}
+#benchBar strong { font:650 16px Bitter,Georgia,serif; }
+#benchBar button { min-height:36px; padding:4px 8px; }
+#benchBar select { width:auto; max-width:44vw; padding:7px; background:#264737; color:var(--ink); }
+#benchBar #dropBench { background:#efcf8d; color:#253b32; border-radius:7px; }
+#benchBar #cancelBench { padding:4px; }

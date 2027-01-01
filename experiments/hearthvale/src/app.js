@@ -2,6 +2,7 @@
   const $ = (id) => document.getElementById(id),
     V = Village;
   const paths = {
+    seat:'M5 4h14v5H5zM6 9v4m12-4v4M3 13h18v3H3zM6 16v4m12-4v4',
     paw:'M5 18Q5 15 9 13Q12 8 15 13Q19 15 19 18Q19 22 14 20Q12 19 10 20Q5 22 5 18ZM4 8C1 8 2 14 5 13C7 13 6 8 4 8ZM9 3C6 3 7 9 9 9S12 3 9 3ZM15 3C12 3 13 9 15 9S18 3 15 3ZM20 8C18 8 17 13 19 13C22 14 23 8 20 8Z',
     people:
       'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M16 4a3.5 3.5 0 0 1 0 7m1 3q5 1 5 6v1',
@@ -151,12 +152,12 @@
   try {
     view = valleyView(
       $('scene'),
-      (selection) => {
-        if (!arrival.hidden) return;
-        if (selection) practice('Select');
-        if (selection?.person) inspect(selection.person);
-        else if (selection) open('site',selection);
-        else if (panel !== 'tour') dismiss();
+      (pick) => {
+        if (!arrival.hidden || panel==='bench') return;
+        if (pick) practice('Select');
+        if (pick?.person) inspect(pick.person);
+        else if (pick) open('site',pick);
+        else if (panel !== 'tour' && !selection?.visit) dismiss();
       },
       () => {
         following = false;
@@ -222,6 +223,7 @@
     detour = null;
     if (panel === 'tour') view.reset();
     selection = null;
+    visitBar();
     panel = null;
     historyStack = [];
     following = false;
@@ -654,8 +656,52 @@
       'start a dance on the green','take the long way through the fields'][p.wish];
     return wait+habit+' I’ll look for chances to '+want+'.';
   }
+  function benchControls() {
+    const placing=panel==='bench';
+    $('hud').classList.toggle('placing',placing);
+    $('benchBar').hidden=!placing;
+    $('benchSpots').hidden=!placing || selection.drop!=null;
+    if (!placing) return;
+    const {slot,drop}=selection;
+    const sites=[...v.map.rests,...v.map.walks].filter(id=>!V.activities.hasBench(v,id)).map(id=>v.map.sites[id]);
+    $('benchTitle').textContent='Bench '+(slot+1);
+    $('dropBench').hidden=$('otherSpots').hidden=drop==null;
+    $('dropBench').disabled=V.activities.occupied(v,V.activities.benches(v)[slot]);
+    const options='<option value="">Choose a spot…</option>'+sites.map(s=>
+      '<option value="'+s.id+'">'+s.label+'</option>').join('');
+    if ($('spotList').innerHTML!==options) {
+      $('spotList').innerHTML=options;
+      $('benchSpots').innerHTML=sites.map(s=>'<button class="glass round" data-spot="'+s.id+
+        '" aria-label="Preview '+s.label+'" title="'+s.label+'">'+icon('seat')+'</button>').join('');
+    }
+    $('spotList').value=drop??'';
+  }
+  function showSpots(slot) {
+    open('bench',{slot});
+    view.placement([...v.map.rests,...v.map.walks].map(id=>v.map.sites[id]));
+  }
+  function previewSpot(id) {
+    selection.drop=id;
+    if(id!=null) view.locate(v.map.sites[id]);
+    else view.placement([...v.map.rests,...v.map.walks].map(i=>v.map.sites[i]));
+    benchControls();
+  }
+  function visitBar() {
+    benchControls();
+    const visiting=!!selection?.visit;
+    $('hud').classList.toggle('visiting',visiting);
+    for(const id of ['insideBar','walkPad','walkHelp']) $(id).hidden=!visiting;
+    if (!visiting) return;
+    const s=v.map.sites[selection.site];
+    $('insideName').textContent=s.label;
+    const people=Rooms.occupants(v,s);
+    const summary=people.map(p=>'<button data-person="'+p.id+'">'+V.first[p.first]+' · '+V.action(v,p)+'</button>').join('') ||
+      (v.people.some(p=>p.to===s.id && p.arrive>v.tick)?'Footsteps on the path':'A quiet moment');
+    if ($('insideWho').innerHTML!==summary) $('insideWho').innerHTML=summary;
+  }
   function refresh(force = false) {
-    if (!panel) return;
+    visitBar();
+    if (!panel || panel==='bench') return;
     // Keep the open index still while new entries arrive in the background.
     if (!force && panel==='news' && $('years')?.getAttribute('aria-expanded')==='true') return;
     const body = $('body'), scroll = body.scrollTop;
@@ -832,17 +878,21 @@
           !(inside && p.age<3 && p.home===s.id && !V.carrier(v,p)));
         if (!building && Rooms.available(s)) {
 
-          history='<button class="outline" id="room">'+icon('house')+(inside?'Step outside':'Look inside')+'</button>'+
+          history='<button class="primary" id="enterRoom">'+icon('house')+'Walk inside</button>'+
+            '<button class="outline" id="room">'+(inside?'Step outside':'View floor plan')+'</button>'+
             (inside?'<h3>Inside '+s.label+'</h3>'+(indoors.map(q=>row(q,V.activities.task(v,q).label)).join('') +
               v.people.filter(q=>q.home===s.id && q.age<3 && !V.carrier(v,q)).map(q=>row(q,q.age?'At home':'In the cradle')).join('') ||
               (arriving.length?'<p>'+V.name(arriving[0])+' is on the way.</p>':'<p>The room is quiet. Watch for someone at the door.</p>')):'')+history;
         }
-        if (s.type==='Landmark') {
-          const here=v.bench===s.id, busy=V.activities.occupied(v);
-          const button=here?'Remove bench':v.bench?'Move bench here':'Place a bench here';
-          history+='<h3>Village bench</h3><p>'+(busy?'Wait until the bench is free to move it.':
-            here?'There’s room for two beside the path.':'Give passing neighbours a place to rest.')+'</p>'+
-            '<button class="outline" id="bench" '+(busy?'disabled':'')+'>'+button+'</button>';
+        if (s.type==='Landmark' || s.type==='Wayside') {
+          const benches=V.activities.benches(v), slot=benches.indexOf(s.id), busy=V.activities.occupied(v,s.id);
+          const free=benches.indexOf(null);
+          history+='<h3>Village bench'+(slot>=0?' '+(slot+1):'')+'</h3><p>'+(busy?'Wait until the bench is free to move it.':
+            slot>=0?'There’s room for two beside the path.':'Give passing neighbours a place to rest.')+'</p>'+
+            (slot>=0?'<div class="marks"><button class="outline" data-slot="'+slot+'" '+(busy?'disabled':'')+
+              '>Move bench</button><button class="outline" id="bench" '+(busy?'disabled':'')+'>Remove bench</button></div>':
+              free>=0?'<button class="outline" id="bench">Place a bench here</button>':
+              '<button class="outline" id="manageBenches">Choose a bench to move</button>');
         }
         const teaching=v.lessons?.find(([id])=>id===s.id);
         if (teaching) {
@@ -857,7 +907,7 @@
         const repair=V.damage(v,s.id);
         if (repair) history='<h3>Weather damage</h3><p>'+(repair[1]<5?'Clearing away debris':'Mending the '+(house?'cottage':'fence'))+' · '+Math.floor(100*repair[1]/14)+'%</p>'+history;
         html =
-          `<button class="primary" id="locate">${icon('follow')}View up close</button>${history}
+          `<button class="${Rooms.available(s) && !building?'outline':'primary'}" id="locate">${icon('follow')}View up close</button>${history}
       ${others.length || !inside ? `<h3>${building ? V.construction(v).label+' · ' + Math.floor((v.project.work / V.buildWork) * 100) + '%' : s.type === 'Cottage' ? 'Household and guests' : 'Workers and visitors'}</h3>` : ''}` +
           (others
             .map((p) =>
@@ -867,7 +917,7 @@
                   ? (p.job===s.id ? V.role(v,p)+' · ' : V.mentor(v,p)?.job===s.id ? 'Apprentice · ' : '')+'On the way'
                   : p.home === s.id
                   ? 'Resident'
-                  : building || selection.market || s.id===v.map.hall || s.id===v.bench ? V.action(v,p)
+                  : building || selection.market || s.id===v.map.hall || V.activities.hasBench(v,s.id) ? V.action(v,p)
                   : p.job && p.job === s.id
                     ? V.role(v, p)
                     : V.mentor(v,p)?.job===s.id ? 'Apprentice' : V.lesson(v,p) || (p.arrive > v.tick
@@ -878,13 +928,13 @@
             .join('') || (inside || guest ? '' : '<p>All quiet here for now.</p>'));
       }
     } else if (panel === 'places') {
-      const places = v.map.sites.filter(s => s.type !== 'Grave' &&
+      const places = v.map.sites.filter(s => s.type !== 'Grave' && (s.type!=='Wayside' || V.activities.hasBench(v,s.id)) &&
         (v.built.includes(s.id) || s.id === v.project?.id));
       title = 'Buildings · ' + (places.length + (v.map.square ? 1 : 0));
       const groups = new Map();
       for (const s of places.sort((a,b) => a.label.localeCompare(b.label))) {
         const home = s.type === 'Cottage';
-        const group = home ? 'Homes' : ['Graveyard','Church','Landmark','Town hall'].includes(s.type) || !s.id
+        const group = home ? 'Homes' : ['Graveyard','Church','Landmark','Wayside','Town hall'].includes(s.type) || !s.id
           ? 'Around the parish' : 'Workplaces & fields';
         const n = v.people.filter(p => home ? p.home === s.id : s.id && p.job === s.id).length;
         const sub = s.id === v.project?.id ? 'Under construction' : home ? V.vacancy(v,s) || n + (n === 1 ? ' resident' : ' residents')
@@ -978,8 +1028,11 @@
         <div class="status">${V.fields(v).length} fields · ${V.homes(v).length} cottages · ${Math.round(v.food)} food</div>
         <p>${V.weather(v).summer} · ${V.weather(v).winter}</p><h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
         ${v.mayor ? '<h3>Mayor</h3>'+row(V.person(v,v.mayor),'Elected by the village') : ''}
-        <h3>Village bench</h3><p>Choose a walk to see the spot and place or move the bench.</p>
-        ${v.map.walks.map(id=>placeButton(id,v.bench===id?'Bench here':'View spot',true)).join('')}
+        <h3>Village benches</h3><p>Pick a bench, then preview a spot on the map.</p>
+        ${V.activities.benches(v).map((id,i)=>'<div class="benchSlot">'+
+          (id?placeButton(id,'Bench '+(i+1),true):'')+
+          '<button class="outline" data-slot="'+i+'" '+(V.activities.occupied(v,id)?'disabled':'')+'>'+icon('seat')+
+          (id?(V.activities.occupied(v,id)?'In use':'Move'):'Place bench '+(i+1))+'</button></div>').join('')}
         <h3>New village</h3>
         <p>Preview other landscapes before you decide. Use Share to keep a snapshot of this village.</p>
         <button id="choose" class="primary">${icon('house')}Choose a new landscape</button>`;
@@ -1053,7 +1106,7 @@
     const tutor=V.mentor(v,p), student=V.apprentice(v,p);
     const [spot,companion,times]=p.habit||[];
     const friend=companion && V.recorded(v,companion);
-    const memory=times>=2 || (times && spot===v.bench)?'<h3>A familiar haunt</h3>'+placeButton(spot,
+    const memory=times>=2 || (times && V.activities.hasBench(v,spot))?'<h3>A familiar haunt</h3>'+placeButton(spot,
       friend?'Remembers talking with '+V.name(friend):'A favourite place to linger',true):'';
     const kin=new Map(V.kin(v,p).map(([q,tie])=>[q.id,tie]));
     return (
@@ -1167,9 +1220,20 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.id==='enterRoom') {
+      selection.inside=true;
+      selection.visit={};
+      view.enter(v.map.sites[selection.site]);
+      refresh(true);
+      $('scene').tabIndex=-1;
+      $('scene').focus({preventScroll:true});
+      return;
+    }
+    if (b.dataset.slot!=null) return showSpots(Number(b.dataset.slot));
+    if (b.id==='manageBenches') return open('village');
     if (b.id==='bench') {
-      const id=selection.site;
-      if (V.activities.moveBench(v,v.bench===id?null:id)) {
+      const id=selection.site, benches=V.activities.benches(v), here=benches.indexOf(id);
+      if (V.activities.moveBench(v,here>=0?null:id,here>=0?here:benches.indexOf(null))) {
         save();
         view.locate(v.map.sites[id]);
         refresh(true);
@@ -1390,12 +1454,49 @@
     for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(b === e.target));
     setPaused(false);
   };
+  $('benchSpots').onclick=e=>{
+    const b=e.target.closest('[data-spot]');
+    if (b) previewSpot(Number(b.dataset.spot));
+  };
+  $('spotList').onchange=e=>previewSpot(e.target.value?Number(e.target.value):null);
+  $('otherSpots').onclick=()=>previewSpot(null);
+  $('cancelBench').onclick=()=>{ view.reset(); open('village'); };
+  $('dropBench').onclick=()=>{
+    const {drop,slot}=selection;
+    if (V.activities.moveBench(v,drop,slot)) {
+      save();
+      historyStack=[];
+      open('site',{site:drop},true);
+      view.locate(v.map.sites[drop]);
+    } else toast('Wait until the bench is free.');
+  };
+  $('outside').onclick=()=>{
+    delete selection.visit;
+    selection.inside=false;
+    view.locate(v.map.sites[selection.site]);
+    refresh(true);
+    $('enterRoom')?.focus({preventScroll:true});
+  };
+  $('insideWho').onclick=e=>{
+    const b=e.target.closest('[data-person]');
+    if(b) inspect(Number(b.dataset.person));
+  };
+  for (const b of $('walkPad').children) {
+    const key=b.dataset.step;
+    b.onpointerdown=e=>{
+      b.setPointerCapture(e.pointerId);
+      view.walkKey(key,true);
+    };
+    b.onlostpointercapture=()=>view.walkKey(key,false);
+  }
   let spaceDown=null;
   window.addEventListener('blur',()=>{
     spaceDown=null;
+    for (const key of ['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright']) view.walkKey(key,false);
     view.grab(false);
   });
   window.addEventListener('keyup',e=>{
+    view.walkKey(e.key.toLowerCase(),false);
     if (e.key!==' ' || spaceDown==null) return;
     const held=performance.now()-spaceDown;
     spaceDown=null;
@@ -1421,6 +1522,8 @@
       }
     }
     if (e.key === 'Escape') {
+      if (panel==='bench') return $('cancelBench').click();
+      if(selection?.visit) return $('outside').click();
       dismiss();
       return;
     }
@@ -1458,7 +1561,8 @@
     };
     if (pan[key] || orbit[key]) {
       e.preventDefault();
-      if (pan[key]) view.pan(...pan[key]);
+      if (selection?.visit) view.walkKey(key,true);
+      else if (pan[key]) view.pan(...pan[key]);
       else view.rotate(...orbit[key]);
     }
   };
@@ -1487,6 +1591,11 @@
       }
     }
     const yaw = view.render(v, v.tick + fraction, dt, clock, selection);
+    if (!$('benchSpots').hidden) for(const b of $('benchSpots').children) {
+      const spot=view.spotPin(v.map.sites[Number(b.dataset.spot)]);
+      b.hidden=!spot;
+      if (spot) b.style.transform='translate('+Math.round(spot.x)+'px,'+Math.round(spot.y)+'px) translate(-50%,-84%)';
+    }
     $('compass').style.transform = 'rotate(' + yaw + 'rad)';
     const tag = selection?.person && view.tag(selection.person);
     $('tag').hidden = !tag;

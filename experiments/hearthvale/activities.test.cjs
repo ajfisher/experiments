@@ -53,7 +53,6 @@ test('stations survive a share and batches of 50 steps, including saves before s
   }
 });
 
-
 test('a one-off invitation keeps the farm post and synchronises a real lesson after reload',()=>{
   const {v,pupil,baker}=scene(), job=pupil.job;
   assert.equal(V.activities.task(v,pupil).phase,'show');
@@ -78,7 +77,6 @@ test('a one-off invitation keeps the farm post and synchronises a real lesson af
   assert.match(V.action(copy,b),/Practising alone/);
 });
 
-
 test('a craft remembers a completed lesson once and the object survives succession',()=>{
   const {v,baker,pupil,site}=scene();
   while (v.tick<11) V.step(v);
@@ -92,7 +90,6 @@ test('a craft remembers a completed lesson once and the object survives successi
   assert.equal(V.person(copy,pupil.id).job,site.id);
   assert.deepEqual(copy.lessons.find(([id])=>id===site.id),[site.id,baker.id,pupil.id,13]);
 });
-
 
 test('two repairers brace and mend together, finish sooner, and remember one another',()=>{
   const v=V.create(), site=V.fields(v)[0].id;
@@ -122,7 +119,6 @@ test('cottage history credits the foundation crew across a save and credits a re
   assert.match(made[1],/roof/);
 });
 
-
 test('parents can find arrivals and election results are restricted to a single poll',()=>{
   const Chronicle=require('./src/chronicle'), v=V.create();
   const book=v.archive=new Chronicle(v);
@@ -144,7 +140,6 @@ test('parents can find arrivals and election results are restricted to a single 
   assert.ok(results.length>=2 && results.every(e=>e[0]===count));
   assert.ok(results.some(e=>e[1].includes('was elected mayor')));
 });
-
 
 test('a familiar place comes from real conversations and gives a gentle bias without overriding wishes',()=>{
   const v=V.create();
@@ -183,7 +178,6 @@ test('the bench fits the right verge of both walks in all landscapes and survive
   }
 });
 
-
 test('a bench hosts two neighbours, keeps a shared memory, and resumes at 50×',async()=>{
   const v=V.create(), id=v.map.walks[0];
   V.activities.moveBench(v,id);
@@ -206,4 +200,114 @@ test('a bench hosts two neighbours, keeps a shared memory, and resumes at 50×',
   a.links=[[b.id,-2]];
   a.to=b.to=id;
   assert.equal(V.activities.company(v,a,b),false);
+});
+
+test('walking indoors follows a clear aisle and cannot cross walls, furniture or a cradle',()=>{
+  for (const seed of [1729,17,321]) {
+    const v=V.create(seed);
+    for(const site of v.map.sites.filter(Rooms.available)) {
+      const plan=Rooms.plan(v.map,site), eye=Rooms.start(plan);
+      assert.ok(Rooms.walkable(plan,eye.x,eye.z),site.type);
+      const crib={x:0,z:0,rx:0.1,rz:0.1};
+      Rooms.walk(plan,eye,0,5,[crib]);
+      assert.ok(eye.z>0.23);
+      Rooms.walk(plan,eye,0,5);
+      assert.ok(eye.z<0);
+      for(let i=0;i<36;i++) {
+        eye.yaw=i*0.37;
+        Rooms.walk(plan,eye,0.12,0.58);
+        assert.ok(Rooms.walkable(plan,eye.x,eye.z));
+      }
+      for (let i=0;i<100;i++) for(const side of [0,1]) {
+        const p=Rooms.pose(plan,{arrive:0,until:10},i/10,side,false,true);
+        if(p.collecting) assert.ok(Rooms.walkable(plan,p.x,p.z),site.type);
+      }
+    }
+  }
+});
+
+test('two independent benches use walkable town spots and keep legacy placements',async()=>{
+  const Land=require('./src/land');
+  for(const kind of [0,1,2]) {
+    const v=V.create(1729,kind), {map:m}=v;
+    assert.ok(m.rests.length>=2);
+    for (const id of m.rests) {
+      const s=m.sites[id], seat=Land.bench(s);
+      assert.ok(![...m.footprints,...m.rails].some(b=>Land.overlaps(seat,b)));
+      assert.ok(!m.edges.some(([a,b,width])=>Land.overlaps(seat,Land.strip(m.points[a],m.points[b],width/2))));
+      assert.ok(Number.isFinite(m.routes[0][id].length));
+    }
+    const old=JSON.parse(Share.pack(v));
+    old[6]=old[6].filter(id=>!m.rests.includes(id));
+    old[18][4].bench=m.walks[0];
+    delete old[18][4].secondBench;
+    assert.deepEqual(V.activities.benches(Share.unpack(JSON.stringify(old))),[m.walks[0],null]);
+    const [a,b]=m.rests;
+    assert.ok(V.activities.moveBench(v,a,0));
+    assert.ok(!V.activities.moveBench(v,a,1));
+    assert.ok(V.activities.moveBench(v,b,1));
+    const visits=new Set();
+    while(visits.size<2 && v.tick<3000) {
+      V.step(v);
+      for(const id of [a,b]) if(V.activities.occupied(v,id)) {
+        visits.add(id);
+        assert.equal(V.activities.moveBench(v,null,id===a?0:1),false);
+      }
+    }
+    assert.equal(visits.size,2);
+    const reopened=await Share.decode(await Share.encode(v));
+    assert.deepEqual(V.activities.benches(reopened),[a,b]);
+    assert.equal(Share.pack(reopened),Share.pack(v));
+  }
+});
+
+test('walkers merge before an angled pinch and clear it in both directions',()=>{
+  const Land=require('./src/land');
+  const a={x:0,z:0},b={x:0,z:7};
+  const walls=[Land.box({x:1.52,z:3.35,angle:0.13,id:1},0.81,1.23),
+    Land.box({x:-1.28,z:3.47,angle:0.08,id:2},0.81,1.19)];
+  const v={built:[1,2],map:{footprints:walls}};
+  let oldX=-0.51;
+  for(let i=0;i<700;i++) {
+    const z=i/100;
+    const x=-Land.lane(v,b,a,7-z,0.51);
+    const other=Land.lane(v,a,b,z,0.48);
+    for(const u of [x,other]) {
+      const p={x:u,z,radius:0.25};
+      Land.keepClear(p,walls);
+      assert.ok(Math.hypot(p.x-u,p.z-z)<1e-6);
+    }
+    assert.ok(Math.abs(oldX-x)<0.018);
+    assert.ok(other-x>0.47);
+    oldX=x;
+  }
+});
+
+test('Chronicle stories vary by occasion and stay with the same record across views',()=>{
+  const facts=[
+    'Ada Bell was born at Hill Cottage.',
+    'Ada Bell joined the family by adoption at Hill Cottage.',
+    'Ada Bell and Tom Vale wed at the Market green.',
+    'Ada Bell passed away aged 73. Laid to rest in the South churchyard.',
+    'Ada Bell, a travelling potter, took a room at The Stag Inn.',
+    'Ada made friends with Tom at The Stag Inn.',
+  ];
+  const v=V.create(), before=Share.pack(v);
+  for(const fact of facts) {
+    const rows=Array.from({length:40},(_,i)=>Object.freeze([i*V.quarter,fact,7,3,12]));
+    const stories=rows.map(V.story);
+    assert.deepEqual(stories,rows.slice().reverse().map(V.story).reverse());
+    assert.ok(new Set(stories.map(row=>row[1])).size>=12);
+    stories.forEach(([tick,prose,...links],i)=>{
+      assert.equal(tick,rows[i][0]);
+      assert.deepEqual(links,rows[i].slice(2));
+      for(const name of ['Ada Bell','Tom Vale','Hill Cottage','Market green','73','South churchyard','The Stag Inn','adoption'])
+        if(fact.includes(name)) assert.ok(prose.includes(name),prose);
+      for(const season of V.seasons) if(prose.includes(season.toLowerCase())) assert.equal(season,V.seasons[i%4]);
+    });
+  }
+  const inferred=[0,'Ada Bell was born in Year 1.',7,null,0,'birth'];
+  assert.deepEqual(V.story(inferred),inferred);
+  v.news.map(V.story);
+  assert.equal(Share.pack(v),before);
 });

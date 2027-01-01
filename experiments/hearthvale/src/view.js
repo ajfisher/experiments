@@ -200,6 +200,11 @@ function valleyView(canvas, onPick, onPan, onMove) {
       if (!v.built.includes(s.id) && stage === null) continue;
       if (s.type === 'Woodland') continue;
       const existing = buildings.get(s.id);
+      const placed=V.activities.hasBench(v,s.id);
+      if (s.type==='Wayside' && !placed) {
+        if (existing) { remove(existing); buildings.delete(s.id); }
+        continue;
+      }
       const grave = V.graveAt(v, s.id);
       if (s.type === 'Grave' && !grave) continue;
       const house = v.houses[s.id];
@@ -207,13 +212,13 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const wear = s.type === 'Church' ? V.parish(v) : house ? V.weathering(v, s) : grave ? V.stoneWear(v,grave) : 0;
       const layout = s.id === 0 && V.green(v);
       const damage=V.damage(v,s.id);
-      const details = (s.id===v.bench?'bench':'') + (damage ? (damage[1]<5?'broken':'work') : '') + (s.type === 'Church' ? wear : (house
+      const details = (placed?'bench':'') + (damage ? (damage[1]<5?'broken':'work') : '') + (s.type === 'Church' ? wear : (house
         ? [house.keeper, keeper?.trait, house.improved, wear, V.vacancy(v,s), !!s.terrace && v.built.includes(v.map.terracePlots[1])].join(',')
         : s.id === 0 ? [v.map.square, v.gathering?.[0], layout.tables.length, ...v.stock.map(n => Math.ceil(n / 3))].join(',') : grave ? grave.id+'-'+wear : s.type));
       if (existing?.userData.stage === stage && existing.userData.details === details) continue;
       if (existing) remove(existing);
       const isField = s.type === 'Field' && stage === null;
-      const g = isField
+      const g = s.type==='Wayside' ? new T.Group() : isField
         ? Landscape.field(v.map, s, mat)
         : Models.site(s, mat.solid, v.map, plan, house, wear, grave, keeper, v.stock,
           V.vacancy(v,s), v.built.includes(v.map.terracePlots[1]));
@@ -243,8 +248,12 @@ function valleyView(canvas, onPick, onPan, onMove) {
         });
       }
       g.userData.site = s.id;
+      if (s.type==='Wayside') {
+        g.rotation.y=s.angle;
+        g.add(Models.bench(mat.solid));
+      }
       if (s.type === 'Landmark') {
-        if (v.bench===s.id) {
+        if (placed) {
           const bench=Models.bench(mat.solid), spot=Land.bench(s);
           bench.position.set(1.26,v.map.ground(spot.x,spot.z)-v.map.ground(s.x,s.z),1.8);
           g.add(bench);
@@ -444,10 +453,23 @@ function valleyView(canvas, onPick, onPan, onMove) {
     yaw=s.angle+0.23;
     pitch=1.07;
   }
-  let cutaway;
-  function showRoom(v,s,t) {
+  let cutaway, eye;
+  const steps=new Set();
+  function walkKey(key,down) {
+    if (!down) steps.delete(key);
+    else if (eye && !steps.has(key)) {
+      steps.add(key);
+      if (key.startsWith('arrow')) rotate(key==='arrowleft'?0.073:key==='arrowright'?-0.073:0,
+        key==='arrowup'?-0.055:key==='arrowdown'?0.055:0);
+      else Rooms.walk(cutaway.plan,eye,key==='d'?0.052:key==='a'?-0.052:0,
+        key==='w'?0.052:key==='s'?-0.052:0,cutaway.obstacles);
+    }
+  }
+  function showRoom(v,s,t,visit) {
+    if (eye!==visit) steps.clear();
+    eye=visit;
     const building=s && buildings.get(s.id);
-    if (cutaway && (building!==cutaway.building || v!==cutaway.world)) {
+    if (cutaway && (building!==cutaway.building || v!==cutaway.world || !!visit!==cutaway.enclosed)) {
       cutaway.building.visible=true;
       if (v===cutaway.world) remove(cutaway.floor);
       cutaway=null;
@@ -455,12 +477,20 @@ function valleyView(canvas, onPick, onPan, onMove) {
     if (!building) return;
     if (!cutaway) {
       const plan=Rooms.plan(v.map,s,building.userData.entrance?.door);
-      const floor=Rooms.draw(plan,s,mat.solid);
+      const floor=Rooms.draw(plan,s,mat.solid,!!visit);
+      if (visit) {
+        if(visit.x==null) Object.assign(visit,Rooms.start(plan));
+        // A warm pool of light around the candle and hearth.
+        const glow=new T.PointLight(0xffbc72,0.83,3.35,1.06);
+        glow.position.set(plan.round?0:plan.store.rx*0.62,0.89,plan.round?0:-plan.d+0.245);
+        floor.add(glow);
+        floor.userData.glow=glow;
+      }
       floor.position.copy(building.position);
       floor.userData.site=s.id;
       building.visible=false;
       world.add(floor);
-      cutaway={plan,building,floor,world:v};
+      cutaway={plan,building,floor,world:v,enclosed:!!visit};
     }
     cutaway.occupants=Rooms.occupants(v,s,t);
     return cutaway;
@@ -500,6 +530,10 @@ function valleyView(canvas, onPick, onPan, onMove) {
       yaw -= 0.21;
       target.y += 0.18;
     }
+    if (s.type==='Wayside') {
+      target.y-=0.46;
+      zoom=5.3; pitch=0.49; yaw-=1.27;
+    }
     if (s.type==='Landmark') {
       const spot=Land.box(s,0,0,0.63,1.42);
       target.set(spot.x,village.map.ground(spot.x,spot.z)+0.65,spot.z);
@@ -513,6 +547,10 @@ function valleyView(canvas, onPick, onPan, onMove) {
     frameSubject(target,s);
   }
   function pan(dx, dz) {
+    if (eye) {
+      Rooms.walk(cutaway.plan,eye,dx*0.0027,-dz*0.0027,cutaway.obstacles);
+      return;
+    }
     if (dx || dz) onMove('Pan');
     if (focus) {
       focus = null;
@@ -526,10 +564,16 @@ function valleyView(canvas, onPick, onPan, onMove) {
     target.y = Math.max(0.4, village.map.ground(target.x, target.z) + 0.51);
   }
   function magnify(k) {
+    if(eye) return pan(0,Math.log(k)*172);
     if (k !== 1) onMove('Zoom');
     zoom = clamp(zoom * k, typeof focus==='string' ? 1.12 : 2.35, 95);
   }
   function rotate(x, y) {
+    if (eye) {
+      eye.yaw+=x;
+      eye.pitch=clamp(eye.pitch+y,-1.29,1.37);
+      return;
+    }
     if (x || y) onMove('Look');
     yaw += x;
     pitch = clamp(pitch + y, 0.13, 1.47);
@@ -547,6 +591,18 @@ function valleyView(canvas, onPick, onPan, onMove) {
     return project(g.position.clone().add(new T.Vector3(0, 0.99, 0)));
   }
   function pick(x, y) {
+    if (eye) {
+      ray.setFromCamera({x:x/canvas.clientWidth*2-1,y:1-y/canvas.clientHeight*2},camera);
+      const near=ray.intersectObject(cutaway.floor,false)[0]?.distance??Infinity;
+      const occupants=cutaway.occupants.map(p=>people.get(p.id)).filter(Boolean);
+      const hit=ray.intersectObjects(occupants,true).find(h=>h.distance<near && h.object.visible);
+      if (hit) {
+        let g=hit.object;
+        while (g && !occupants.includes(g)) g=g.parent;
+        if (g) return {person:g.userData.person};
+      }
+      return null;
+    }
     let closest = Infinity,
       result = null;
     for (const [id, g] of people) {
@@ -640,13 +696,39 @@ function valleyView(canvas, onPick, onPan, onMove) {
     [0xffcfaa, 0xfff0db, 0xffc997, 0xffd091, 2.12],
     [0xd4deec, 0xbbc3bc, 0xcfcdd2, 0xffecd4, 1.73],
   ];
-  let lastTick = -1, lastBench;
+  function spotPin(s) {
+    const point=Land.bench(s);
+    return project(new T.Vector3(point.x,village.map.ground(point.x,point.z)+0.45,point.z));
+  }
+  function placement(sites) {
+    const spots=sites.map(Land.bench);
+    const xs=spots.map(s=>s.x), zs=spots.map(s=>s.z);
+    const w=Math.max(...xs)-Math.min(...xs), d=Math.max(...zs)-Math.min(...zs);
+    target.set(Math.min(...xs)+w/2,0.5,Math.min(...zs)+d/2);
+    pitch=1.26; yaw=0;
+    zoom=Math.max(12,(w+3.4)/camera.aspect,(d+3)*1.44)*1.76;
+  }
+  let lastTick = -1, lastBench, secondBench, sample;
   function render(v, t, dt, clock, selection) {
     const changed = v !== village;
-    if (changed || lastTick !== v.tick || lastBench!==v.bench) {
+    if (changed || lastTick !== v.tick || lastBench!==v.bench || secondBench!==v.secondBench) {
       lastBench=v.bench;
+      secondBench=v.secondBench;
       sync(v);
       lastTick = v.tick;
+    }
+    const preview=v.map.sites[selection?.drop];
+    if (sample && (changed || sample.userData.spot!==preview)) {
+      if(!changed) remove(sample);
+      sample=null;
+    }
+    if (preview && !sample) {
+      const point=Land.bench(preview);
+      sample=Models.bench(mat.solid);
+      sample.position.set(point.x,v.map.ground(point.x,point.z),point.z);
+      sample.rotation.y=preview.angle;
+      sample.userData.spot=preview;
+      world.add(sample);
     }
     const project=v.project && buildings.get(v.project.id)?.userData;
     const crew=project && V.builders(v);
@@ -657,7 +739,8 @@ function valleyView(canvas, onPick, onPan, onMove) {
     }
     const tracked=focus && V.person(v,focus);
     const roomId=selection?.inside ? selection.site : tracked && V.threshold(v,tracked,t)?.inside && !V.gardenVisit(v,tracked,t) ? tracked.home : null;
-    const room=showRoom(v,v.map.sites[roomId],t);
+    const room=showRoom(v,v.map.sites[roomId],t,selection?.visit);
+    if (eye && !room) eye=null;
     const carried=new Map();
     const atHome=[];
     for(const baby of v.people) if (baby.age<3) {
@@ -744,7 +827,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
     }
     const offsets = new Map(), crowd = [];
     const barriers = v.map.footprints.filter(b=>buildings.has(b.id));
-    if (v.bench) barriers.push(Land.bench(v.map.sites[v.bench]));
+    for(const id of V.activities.benches(v)) if(id) barriers.push(Land.bench(v.map.sites[id]));
     const furniture=[];
     for (const b of [...barriers]) {
       const s=v.map.sites[b.id];
@@ -837,8 +920,9 @@ function valleyView(canvas, onPick, onPan, onMove) {
       if (!pos.walk && !pos.horse && pos.previous && t>pos.previous.t) Land.detour(pos,pos.previous,fixed);
       const walk=pos.walk || V.advanceWalk(pos,pos.horse ? null : g.userData.walk,t);
       if (!pos.horse) {
-        Land.keepClear(pos,fixed);
-        if (horseBox) Land.keepClear(pos,[horseBox]);
+        // A smoothed stride between two valid positions can still cut the
+        // corner of a wall, particularly after a neighbour yields.
+        Land.keepClear(pos,barriers);
       }
       g.userData.walk={...walk,x:pos.x,z:pos.z};
       let { x, z, angle, moving, work, stall, basket } = pos;
@@ -888,11 +972,11 @@ function valleyView(canvas, onPick, onPan, onMove) {
         y+=((station.floor ?? v.map.ground(x,z))-y)*approach;
         moving=approach<1;
       } else if (watch) angle=1.44;
-      const bench=activity?.type==='Landmark';
+      const bench=activity && V.activities.hasBench(v,p.to);
       if (bench) {
         const s=v.map.sites[p.to], spot=Land.bench(s);
         const side=activity.slot?1:-1;
-        const seat=Land.box(s,0,0,1.18-0.21*(1-phase.settle),1.8+0.311*side);
+        const seat=Land.box({...spot,angle:s.angle},0,0,-0.08-0.21*(1-phase.settle),0.311*side);
         x+=(seat.x-x)*phase.approach;
         z+=(seat.z-z)*phase.approach;
         y+=(v.map.ground(spot.x,spot.z)-y)*phase.approach;
@@ -967,7 +1051,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         angle=swim.angle; moving=false;
       }
       const taskHere=room && room.occupants.includes(p) && activity;
-      const indoor=taskHere && Rooms.pose(room.plan,{arrive:taskHere.since,until:p.until},t,taskHere.slot,baking);
+      const indoor=taskHere && Rooms.pose(room.plan,{arrive:taskHere.since,until:p.until},t,taskHere.slot,baking,!activity.partner && !['Church','Schoolhouse','Town hall'].includes(activity.type));
       const pew=indoor && !indoor.moving && activity.type==='Church' && activity.slot===1;
       if (pew) { indoor.x=room.plan.furniture[1].x-0.046; indoor.angle=-Math.PI/2; }
       if (indoor) {
@@ -976,7 +1060,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         moving=indoor.moving;
         angle=site.angle+indoor.angle;
         g.visible=true;
-        work=!moving && site.type==='Smithy' ? 3 : null;
+        work=!moving && !indoor.collecting && site.type==='Smithy' ? 3 : null;
       }
       const partner = offsets.get(p.withId);
       const mourning = !moving && V.graveAt(v, p.to);
@@ -1130,6 +1214,42 @@ function valleyView(canvas, onPick, onPan, onMove) {
       }
     }
     if (who) target.copy(who.position).add(new T.Vector3(0, 0.45, 0));
+    if (eye) {
+      const {plan,floor}=room, site=v.map.sites[roomId];
+      const blockers=room.obstacles=[];
+      for (const child of room.nursery.children) {
+        blockers.push({x:child.position.x,z:child.position.z,rx:0.16,rz:0.18});
+      }
+      const axis=(a,b)=>Number(steps.has(a))-Number(steps.has(b));
+      const right=axis('d','a'), forward=axis('w','s'), elapsed=Math.min(dt,0.09);
+      const stride=elapsed*0.88/Math.max(1,Math.hypot(right,forward));
+      rotate(axis('arrowleft','arrowright')*elapsed*1.78,axis('arrowdown','arrowup')*elapsed*1.18);
+      Rooms.walk(plan,eye,right*stride,forward*stride,blockers);
+      const point=Land.box(site,0,0,eye.x,eye.z);
+      camera.position.set(point.x,floor.position.y+0.972,point.z);
+      const a=site.angle+eye.yaw;
+      camera.rotation.set(-eye.pitch,a,0,'YXZ');
+      if (camera.view?.enabled) camera.clearViewOffset();
+      camera.fov=clamp(96-15*camera.aspect,65,88);
+      camera.near=0.021;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      // Residents may pass the observer. Never show the inside of a face.
+      for (const p of room.occupants) {
+        const g=people.get(p.id);
+        if (g && Math.hypot(point.x-g.position.x,point.z-g.position.z)<0.225) g.visible=false;
+      }
+      floor.userData.glow.intensity=0.71+Math.sin(clock*4.5)*0.042;
+      drift.visible=shower.visible=ring.visible=false;
+      mat.sight.value=1.5;
+      paint(scene,camera,v.map,1.5);
+      return a;
+    }
+    if (camera.fov!==38) {
+      camera.fov=38;
+      camera.near=0.06;
+      camera.updateProjectionMatrix();
+    }
     center.lerp(target, k);
     radius += (zoom - radius) * k;
     angle += (yaw - angle) * k;
@@ -1221,12 +1341,12 @@ function valleyView(canvas, onPick, onPan, onMove) {
       const visible = ring.visible;
       try {
         ring.visible = false;
-        paint(scene, camera, map, radius);
+        paint(scene, camera, map, eye?1.5:radius);
         canvas.toBlob(resolve, 'image/png');
       } finally {
         ring.visible = visible;
       }
     });
   }
-  return { render, picture, enter, grab, follow, hasAnimal, locate, tag, reset, magnify, rotate, pan };
+  return { render, picture, enter, placement, spotPin, walkKey, grab, follow, hasAnimal, locate, tag, reset, magnify, rotate, pan };
 }

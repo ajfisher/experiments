@@ -233,6 +233,72 @@ const Land = (() => {
     }
     if (via) { pos.x=via.x; pos.z=via.z; }
   }
+  // Sample the usable width perpendicular to a route, including angled
+  // walls. Cache the profile for walkers travelling along the same edge.
+  const lanesByVillage=new WeakMap();
+  function lane(v,a,b,along,offset) {
+    const length=hypot(b.x-a.x,b.z-a.z);
+    if (length<1 || along<=0 || along>=length) return offset;
+    let lanes=lanesByVillage.get(v);
+    if (!lanes || lanes.count!==v.built.length || lanes.plot!==v.project?.id) {
+      const walls=v.map.footprints.filter(w=>v.built.includes(w.id) || v.project?.id===w.id);
+      lanes={count:v.built.length,plot:v.project?.id,walls,edges:new WeakMap()};
+      lanesByVillage.set(v,lanes);
+    }
+    let from=lanes.edges.get(a);
+    if (!from) lanes.edges.set(a,from=new WeakMap());
+    let profile=from.get(b);
+    if (profile===undefined) {
+      const road=strip(a,b,0.96);
+      const nearby=lanes.walls.filter(w=>overlaps(road,w,0.08));
+      profile=nearby.length?clearance(a,b,road,length,nearby):null;
+      from.set(b,profile);
+    }
+    if (!profile) return offset;
+    const at=along/profile.step, i=Math.min(Math.floor(at),profile.low.length-2);
+    const value=line=>line[i]+(line[i+1]-line[i])*(at-i);
+    const low=value(profile.low), high=value(profile.high);
+    // Both directions keep left. Borrow some of the unused half when a
+    // wall crowds the other side, and file through when only one fits.
+    const aim=Math.min(high,Math.max(low+0.51,offset));
+    const blend=Math.min(1,along/0.62,(length-along)/0.62);
+    return offset+(aim-offset)*blend;
+  }
+  function clearance(a,b,road,length,walls) {
+    const count=Math.ceil(length/0.09), step=length/count;
+    const low=new Float32Array(count+1).fill(-0.89);
+    const high=new Float32Array(count+1).fill(0.89);
+    for (let i=0;i<=count;i++) {
+      const x=a.x+(b.x-a.x)*i/count, z=a.z+(b.z-a.z)*i/count;
+      for (const wall of walls) {
+        let left=-Infinity,right=Infinity;
+        function clip(center,rate,extent) {
+          if (Math.abs(rate)<1e-8) return Math.abs(center)<=extent;
+          const u=(-extent-center)/rate, w=(extent-center)/rate;
+          left=Math.max(left,Math.min(u,w));
+          right=Math.min(right,Math.max(u,w));
+          return left<=right;
+        }
+        const dx=x-wall.x,dz=z-wall.z;
+        if (!clip(dx*wall.c-dz*wall.a,road.c*wall.c+road.a*wall.a,wall.rx+0.286) ||
+            !clip(dx*wall.a+dz*wall.c,road.c*wall.a-road.a*wall.c,wall.rz+0.286)) continue;
+        if (left+right>=0) high[i]=Math.min(high[i],left);
+        else low[i]=Math.max(low[i],right);
+      }
+      if (high[i]<low[i]) {
+        // The centre line itself is obstructed. Leave the final clearance
+        // to the ordinary obstacle solver instead of crossing the plot.
+        low[i]=-0.89; high[i]=0.89;
+      }
+    }
+    // Ease towards a corner before arriving there, then ease back out.
+    for(const sign of [1,-1]) for(let j=1;j<=count;j++) {
+      const i=sign>0?j:count-j;
+      low[i]=Math.max(low[i],low[i-sign]-step*0.58);
+      high[i]=Math.min(high[i],high[i-sign]+step*0.58);
+    }
+    return {step,low,high};
+  }
   function keepClear(p, boxes) {
     for (const b of boxes) {
       const dx=p.x-b.x, dz=p.z-b.z;
@@ -369,7 +435,10 @@ const Land = (() => {
     const indices=new Map(map.points.map((p,i)=>[p,i]));
     const key=(a,b)=>Math.min(a,b)*map.points.length+Math.max(a,b);
     const used=new Set();
-    for (const a of ids) for (const b of ids) if (a<b) {
+    // A wayside is a stopping point on the walking network. It never
+    // commissions a road to a plot that hasn't been built yet.
+    const destinations=ids.filter(id=>map.sites[id].type!=='Wayside');
+    for (const a of destinations) for (const b of destinations) if (a<b) {
       const path=map.routes[a][b].path;
       for(let i=1;i<path.length;i++) used.add(key(indices.get(path[i-1]),indices.get(path[i])));
     }
@@ -1208,6 +1277,38 @@ const Land = (() => {
       };
     }
     const outside=paths(edges,true), walk=paths(network,false);
+    // Use existing public junctions as the last step of a bench visit.
+    // Append destinations so older house, grave and workplace IDs stay put.
+    const rests=[];
+    const blocked=[...reserved,...yards,...rails,...footprints,...memorials,
+      box(sites[school],1.88,1.85,3.15,1.67),box(sites[0],3.44,3.44),
+      ...walks.map(id=>box(sites[id],1.87,1.97,0,0.77))];
+    const roadsides=streets.map(([a,b,width])=>strip(points[a],points[b],width/2+0.19));
+    const gates=new Set(sites.map(s=>s.door));
+    const junctions=[...new Set(streets.flatMap(([a,b])=>[a,b]))].filter(i=>i!==0)
+      .sort((a,b)=>Number(gates.has(a))-Number(gates.has(b)));
+    for(const door of junctions) {
+      const p=points[door];
+      if (rests.length>=7) break;
+      if (hypot(p.x,p.z)>16.5 || river(p.x,p.z)<0.8) continue;
+      for(let j=0;j<24;j++) {
+        const angle=Math.PI*j/12;
+        const spot={x:p.x+1.26*cos(angle),z:p.z-1.26*sin(angle),angle};
+        const seat=box(spot,0.26,0.72), approach=box(spot,0.80,0.75,-0.53,0);
+        if (river(spot.x,spot.z)<1.1 || level(spot.x,spot.z)<0.15 ||
+            rests.some(id=>hypot(sites[id].x-spot.x,sites[id].z-spot.z)<3.75) ||
+            roadsides.some(r=>overlaps(r,seat)) ||
+            blocked.some(b=>overlaps(b,approach,0.09))) continue;
+        const end=box(spot,0,0,0,0.62), start=box(spot,0,0,0,-0.62);
+        if (Math.abs(ground(start.x,start.z)-ground(end.x,end.z))>0.135) continue;
+        const id=sites.length;
+        rests.push(id);
+        sites.push({...spot,id,door,type:'Wayside',required:0,
+          label:['The lane end','The grassy verge','The crossroads','The old footpath',
+            'The wayside','The quiet bend','The village path'][rests.length-1]});
+        break;
+      }
+    }
     const exits=ring.map(start=>sites.map(s=>outside(start,s.door)));
     const routes=sites.map(a=>sites.map(b=>walk(a.door,b.door)));
     const fair = random(seed ^ 22591);
@@ -1218,7 +1319,7 @@ const Land = (() => {
       { x: 2.12, z: 1.91, product: specialStall },
     ];
     return {
-      school, hall, oldMill, newMill, gardens, memorials, rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
+      rests, school, hall, oldMill, newMill, gardens, memorials, rails, exits, outskirts, terracePlots, gravePlots, annex, stables, stalls, walks, church, footprints, bridgeLandings,
       name,
       kind,
       seed,
@@ -1245,7 +1346,7 @@ const Land = (() => {
   }
   // The final stretch of both scenic paths approaches from the left.
   // Keep the right verge clear for the bench, just beyond the picnic rug.
-  const bench=s=>box(s,0.215,0.69,1.26,1.8);
-  return { make, bench, openRoads, treeHeight, breeze, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
+  const bench=s=>s.type==='Wayside'?box(s,0.215,0.69):box(s,0.215,0.69,1.26,1.8);
+  return { make, bench, lane, openRoads, treeHeight, breeze, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
 })();
 if (typeof module !== 'undefined') module.exports = Land;

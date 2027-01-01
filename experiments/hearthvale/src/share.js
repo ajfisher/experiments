@@ -86,7 +86,7 @@ const Share = ((land, sim) => {
     if (legacy) built.push(...map.sites.slice(map.yard).filter(s => !s.required).map((s) => s.id));
     if (!built.includes(map.fishing) && map.fishing !== map.wild) built.push(map.fishing);
     // Natural places also exist in older villages. Append, never renumber.
-    for (const id of [...map.walks, map.church]) if (!built.includes(id)) built.push(id);
+    for (const id of [...map.walks, map.church,...map.rests]) if (!built.includes(id)) built.push(id);
     check(map.sites.every((s) => s.required || built.includes(s.id)));
     check(
       site === null ||

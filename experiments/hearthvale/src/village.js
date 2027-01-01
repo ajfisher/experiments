@@ -902,7 +902,7 @@ const Village = ((land) => {
       return v.gathering[0] + ' ' + name(relative(v, v.gathering[1]));
     }
     const activity=activities.task(v,p);
-    if (activity?.partner || activity?.pupil || (activity?.type==='Landmark' && !other)) return activity.label;
+    if (activity?.partner || activity?.pupil || (activities.hasBench(v,p.to) && activity && !other)) return activity.label;
     const study=lesson(v,p);
     if (study) return study;
     if (grave) return 'Paying respects to ' + name(grave);
@@ -917,6 +917,7 @@ const Village = ((land) => {
     if (p.to === p.home) return gardenVisit(v,p,v.tick)?.label || 'Resting at home';
     if (netTrip(v,p)) return afloat(v,p,v.tick).action;
     if (hasRod(v, p) && p.to === v.map.fishing) return catches(v, p) ? 'Landing a fish' : 'Casting a line';
+    if (place(v,p).type === 'Wayside') return 'Taking the air at '+place(v,p).label;
     if (place(v,p).type === 'Landmark') return 'Picnicking at ' + place(v,p).label;
     if (meal(v, p)) return meal(v, p) === 'eating' ? 'Eating fresh bread' : 'Raising a cup';
     if (p.age < 16) return 'Playing outside';
@@ -996,32 +997,101 @@ const Village = ((land) => {
     const greeting = lead.trait === 0 && key % 2 ? first[reply.first] + ', ' : '';
     return p === lead ? greeting + (greeting ? lines[0][0].toLowerCase() + lines[0].slice(1) : lines[0]) : lines[1];
   }
-  // Derive the reading view from the same compact, linkable records as the log.
+  // Key the narrator to the record alone. Turning pages, filtering by family
+  // and reading a shared village must all give the same account.
   function story([t, text, ...links]) {
-    const flourishes = [
-      [' was born at ', ' A new name was entered in the household roll.'],
-      [' wed at ', ' Their neighbours stood witness before the dancing began.'],
-      [' passed away aged ', ' The village marked the passing in its book of remembrance.'],
-      [' laid a harvest feast ', ' The long table was set with fruit and loaves.'],
-      [' took a room at ', ' For a little while the village had another voice at supper.'],
-      [' finished ', ' Many hands had gone into the building.'],
-      [' began building ', ' There was timber to carry and stone to dress.'],
-      [' marked Founding Day ', ' Even the outer lanes emptied as the dancers took their places.'],
-      [' started a dance ', ' The green became a dancing floor.'],
-      [' made friends with ', ' So began a friendship between neighbours.'],
-      [' moved into ', ' A new household name was heard in the lanes.'],
-    ];
-    const harvest = text.match(/^The (lean|fair|plentiful) harvest brought (\d+) food from (\d+) fields\.$/);
-    if (harvest) {
-      const [, outcome, food, count] = harvest;
-      text = 'When the last sheaves were gathered, the yield was ' + outcome +
-        '. From ' + count + ' fields the village counted ' + food + ' measures of food.';
-    } else if (text.includes(' begins with ')) {
-      text = 'The earliest roll tells how ' + text.replace(' begins with ', ' began with ');
-    } else {
-      text += flourishes.find(([key]) => text.includes(key))?.[1] || '';
+    const line = prose => [t, prose, ...links];
+    if (links[3]) return line(text); // Recovered dates can be approximate.
+    let seed = t;
+    for (const c of text) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+    const draw = land.random(seed);
+    const choose = (...options) => options[Math.floor(draw()*options.length)];
+    const season = seasonAt(t);
+    const when = choose('In ' + seasons[season].toLowerCase(),
+      ['As the hedges came into leaf', 'In the long light of summer',
+        'As the leaves turned', 'In the short days of winter'][season],
+      ['With blossom in the lanes', 'With the fields in full green',
+        'With hips on the hedges', 'With the boughs bare'][season]);
+    const tell = (prose, ...details) => {
+      const ending = choose(...details);
+      if (/^(At|On) /.test(prose)) return line(choose(prose,prose+' '+ending));
+      const lead = prose.replace(/^(The|A) /, word=>word.toLowerCase());
+      return line(choose(prose, when+', '+lead, prose+' '+ending, when+', '+lead+' '+ending));
+    };
+    let event;
+    if ((event = text.match(/^(.+) (was born|joined the family by adoption) at (.+)\.$/))) {
+      const [, child, arrival, home] = event;
+      const adopted = arrival !== 'was born';
+      const welcome = adopted ? 'welcomed '+child+' by adoption' : 'welcomed a newborn, '+child;
+      return tell(choose(text, 'At '+home+', '+child+' '+arrival+'.',
+        'The household at '+home+' '+welcome+'.',
+        child+(adopted?' came home by adoption to ':' was the newest baby at ')+home+'.'),
+        'A little more room was made by the hearth.', 'There was a new name to learn in the lane.',
+        'The household roll grew by one line.', 'Neighbours passed the news from door to door.');
     }
-    return [t, text, ...links];
+    if ((event = text.match(/^(.+) wed at the (.+)\.$/))) {
+      const [, pair, place] = event;
+      return tell(choose(text, pair+' exchanged vows on the '+place+'.',
+        'On the '+place+', '+pair+' were married.', 'The '+place+' saw the wedding of '+pair+'.'),
+        'After the vows came the dancing.', 'For once the whole crowd fell quiet.',
+        'The first dance belonged to the couple.', 'Then the circle opened for the newlyweds.');
+    }
+    if ((event = text.match(/^(.+) passed away aged (\d+)\. Laid to rest in the (.+)\.$/))) {
+      const [, person, age, yard] = event;
+      return tell(choose(person+' died aged '+age+' and was laid to rest in the '+yard+'.',
+        'At the age of '+age+', '+person+' passed away and was buried in the '+yard+'.',
+        person+' was laid to rest in the '+yard+', aged '+age+'.'),
+        'The parish set down a name and a date.', 'Old stories came to mind on the walk home.',
+        'Neighbours lingered on the path.', 'There was a quiet gathering by the grave.');
+    }
+    if ((event = text.match(/^The (lean|fair|plentiful) harvest brought (\d+) food from (\d+) fields\.$/))) {
+      const [, outcome, food, count] = event;
+      const stores = food+' measures of food', fields = count+' fields';
+      return line(choose('When the last sheaves were gathered, the yield was '+outcome+'. From '+fields+' the village counted '+stores+'.',
+        'A '+outcome+' harvest this year. The tally from '+fields+' came to '+stores+'.',
+        'From '+fields+' came '+stores+', a '+outcome+' harvest.',
+        'The harvest was '+outcome+'. Together the '+fields+' yielded '+stores+'.'));
+    }
+    if (text.includes(' begins with ')) return line('The earliest roll tells how '+text.replace(' begins with ', ' began with '));
+    if ((event = text.match(/^(.+), a travelling (.+), took a room at (.+)\.$/))) {
+      const [, guest, trade, inn] = event;
+      return tell(choose(text, 'At '+inn+' there was a new face, '+guest+', a travelling '+trade+'.',
+        guest+', a travelling '+trade+', found lodgings at '+inn+'.'),
+        'The talk at supper turned to distant places.', 'Another bowl came down from the shelf.',
+        'There were stories of the road to tell.');
+    }
+    if ((event = text.match(/^(\w+) (made friends with|fell out with) (\w+) at (.+)\.$/))) {
+      const [, a, meeting, b, place] = event;
+      const pair = a+' and '+b;
+      if (meeting==='fell out with') return tell(choose(text, pair+' parted on bad terms at '+place+'.',
+        'At '+place+', '+pair+' fell out.'), 'Neither would give way.', 'There was a long silence afterwards.');
+      return tell(choose(text, pair+' struck up a friendship at '+place+'.',
+        'At '+place+', '+pair+' became friends.', 'A friendship began between '+pair+' at '+place+'.'),
+        'They found plenty to talk about.', 'The conversation lasted a little longer than either expected.',
+        'One story led to another.');
+    }
+    if ((event = text.match(/^(.+) (moved away after a poor|left to find work after a lean) harvest\.$/))) {
+      const [, person, reason] = event;
+      const work = reason.startsWith('left');
+      const harvest = work?'lean':'poor';
+      const departure = person+' '+(work
+        ? choose('went in search of work elsewhere', 'took the road to look for work', 'left to find work')
+        : choose('set out for a new home', 'left the village', 'moved away'));
+      return line(choose('After a '+harvest+' harvest, '+departure+'.',
+        'The harvest was '+harvest+', and '+departure+'.',
+        departure+' after a '+harvest+' harvest.'));
+    }
+    const scenes = [
+      [' marked Founding Day ', 'The ribbons wound tight, then came loose again.', 'Every turn of the dance plaited the colours a little closer.', 'For a while the lanes were quiet and the dancers had the village to themselves.'],
+      [' laid a harvest feast ', 'Loaves went round the table, still warm.', 'Latecomers squeezed in on the benches.', 'There was barely a scrap left by the end.'],
+      [' started a dance ', 'A few feet tapped out the measure.', 'The first pair made room for another.', 'Boots beat time on the ground.'],
+      [' laid foundations for ', 'The lines of a new building could be traced in the earth.', 'Stone by stone the outline grew.', 'Next would come the frame.'],
+      [' finished ', 'The tools were put away.', 'The day’s work was done.', 'The builders stood back to admire their work.'],
+      [' moved into ', 'A new name to put to a familiar door.', 'It took a while to find a place for everything.', 'Neighbours came to the door to say welcome.'],
+      [' on as an apprentice at ', 'There was much to learn by watching.', 'First came the names of the tools.', 'A second pair of hands went to work.'],
+    ];
+    const scene = scenes.find(([phrase])=>text.includes(phrase));
+    return line(scene ? text+' '+choose(...scene.slice(1)) : text);
   }
   function note(v, text, subject = 0, site = null, other = 0) {
     const entry = [v.tick, text, subject, site, other];
@@ -1373,7 +1443,7 @@ const Village = ((land) => {
       !!a.to &&
       (a.to === v.project?.id || a.to === a.job || a.to === b.job);
     const feeling = a.links.find((l) => l[0] === b.id)?.[1] || 0;
-    const clash = roll(v) < (a.to===v.bench ? 0.035 : feeling < 0 ? 0.6 : a.trait === b.trait ? 0.09 : 0.21);
+    const clash = roll(v) < (activities.hasBench(v,a.to) ? 0.035 : feeling < 0 ? 0.6 : a.trait === b.trait ? 0.09 : 0.21);
     const change = clash ? -2 : 1;
     const affinity = link(a, b, change);
     link(b, a, clash ? -1 : 1);
@@ -1576,7 +1646,7 @@ const Village = ((land) => {
     }
     if (repair && p.to===repair[0]) p.until+=8;
     if (p.to===hall && open && p===mayor) p.until+=12;
-    if (place(v,p).type === 'Landmark') p.until += 4;
+    if (place(v,p).type === 'Landmark' || place(v,p).type==='Wayside') p.until += 4;
     if (p.job === p.to && place(v, p).type === 'Field') p.until += 5;
     if (invited(v, p) && p.to === v.gathering[2]) p.until = Math.max(p.arrive + 1, v.gathering[3]);
   }
@@ -2311,7 +2381,8 @@ const Village = ((land) => {
       // Keep left on lanes. Blend back into a personal spot at either end.
       const lane = Math.min(1, route.length * Math.min(progress, 1-progress) / 2.3);
       const width=p.exit!=null && p.from===0 ? radius*progress : radius;
-      const offset=0.37+(p.id%7)*0.032;
+      const normal=0.37+(p.id%7)*0.032;
+      const offset=moving && lane>0 && distance>0?land.lane(v,a,b,left,normal):normal;
       // Round the walking offset through the bend. Switching the normal
       // instantly would teleport a walker across the width of the road.
       let nx=Math.cos(angle), nz=-Math.sin(angle);

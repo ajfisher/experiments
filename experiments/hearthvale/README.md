@@ -47,7 +47,9 @@ or maker for a surviving improvement.
 **Buildings** groups every home, workplace and landmark. Collapse a section
 or choose a place to fly to its residents, workers and visitors. **Chronicle**
 keeps a local archive by decade. **Facts** opens at the latest news and
-**Story** starts with the earliest record. Choose a span of years or use
+**Story** starts with the earliest record. The telling varies with the event
+and season. A story reads the same wherever you find it, including in a
+family history or a shared village. Choose a span of years or use
 the arrows to turn the page. Select a linked name or place in either view.
 Earlier saves can supply cottage dates, recorded deaths and birth years
 calculated from the ages of villagers with known parents. The year picker
@@ -85,8 +87,9 @@ saving. The filename includes the village, season and year. The picture
 stays on your device.
 
 Select the village name for the food stores, capacity, seed and landscape
-picker. Under **Village bench**, choose one of the two scenic walks and
-place a bench by the path. You can move or remove it when both seats
+picker. Under **Village benches**, pick either bench and choose a marked
+spot in town or along a scenic walk. Preview it on the map, then choose
+**Place here**. You can move or remove each bench when its two seats
 are free. Older neighbours often stop to rest. Friends may seek each
 other out there. A villager’s card can tell you about a favourite haunt
 after a conversation on the bench or repeated chats at an inn or picnic.
@@ -98,9 +101,14 @@ Save file** first to keep a copy with the full journal.
 
 A builder’s work advances a site through ten stages. Watch the frame,
 rafters and roof go up, or see neighbours set fence posts around a new
-field. Choose **Look inside** on a completed building to see a furnished
-ground floor. Two people can use the work surfaces at a time. **Step
-outside** closes the cutaway. A cottage’s **House history** credits
+field. Choose **Walk inside** on a completed building to explore its
+furnished ground floor at eye level. Drag or use the arrow keys to look
+around. Walk with WASD or the on-screen controls. You can watch residents
+at their work, select someone or pause time to look around. Choose **Step
+outside** or press Esc to leave. **View floor plan** gives you a cutaway
+of the same room. Two people can use the work surfaces at a time.
+
+A cottage’s **House history** credits
 people seen laying the foundations and finishing the roof. A parent’s
 story includes their children’s births and adoptions. Use **See the count**
 on a candidate’s election entry to see the votes cast in that election.
@@ -271,7 +279,7 @@ Open Share to capture a snapshot. The hosted link carries a versioned,
 DEFLATE-compressed fragment. The terrain and paths regenerate from the seed.
 The link preserves people, relationships, current trips, construction,
 preferences, stores, market stock, purchases, active work stations, invitations,
-workshop memories, the bench, recent events and random state at the last whole tick.
+workshop memories, both benches, recent events and random state at the last whole tick.
 A snapshot carries up to 24 events, 24 graves and 24 additional ancestral
 records. The full Chronicle and parish register stay in IndexedDB in this
 browser. They grow during play and reset when you start a new village.
@@ -294,8 +302,9 @@ new arrivals in arrival and resident order. Use `task` for the current roles,
 labels and phase. Only a simulation step may grant the outcome of a lesson,
 repair or conversation. Keep rendering independent of those decisions.
 
-Use `src/rooms.js` for furniture and approach paths and `src/trades.js` for
-hands and tools. Both views should read the same reservation. Store any new
+Use `src/rooms.js` for furniture and approach paths, `src/interiors.js` for
+the enclosed room and `src/trades.js` for hands and tools. Both views
+should read the same reservation. Store any new
 persistent state in the activity snapshot and validate it on restore. Older
 saves omit the activity section. Cover interruption, an occupied station,
 and continuation from a share in `activities.test.cjs`.

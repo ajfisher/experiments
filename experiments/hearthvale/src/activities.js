@@ -47,12 +47,14 @@ function activityBook(sim) {
     const b=sim.apprentice(v,p);
     return (b?.join===p.id && p.job===p.to) || (p.join && sim.mentor(v,p)?.job===p.to);
   }
-  define(['Landmark'],(v,p)=>p.to===v.bench && p.age>=6 && v.ride?.[0]!==p.id &&
+  const benches=v=>[v.bench??null,v.secondBench??null];
+  const hasBench=(v,id)=>id!=null && (v.bench===id || v.secondBench===id);
+  define(['Landmark','Wayside'],(v,p)=>hasBench(v,p.to) && p.age>=6 && v.ride?.[0]!==p.id &&
     !shelter(v) && (!p.withId || p.meeting===0),both);
   function allowed(v,p,offer) {
     if (p.arrive>v.tick || p.until<=v.tick || p.age<3 || !offer || p.stool!=null ||
         sim.attending(v,p) || sim.repairing(v,p) || sim.mounted(v,p)) return false;
-    if (p.withId && p.to!==v.bench && !(p.meeting===1 && (sim.mentor(v,p)?.id===p.withId ||
+    if (p.withId && !hasBench(v,p.to) && !(p.meeting===1 && (sim.mentor(v,p)?.id===p.withId ||
         sim.apprentice(v,p)?.id===p.withId))) return false;
     return offer.eligibility(v,p);
   }
@@ -63,7 +65,7 @@ function activityBook(sim) {
     function claim(p,slot,since) {
       const bit=1<<slot, used=taken.get(p.to)||0;
       if (bit&used) return false;
-      if (p.to===v.bench && used) {
+      if (hasBench(v,p.to) && used) {
         const q=v.people.find(q=>next.get(q.id)?.site===p.to);
         if (feeling(p,q)<0 || feeling(q,p)<0 || p.withId && p.withId!==q.id ||
             q.withId && q.withId!==p.id) return false;
@@ -79,7 +81,7 @@ function activityBook(sim) {
       const slots=offer.slots(p), old=previous?.get(p.id);
       if (old && old.site===p.to && old.since>=p.arrive && slots.includes(old.slot) &&
           claim(p,old.slot,old.since)) continue;
-      if (p.until-v.tick>=3 && (p.to!==v.bench || p.arrive===v.tick)) waiting.push({p,slots});
+      if (p.until-v.tick>=3 && (!hasBench(v,p.to) || p.arrive===v.tick)) waiting.push({p,slots});
     }
     waiting.sort((a,b)=>a.p.arrive-b.p.arrive || a.p.id-b.p.id);
     for(const {p,slots} of waiting) for(const slot of slots) if(claim(p,slot,v.tick)) break;
@@ -97,7 +99,7 @@ function activityBook(sim) {
     const claim=current(v,p);
     if(!claim) return;
     const {slot,since,site}=claim, type=v.map.sites[site].type;
-    if (site===v.bench) {
+    if (hasBench(v,site)) {
       const other=sim.person(v,p.withId);
       const partner=other && current(v,other)?.site===site?other:null;
       return {site,slot,since,type,partner,label:partner?'Sharing the bench with '+sim.name(partner):
@@ -154,7 +156,7 @@ function activityBook(sim) {
     }
   }
   function familiar(v,site) {
-    return v.map.walks.includes(site) || v.map.sites[site]?.type==='The Stag Inn';
+    return v.map.walks.includes(site) || v.map.rests.includes(site) || v.map.sites[site]?.type==='The Stag Inn';
   }
   function remember(v,p,q) {
     if (p.meeting!==0 || !familiar(v,p.to) || p.to!==q.to) return;
@@ -165,37 +167,42 @@ function activityBook(sim) {
   function suggest(v,p,choices) {
     if (p.age<6 || p.wish || p.intent || p.join) return;
     const [site,id,times]=p.habit||[];
-    if ((times>=2 || (times && site===v.bench)) && p.to!==site && (v.tick+p.id)%5===0) {
+    if ((times>=2 || (times && hasBench(v,site))) && (!v.map.rests.includes(site) || hasBench(v,site)) && p.to!==site && (v.tick+p.id)%5===0) {
       const friend=sim.person(v,id);
       if (feeling(p,friend)>=0 && (!v.map.walks.includes(site) || !shelter(v))) {
         choices.push(site);
         if (friend?.to===site || p.trait===0) choices.push(site,site);
       }
     }
-    if (!v.bench || p.to===v.bench || shelter(v)) return;
-    const enRoute=v.people.filter(q=>q.to===v.bench && q.until>v.tick);
-    if (enRoute.length>=2 || enRoute.some(q=>feeling(p,q)<0 || feeling(q,p)<0)) return;
-    const score=1+(p.age>=55?3:0)+(p.trait===2 && !enRoute.length?2:0)+
-      (enRoute.length && p.trait===0?4:0)+(enRoute.some(q=>feeling(p,q)>1 || q.id===id)?5:0);
-    if ((v.tick+p.id*17)%12<score) choices.push(v.bench,v.bench);
+    if ((!v.bench && !v.secondBench) || hasBench(v,p.to) || shelter(v)) return;
+    for(const [index,spot] of benches(v).entries()) {
+      if (!spot) continue;
+      const enRoute=v.people.filter(q=>q.to===spot && q.until>v.tick);
+      if (enRoute.length>=2 || enRoute.some(q=>feeling(p,q)<0 || feeling(q,p)<0)) continue;
+      const score=1+(p.age>=55?3:0)+(p.trait===2 && !enRoute.length?2:0)+
+        (enRoute.length && p.trait===0?4:0)+(enRoute.some(q=>feeling(p,q)>1 || q.id===id)?5:0);
+      if ((v.tick+p.id*17+6*index)%12<score) choices.push(spot,spot);
+    }
   }
   function shelter(v) {
     const sky=sim.forecast(v);
     return sky.active && (sky.wet || sky.snow || sky.extreme);
   }
-  function moveBench(v,id) {
-    if (id!==null && !v.map.walks.includes(id)) return false;
-    if (occupied(v)) return false;
-    v.bench=id;
+  const suitable=(v,id)=>v.map.walks.includes(id) || v.map.rests.includes(id);
+  function moveBench(v,id,index=0) {
+    if (index!==0 && index!==1 || id!==null && (!suitable(v,id) || hasBench(v,id))) return false;
+    if (occupied(v,benches(v)[index])) return false;
+    if (index===0) v.bench=id;
+    else v.secondBench=id;
     return true;
   }
   function company(v,p,q) {
-    if (p.to!==v.bench) return true;
+    if (!hasBench(v,p.to)) return true;
     const seats=v.people.filter(r=>r!==p && r!==q && current(v,r)?.site===p.to);
     return !seats.length && p.age>=6 && q.age>=6 && feeling(p,q)>=0 && feeling(q,p)>=0;
   }
-  function occupied(v) {
-    return !!v.bench && v.people.some(p=>current(v,p)?.site===v.bench);
+  function occupied(v,id) {
+    return hasBench(v,id) && v.people.some(p=>current(v,p)?.site===id);
   }
   // A change of home or trade can precede the next reservation pass.
   // Only write a claim that this exact snapshot could restore.
@@ -210,12 +217,14 @@ function activityBook(sim) {
       if (r && r.since>=p.arrive && validSlot(v,p,r.slot)) slots.push([p.id,r.slot,r.since]);
     }
     const habits=v.people.filter(p=>p.habit).map(p=>[p.id,...p.habit]);
-    return {slots,habits,bench:v.bench??null,lessons:v.lessons||[],joins:v.people.filter(p=>p.join).map(p=>[p.id,p.join])};
+    return {slots,habits,bench:v.bench??null,secondBench:v.secondBench??null,lessons:v.lessons||[],joins:v.people.filter(p=>p.join).map(p=>[p.id,p.join])};
   }
   function restore(v,data,check,int) {
     if (data===undefined) return reserve(v);
     check(data && Array.isArray(data.slots) && data.slots.length<=v.people.length);
-    check(data.bench==null || v.map.walks.includes(data.bench));
+    check(data.bench==null || suitable(v,data.bench));
+    check(data.secondBench==null || (suitable(v,data.secondBench) && data.secondBench!==data.bench));
+    v.secondBench=data.secondBench??null;
     v.bench=data.bench??null;
     const habits=data.habits??[];
     check(Array.isArray(habits) && habits.length<=v.people.length);
@@ -258,6 +267,6 @@ function activityBook(sim) {
     }
   }
   return {uses,reserve,current,task,pack,restore,canJoin,join,booked,surfaces,finishLessons,crew,repairRole,
-    remember,suggest,moveBench,occupied,company};
+    remember,suggest,moveBench,occupied,company,benches,hasBench};
 }
 if(typeof module!=='undefined') module.exports=activityBook;
