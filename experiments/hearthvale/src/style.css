@@ -1258,3 +1258,9 @@ input {
 .marks [aria-pressed=true], .marks .row + .outline { color:var(--gold,#f0cd87) }
 .maker { display:inline; color:inherit; font:inherit; text-decoration:underline; text-underline-offset:3px; padding:0; background:none; border:none }
 .row.former { opacity:.76 }
+#openVillage {
+  display:flex; align-items:center; justify-content:center;
+  width:100%; gap:8px; margin-top:6px; min-height:40px;
+}
+#openVillage svg { width:19px; height:19px; }
+@media (max-width:520px) { #saveVillage {display:none;} }

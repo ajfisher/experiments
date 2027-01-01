@@ -1,15 +1,8 @@
 // A ground-floor cutaway uses the original orientation, threshold and wall
 // dimensions. Furniture lines the edges so the centre aisle stays open.
 const Rooms=(()=>{
-  const uses={
-    Cottage:['Making the bed','Tending the hearth'],
-    'The Stag Inn':['Serving supper','Drawing ale'], Bakehouse:['Kneading dough','Tending the oven'],
-    Smithy:['Working the bellows','Shaping iron'], Weaver:['Winding wool','Working the loom'],
-    Brewhouse:['Checking the mash','Filling a cask'], Church:['Lighting candles','Sitting in the pews'],
-    Stables:['Sorting tack','Filling the manger'], Schoolhouse:['Practising letters','Reading a lesson'],
-    'Town hall':['Consulting the register','Signing the ledger'], Windmill:['Tying sacks','Grinding grain'],
-    Granary:['Sorting sacks','Weighing grain'],
-  };
+  const activities=()=>(typeof module==='undefined'?Village:require('./village')).activities;
+  const uses=activities().uses;
   const available=s=>!!uses[s.type];
   function plan(map,s,door=0) {
     const wall=map.footprints.find(b=>b.id===s.id);
@@ -27,27 +20,27 @@ const Rooms=(()=>{
     const {door,aisle,d,stops}=plan;
     return [{x:door,z:d+0.46},{x:door,z:aisle},{x:0,z:aisle},{x:0,z:stops[side].z},stops[side]];
   }
-  function pose(plan,p,t,side) {
+  function pose(plan,p,t,side,baking=false) {
     const back=t-p.arrive>p.until-t, age=Math.min(t-p.arrive,p.until-t);
     let step=Math.max(0,age)*1.45;
     const points=route(plan,side);
+    if (baking) {
+      points[points.length-1]={x:side?0.292:-0.292,z:plan.stops[side].z};
+      step*=1.6;
+    }
     for(let i=1;i<points.length;i++) {
       const a=points[i-1], b=points[i], dx=b.x-a.x, dz=b.z-a.z, l=Math.hypot(dx,dz);
       if(step<l) return {x:a.x+dx*step/l,z:a.z+dz*step/l,
         angle:Math.atan2(dx,dz)+(back?Math.PI:0),moving:true};
       step-=l;
     }
-    return {...points.at(-1),angle:side?Math.PI/2:-Math.PI/2,moving:false};
+    return {...points.at(-1),angle:(side?1:-1)*(baking?-1:1)*Math.PI/2,moving:false};
   }
-  function occupants(v,s,t) {
-    return v.people.filter(p=>p.to===s.id && p.age>=3 && t>=p.arrive && t<p.until &&
-      !p.withId && !Village.attending(v,p) && !Village.repairing(v,p) && !Village.gardenVisit(v,p,t) &&
-      !Village.mounted(v,p)).sort((a,b)=>a.arrive-b.arrive||a.id-b.id).slice(0,2);
+  function occupants(v,s) {
+    return v.people.filter(p=>activities().current(v,p)?.site===s.id);
   }
-  function station(occupants,p) {
-    const i=occupants.indexOf(p);
-    if(i<0) return -1;
-    return (occupants[0].arrive+occupants[0].id+i)%2;
+  function station(v,p) {
+    return activities().current(v,p)?.slot??-1;
   }
   function draw(plan,s,material) {
     const b=new Models.Batch(material), oak=0x69412a, wood=0xb77a44, stone=0x908574;

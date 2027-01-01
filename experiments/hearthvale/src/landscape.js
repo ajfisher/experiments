@@ -572,7 +572,9 @@ const Landscape = (() => {
       }
     }
     const trails = [...Land.bridleways(map).routes.values()].map(r=>r.out.path);
+    const verges=map.walks.map(id=>Land.bench(map.sites[id]));
     const clearance = (x, z, pad) =>
+      verges.every(spot=>hypot(x-spot.x,z-spot.z)>0.97+pad) &&
       [map.yard,map.annex].every(id=>{
         const yard=map.sites[id];
         return Math.abs(x-yard.x)>2.62+pad || Math.abs(z-yard.z)>2.51+pad;

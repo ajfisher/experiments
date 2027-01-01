@@ -869,7 +869,7 @@ const Village = ((land) => {
     }
     if (v.people.some(q=>q.age===0 && carrier(v,q)===p)) return 'Carrying the baby';
     const job=repairing(v,p);
-    if (job) return job[1]<5?'Clearing debris':place(v,p).type==='Field'?'Mending a broken fence':'Repairing the cottage';
+    if (job) return activities.repairRole(v,p,job).label;
     if (!other && p.stool!=null && v.tick-p.arrive<1) return 'Finding a seat at the inn';
     if (!other && p.stool!=null && p.until-v.tick<=1) return 'Leaving the table';
     const grave = graveAt(v, p.to);
@@ -901,6 +901,8 @@ const Village = ((land) => {
         return 'Leading a dance on the green';
       return v.gathering[0] + ' ' + name(relative(v, v.gathering[1]));
     }
+    const activity=activities.task(v,p);
+    if (activity?.partner || activity?.pupil || (activity?.type==='Landmark' && !other)) return activity.label;
     const study=lesson(v,p);
     if (study) return study;
     if (grave) return 'Paying respects to ' + name(grave);
@@ -910,7 +912,8 @@ const Village = ((land) => {
       return ['Chatting with ', 'Helping ', 'Disagreeing with '][p.meeting] + first[other.first];
     if (v.project?.id === p.to) return 'Helping with construction';
     const tutor=mentor(v,p);
-    if (tutor && p.to===tutor.job) return 'Learning the '+role(v,tutor).toLowerCase()+'’s trade from '+name(tutor);
+    if (tutor && p.to===tutor.job) return 'Visiting '+place(v,p).label;
+    if (activity?.label) return activity.label;
     if (p.to === p.home) return gardenVisit(v,p,v.tick)?.label || 'Resting at home';
     if (netTrip(v,p)) return afloat(v,p,v.tick).action;
     if (hasRod(v, p) && p.to === v.map.fishing) return catches(v, p) ? 'Landing a fish' : 'Casting a line';
@@ -1098,6 +1101,7 @@ const Village = ((land) => {
       link(b, a, i === 1 ? -2 : 2);
     }
     plan(v);
+    activities.reserve(v);
     return v;
   }
   function add(v, age, home, family) {
@@ -1137,6 +1141,7 @@ const Village = ((land) => {
   function moveMill(v) {
     const {oldMill,newMill}=v.map;
     restoreMill(v);
+    for (const lesson of v.lessons||[]) if (lesson[0]===oldMill) lesson[0]=newMill;
     for (const pair of v.apprentices||[]) if (pair[2]===oldMill) pair[2]=newMill;
     // Preserve retired millers' and ancestors' trade before hiring a keeper.
     for (const p of [...v.people,...v.graves,...(v.register||[])]) {
@@ -1340,7 +1345,7 @@ const Village = ((land) => {
       (first?'begun by '+name(first):'first held')+' in Year '+began+' on the '+v.map.sites[0].label+'.',id,0,starter);
   }
   function meet(v, a) {
-    if (lesson(v,a) || repairing(v,a) || swim(v,a)) return;
+    if (lesson(v,a) || repairing(v,a) || swim(v,a) || activities.booked(v,a)) return;
     if (invited(v, a) || netTrip(v,a) || graveAt(v, a.to)) return;
     if (a.wish === 5 && a.to === 0 && !v.gathering && !v.tradition && untilElection(v.tick)>23 && roll(v) < 0.8) {
       gather(v, 'Dancing with', a, 0);
@@ -1353,9 +1358,9 @@ const Village = ((land) => {
       (p) =>
         p.age >= 3 &&
         !invited(v, p) && !netTrip(v,p) && !lesson(v,p) &&
-        !swim(v,p) && !repairing(v,p) && !threshold(v, p, v.tick)?.inside &&
+        !swim(v,p) && !repairing(v,p) && !activities.booked(v,p) && !threshold(v, p, v.tick)?.inside &&
         p !== a &&
-        p.to === a.to &&
+        p.to === a.to && activities.company(v,a,p) &&
         p.arrive <= v.tick &&
         p.until > v.tick &&
         !p.withId,
@@ -1368,7 +1373,7 @@ const Village = ((land) => {
       !!a.to &&
       (a.to === v.project?.id || a.to === a.job || a.to === b.job);
     const feeling = a.links.find((l) => l[0] === b.id)?.[1] || 0;
-    const clash = roll(v) < (feeling < 0 ? 0.6 : a.trait === b.trait ? 0.09 : 0.21);
+    const clash = roll(v) < (a.to===v.bench ? 0.035 : feeling < 0 ? 0.6 : a.trait === b.trait ? 0.09 : 0.21);
     const change = clash ? -2 : 1;
     const affinity = link(a, b, change);
     link(b, a, clash ? -1 : 1);
@@ -1477,6 +1482,7 @@ const Village = ((land) => {
       choices.push(tutor.job,tutor.job);
       if (tutor.to===tutor.job) choices.push(tutor.job,tutor.job);
     }
+    activities.suggest(v,p,choices);
     const biasStart=choices.length;
     if (preference === 6) choices.push(...v.map.walks,...v.map.walks,...v.map.walks);
     else if (preference === 1) {
@@ -1534,6 +1540,8 @@ const Village = ((land) => {
     // before accepting another errand, even if a celebration has started.
     if (v.ride?.[0] === p.id) {
       p.to = v.map.stables;
+    } else if (p.join && p.join===tutor?.id && p.from!==tutor.job && !deliveryDue && !expected) {
+      p.to=tutor.job;
     } else if (p.wish===workWish && p.job && p.from!==p.job && !deliveryDue && !expected) {
       // A single visit after the current errand. Use the ordinary route,
       // arrival and work timers, then let the villager choose freely again.
@@ -1551,7 +1559,7 @@ const Village = ((land) => {
     }
     p.depart = v.tick;
     const riding=v.ride?.[0]===p.id;
-    if (p.wish && p.wish!==workWish && p.wish!==5 && p.wish!==p.trait+1 && !p.intent &&
+    if (!p.join && p.wish && p.wish!==workWish && p.wish!==5 && p.wish!==p.trait+1 && !p.intent &&
         choice>=biasStart && choice<biasEnd && !office && !repair && !visiting && !expected && !deliveryDue && !riding &&
         !(term && p.from!==school)) p.intent=p.wish;
     const length=journey(v,p).length;
@@ -1562,6 +1570,10 @@ const Village = ((land) => {
     if (p.to===v.map.fishing && !hasRod(v,p) && forecast(v,p.arrive).hot) p.until+=4;
     if (p.to === v.map.fishing && p.job === p.to && (p.arrive+p.id)%3 !== 0) p.until += 10;
     if (term && p.to===school) p.until=Math.max(p.arrive+6,v.tick-v.tick%yearLength+quarter+26);
+    if (p.join && tutor?.job===p.to) {
+      p.until=Math.max(p.until,p.arrive+12);
+      tutor.until=Math.max(tutor.until,p.until);
+    }
     if (repair && p.to===repair[0]) p.until+=8;
     if (p.to===hall && open && p===mayor) p.until+=12;
     if (place(v,p).type === 'Landmark') p.until += 4;
@@ -1704,10 +1716,16 @@ const Village = ((land) => {
     }
     if (!v.repairs?.length) return;
     for(const job of v.repairs) {
-      const workers=v.people.filter(p=>repairing(v,p)===job);
-      if ((job[1]+=workers.length)>=14) {
+      const [maker,helper]=activities.crew(v,job);
+      if (!maker) continue;
+      if ((job[1]+=helper ? 3 : 1)>=14) {
         const s=v.map.sites[job[0]];
-        note(v,name(workers[0])+' helped mend the '+(s.type==='Field'?'fence':'house')+' at '+s.label+'.',workers[0].id,s.id);
+        if (helper) {
+          link(maker,helper,1); link(helper,maker,1);
+          rememberChange(v,maker,helper); rememberChange(v,helper,maker);
+        }
+        note(v,name(maker)+(helper?' and '+name(helper):'')+' helped mend the '+
+          (s.type==='Field'?'fence':'house')+' at '+s.label+'.',maker.id,s.id,helper?.id);
       }
     }
     v.repairs=v.repairs.filter(job=>job[1]<14);
@@ -1973,7 +1991,11 @@ const Village = ((land) => {
       if (p.withId && !playmate(v,p)) {
         const q=person(v,p.withId);
         if (!q || q.withId!==p.id) p.withId=0;
-        else if (v.tick>=talkWindow(p,q).end) p.withId=q.withId=0;
+        else if (v.tick>=talkWindow(p,q).end) {
+          activities.remember(v,p,q);
+          activities.remember(v,q,p);
+          p.withId=q.withId=0;
+        }
       }
       if (p.until <= v.tick) leave(v, p);
       else if (p.arrive === v.tick) {
@@ -1985,12 +2007,18 @@ const Village = ((land) => {
           else p.intent=-p.intent;
         }
         if (v.ride?.[0] === p.id && p.to === v.map.stables) v.ride = null;
-        if (place(v,p).type==='The Stag Inn' && p.job!==p.to) {
+        if (place(v,p).type==='The Stag Inn' && p.job!==p.to && mentor(v,p)?.job!==p.to) {
           const free=[0,1,2].find(i=>!v.people.some(q=>q.to===p.to && q.stool===i));
           if (free!=null) p.stool=free;
         }
         exchange(v, p);
         if (!p.withId) meet(v, p);
+        if (p.join && mentor(v,p)?.job===p.to) {
+          const a=mentor(v,p);
+          if (a.to===p.to && a.arrive<=v.tick)
+            note(v,'At your suggestion, '+name(p)+' joined '+name(a)+' at '+place(v,p).label+'.',p.id,p.to,a.id);
+          delete p.join;
+        }
       }
       if (netTrip(v,p) && p.until-v.tick === 4) v.food = Math.min(150, v.food + 0.6);
       if (catches(v, p)) v.food = Math.min(150, v.food + 0.3);
@@ -1998,6 +2026,8 @@ const Village = ((land) => {
     }
     if (v.project) {
       const crew=builders(v);
+      if (crew.length && v.project.work<buildWork/10 && !v.project.foundation &&
+          v.map.sites[v.project.id].type==='Cottage') v.project.foundation=crew[0].id;
       v.project.work += crew.length;
       if (v.project.work >= buildWork) {
         const id = v.project.id;
@@ -2008,7 +2038,12 @@ const Village = ((land) => {
           'A new bell rang out from the tower of St Anne’s.' :
           'The neighbours extended the nave of St Anne’s.', 0, v.map.church);
         if (v.map.sites[id].type === 'Cottage') tendHouses(v);
-        note(v, 'The village finished ' + v.map.sites[id].label + '.', crew[0].id, id);
+        const base=relative(v,v.project.foundation);
+        const roof=crew.find(p=>p!==base) || crew[0];
+        const credit=v.map.sites[id].type!=='Cottage' ? '' : base===roof ?
+          ' '+name(roof)+' worked on both foundations and roof.' :
+          (base?' '+name(base)+' helped lay the foundations.':'')+' '+name(roof)+' finished the roof.';
+        note(v,'The village finished '+v.map.sites[id].label+'.'+credit,roof.id,id,base && base!==roof?base.id:0);
         v.project = null;
         employ(v);
       }
@@ -2019,6 +2054,8 @@ const Village = ((land) => {
       openSquare(v,v.tick);
       note(v,'The neighbours paved the Town square and moved the market stalls to the green just north of it.',0,0);
     }
+    activities.reserve(v);
+    activities.finishLessons(v);
   }
   // A trip into the garden starts and ends inside the home, so it never
   // turns the enclosed back yard into a shortcut between public roads.
@@ -2501,7 +2538,11 @@ const Village = ((land) => {
       ? route.length/(p.arrive-p.depart) : 0;
     return { work, study, x: px, z, y: v.map.ground(px, z), angle, moving, pace, running:pace>1.7, spectator, priority, aisle, voting, perimeter };
   }
+  const activities=(typeof module==='undefined'?activityBook:require('./activities'))({
+    mentor,apprentice,attending,repairing,mounted,gardenVisit,recess,person,name,role,invited,netTrip,workWish,note,forecast,
+  });
   return {
+    activities,
     first,
     last,
     traits,

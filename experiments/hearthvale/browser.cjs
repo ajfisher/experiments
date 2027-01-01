@@ -164,6 +164,60 @@ async function run() {
         await image.decode();
       });
     }
+    if (process.argv.includes('--activities')) {
+      const V=require('./src/village');
+      let v=V.create();
+      const find=predicate=>{
+        while (!predicate() && v.tick<60000) V.step(v);
+        assert.ok(predicate());
+      };
+      const openScene=async()=>{
+        await page.goto('about:blank');
+        await visit(origin+'/'+await Share.encode(v));
+      };
+      const place=id=>click('#body [data-place="'+id+'"]');
+      await openScene();
+      for (const id of v.map.walks) {
+        await click('#village');
+        await place(id);
+        await click('#bench');
+        assert.match(await page.innerText('#bench'),/Remove/);
+      }
+      await click('#bench');
+      assert.match(await page.innerText('#bench'),/Place/);
+      console.log('Placed, moved and removed the bench');
+      const spot=v.map.walks[0];
+      V.activities.moveBench(v,spot);
+      find(()=>v.people.some(p=>p.to===spot && V.activities.task(v,p)?.partner));
+      await openScene();
+      await click('#village');
+      await place(spot);
+      assert.ok(await page.isDisabled('#bench'));
+      assert.match(await page.innerText('#body'),/Sharing the bench/);
+      await shot('neighbours-on-the-bench');
+      v=V.create(1729,0);
+      let pupil;
+      find(()=>pupil=v.people.find(p=>V.activities.canJoin(v,p) && V.role(v,V.mentor(v,p))==='Baker'));
+      const site=V.mentor(v,pupil).job;
+      await openScene();
+      await click('#roster');
+      await click('[data-person="'+pupil.id+'"]');
+      assert.match(await page.innerText('#wish'),/Go to work ·/);
+      await click('#joinMentor');
+      assert.match(await page.innerText('#wishHint'),/join/);
+      assert.ok(V.activities.join(v,pupil));
+      find(()=>V.activities.task(v,pupil)?.phase==='pass' && pupil.to===site);
+      await openScene();
+      await click('#places');
+      await place(site);
+      await click('#room');
+      const body=await page.innerText('#body');
+      assert.match(body,/Passing the loaf/);
+      assert.match(body,/Taking the loaf/);
+      assert.doesNotMatch(body,/All quiet/);
+      await shot('baking-together');
+      return;
+    }
     if (process.argv.includes('--pace')) {
       const V=require('./src/village'), world=V.create();
       while(world.people.length<85 && world.tick<56000) V.step(world);
@@ -198,9 +252,17 @@ async function run() {
       const V=require('./src/village'), Chronicle=require('./src/chronicle');
       const world=V.create(183,2), book=world.archive=new Chronicle(world);
       while (world.tick<26*V.yearLength) V.step(world);
+      await visit(origin+'/',true);
+      const chooser=page.waitForEvent('filechooser');
+      await click('#openVillage');
+      await (await chooser).setFiles({name:'village.json',mimeType:'application/json',buffer:Buffer.from(book.file(world,[-1]))});
+      await page.waitForSelector('#arrival',{state:'hidden'});
+      assert.equal(await page.innerText('#year'),'Year 27');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('hearthvale-v1')),null);
+      await page.reload();
       await visit(origin+'/');
       await click('#pause');
-      await click('#share');
+      await click('#saveVillage');
       const local=()=>page.evaluate(()=>localStorage.getItem('hearthvale-v1'));
       const before=await local();
       assert.ok(before);

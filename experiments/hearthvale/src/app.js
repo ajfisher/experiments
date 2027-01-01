@@ -14,6 +14,7 @@
     back: 'm14 5-7 7 7 7',
     next: 'm9 5 7 7-7 7',
     camera: 'M4 7h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2ZM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0M18.5 10h.1',
+    save: 'M3 4Q3 3 5 3H16L21 8V20Q21 21 19 21H4Q3 21 3 20ZM7 3V10H16V3M7 21V14H17V21M13 5V8',
     share:
       'M9 11l7-4m-7 6 7 4M6 15a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M18 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6',
     help: 'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.2',
@@ -643,6 +644,7 @@
     const wait=p.withId?'Let me finish this chat. ':V.attending(v,p)?'After the gathering, perhaps. ':
       v.ride?.[0]===p.id?'I’ll return the horse first. ':p.arrive>v.tick?'Let me get to '+v.map.sites[p.to].label+' first. ':
       p.to===p.job && p.job?'Once I finish here. ':'';
+    if (p.join && V.mentor(v,p)) return wait+'I’ll join '+V.name(V.mentor(v,p))+' at '+v.map.sites[V.mentor(v,p).job].label+'.';
     if (p.wish===V.workWish && p.job)
       return wait+habit+' I’ll make one trip to '+v.map.sites[p.job].label+' when I’m free.';
     if (p.intent===V.workWish) return 'I’m on my way to '+v.map.sites[p.to].label+'. Just this once.';
@@ -705,7 +707,7 @@
         return;
       }
       title = V.name(p);
-      if (p.age>=3 && !force && $('activity') && body.dataset.id === p.id + '-' + p.home + '-' + p.job + '-' + (p.age < 3) + '-' + (v.mayor===p.id)) {
+      if (p.age>=3 && !force && $('activity') && body.dataset.id === p.id + '-' + p.home + '-' + p.job + '-' + (V.mentor(v,p)?.id||0) + '-' + (p.age < 3) + '-' + (v.mayor===p.id)) {
         $('activity').innerHTML = V.action(v, p) + conversation(p);
         if ($('follow'))
           $('follow').innerHTML =
@@ -720,7 +722,7 @@
         if (ties !== refresh.ties) $('relations').innerHTML = refresh.ties = ties;
         return;
       }
-      body.dataset.id = p.id + '-' + p.home + '-' + p.job + '-' + (p.age < 3) + '-' + (v.mayor===p.id);
+      body.dataset.id = p.id + '-' + p.home + '-' + p.job + '-' + (V.mentor(v,p)?.id||0) + '-' + (p.age < 3) + '-' + (v.mayor===p.id);
       html = `<div class="bio">${face(p)}<div><strong id="job">${occupation(p)} · Age ${p.age}</strong><small>${V.traits[p.trait]} · ${v.map.sites[p.home].label}</small></div></div>
         <div class="status"><i>${icon('quill')}</i><span id="activity">${V.action(v, p)}${conversation(p)}</span></div>
         ${
@@ -729,7 +731,7 @@
             : `<button class="primary" id="follow">${icon('follow')}${following ? 'Stop following' : 'Follow ' + V.first[p.first]}</button>
         <label for="wish">Encourage</label>
         <select id="wish" aria-describedby="wishHint">${V.wishes.map((t, i) =>
-          i===V.workWish && !p.job ? '' : `<option value="${i}" ${i === p.wish ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          i===V.workWish && !p.job ? '' : `<option value="${i}" ${i === p.wish ? 'selected' : ''}>${i===V.workWish && V.mentor(v,p)?t+' · '+v.map.sites[p.job].label:t}</option>`).join('')}</select>
         <small id="wishHint" aria-live="polite">${wishHint(p)}</small>`
         }
         ${lifeLinks(p)}<div id="relations">${(refresh.ties = relations(p))}</div>${placeButton(p.home, 'Home')}${p.job ? placeButton(p.job, 'Workplace') : ''}`;
@@ -824,26 +826,48 @@
           history = `<p>${V.vacancy(v,s) ? V.vacancy(v,s)+" · " : ""}${years}${last}<br>${changes.join(' · ')}</p><button class="outline" data-cottage="${s.id}">${icon('book')}House history</button>`;
         }
         const inside=!!selection.inside;
-        const indoors=inside?Rooms.occupants(v,s,v.tick):[];
+        const indoors=inside?Rooms.occupants(v,s):[];
+        const arriving=list.filter(p=>p.to===s.id && p.arrive>v.tick && p.age>=3);
+        const others=list.filter(p=>!indoors.includes(p) && (building || s.id!==v.map.hall || p.id!==v.mayor) &&
+          !(inside && p.age<3 && p.home===s.id && !V.carrier(v,p)));
         if (!building && Rooms.available(s)) {
-          const uses=Rooms.uses[s.type];
+
           history='<button class="outline" id="room">'+icon('house')+(inside?'Step outside':'Look inside')+'</button>'+
-            (inside?'<h3>Inside '+s.label+'</h3>'+(indoors.map(q=>row(q,uses[Rooms.station(indoors,q)])).join('') +
+            (inside?'<h3>Inside '+s.label+'</h3>'+(indoors.map(q=>row(q,V.activities.task(v,q).label)).join('') +
               v.people.filter(q=>q.home===s.id && q.age<3 && !V.carrier(v,q)).map(q=>row(q,q.age?'At home':'In the cradle')).join('') ||
-              '<p>The room is quiet. Watch for someone at the door.</p>'):'')+history;
+              (arriving.length?'<p>'+V.name(arriving[0])+' is on the way.</p>':'<p>The room is quiet. Watch for someone at the door.</p>')):'')+history;
+        }
+        if (s.type==='Landmark') {
+          const here=v.bench===s.id, busy=V.activities.occupied(v);
+          const button=here?'Remove bench':v.bench?'Move bench here':'Place a bench here';
+          history+='<h3>Village bench</h3><p>'+(busy?'Wait until the bench is free to move it.':
+            here?'There’s room for two beside the path.':'Give passing neighbours a place to rest.')+'</p>'+
+            '<button class="outline" id="bench" '+(busy?'disabled':'')+'>'+button+'</button>';
+        }
+        const teaching=v.lessons?.find(([id])=>id===s.id);
+        if (teaching) {
+          const [,a,b,t]=teaching;
+          const link=(id,text)=>{
+            const p=V.recorded(v,id);
+            return p?'<button class="row" data-jump="'+id+'">'+face(p)+'<span>'+V.name(p)+'<small>'+text+'</small></span>'+icon('next')+'</button>':'';
+          };
+          history+='<h3>At the '+V.activities.surfaces[s.type]+'</h3><small>First lesson together · Year '+V.yearAt(t)+'</small>'+
+            link(a,'Mentor')+link(b,'Apprentice');
         }
         const repair=V.damage(v,s.id);
         if (repair) history='<h3>Weather damage</h3><p>'+(repair[1]<5?'Clearing away debris':'Mending the '+(house?'cottage':'fence'))+' · '+Math.floor(100*repair[1]/14)+'%</p>'+history;
         html =
           `<button class="primary" id="locate">${icon('follow')}View up close</button>${history}
-      <h3>${building ? V.construction(v).label+' · ' + Math.floor((v.project.work / V.buildWork) * 100) + '%' : s.type === 'Cottage' ? 'Household and guests' : 'Workers and visitors'}</h3>` +
-          (list.filter(p=>!indoors.includes(p) && (building || s.id!==v.map.hall || p.id!==v.mayor))
+      ${others.length || !inside ? `<h3>${building ? V.construction(v).label+' · ' + Math.floor((v.project.work / V.buildWork) * 100) + '%' : s.type === 'Cottage' ? 'Household and guests' : 'Workers and visitors'}</h3>` : ''}` +
+          (others
             .map((p) =>
               row(
                 p,
-                p.home === s.id
+                !building && Rooms.available(s) && arriving.includes(p)
+                  ? (p.job===s.id ? V.role(v,p)+' · ' : V.mentor(v,p)?.job===s.id ? 'Apprentice · ' : '')+'On the way'
+                  : p.home === s.id
                   ? 'Resident'
-                  : building || selection.market || s.id===v.map.hall ? V.action(v,p)
+                  : building || selection.market || s.id===v.map.hall || s.id===v.bench ? V.action(v,p)
                   : p.job && p.job === s.id
                     ? V.role(v, p)
                     : V.mentor(v,p)?.job===s.id ? 'Apprentice' : V.lesson(v,p) || (p.arrive > v.tick
@@ -851,7 +875,7 @@
                       : 'Visiting'),
               ),
             )
-            .join('') || '<p>All quiet here for now.</p>');
+            .join('') || (inside || guest ? '' : '<p>All quiet here for now.</p>'));
       }
     } else if (panel === 'places') {
       const places = v.map.sites.filter(s => s.type !== 'Grave' &&
@@ -882,11 +906,12 @@
       title = 'Animals';
       html = Object.keys(beasts).filter(view.hasAnimal).map(beastRow).join('');
     } else if (panel === 'news') {
-      const filtered=selection?.life!=null || selection?.cottage!=null;
+      const count=selection?.count;
+      const filtered=selection?.life!=null || selection?.cottage!=null || count!=null;
       if (filtered && !force && refresh.lastEntry===v.news[0]) return;
       refresh.lastEntry=v.news[0];
       title = selection?.life ? V.name(V.recorded(v,selection.life)) :
-        filtered ? v.map.sites[selection.cottage].label : 'Chronicle';
+        count!=null ? 'Election · Year '+V.yearAt(count) : filtered ? v.map.sites[selection.cottage].label : 'Chronicle';
       const spans = filtered?[{start:1,end:V.yearAt(v.tick)}]:archive.ranges();
       const years = spans.map(s => s.start);
       const latest = years.at(-1);
@@ -897,7 +922,7 @@
       const index = years.indexOf(year);
       const cottage=selection?.cottage;
       const deeds=cottage!=null && archive.houseHistory(v,cottage);
-      const rows = deeds ? deeds.rows : filtered ? archive.entriesFor(selection) : archive.chapters.get(year)?.rows || [];
+      const rows = deeds ? deeds.rows : filtered ? archive.entriesFor(selection,v) : archive.chapters.get(year)?.rows || [];
       records = reading ? rows : rows.slice().reverse();
       entries = reading ? records.map(V.story) : records;
       if (!filtered && year === latest) {
@@ -929,7 +954,7 @@
           ${spans.map(({start,gap},i)=>`<button data-year="${start}" ${gap?'class="missing"':''}
             ${start===year?'aria-current="true"':''}>${ranges[i]}${gap?'<em>No records</em>':''}</button>`).join('')}
         </div>` : '';
-      html = (filtered ? '<h3>'+(selection.life?'Personal chronicle':'House history')+'</h3>'+(deeds?houseSummary(cottage,deeds.features):'') : '<div class="book-links">' +
+      html = (filtered ? '<h3>'+(selection.life?'Personal chronicle':count!=null?'The count':'House history')+'</h3>'+(deeds?houseSummary(cottage,deeds.features):'') : '<div class="book-links">' +
         (v.gathering
           ? `<button data-place="${v.gathering[2]}">${icon('people')}${$('gathering').textContent}</button>`
           : '') +
@@ -953,6 +978,8 @@
         <div class="status">${V.fields(v).length} fields · ${V.homes(v).length} cottages · ${Math.round(v.food)} food</div>
         <p>${V.weather(v).summer} · ${V.weather(v).winter}</p><h3>Village life</h3><p>There’s room for ${V.capacity(v)} people with the current homes and farmland. ${v.project ? 'Neighbours are building ' + v.map.sites[v.project.id].label + '.' : ''}</p>
         ${v.mayor ? '<h3>Mayor</h3>'+row(V.person(v,v.mayor),'Elected by the village') : ''}
+        <h3>Village bench</h3><p>Choose a walk to see the spot and place or move the bench.</p>
+        ${v.map.walks.map(id=>placeButton(id,v.bench===id?'Bench here':'View spot',true)).join('')}
         <h3>New village</h3>
         <p>Preview other landscapes before you decide. Use Share to keep a snapshot of this village.</p>
         <button id="choose" class="primary">${icon('house')}Choose a new landscape</button>`;
@@ -969,7 +996,7 @@
       <p>${shared ? 'You’re visiting a shared village. Use Share to keep your changes.' : 'This village saves on this device. Choose its name to start another landscape.'}</p>
       <h3>Shortcuts</h3><p>Space pauses time. Use arrows to orbit, WASD to pan, + and − to zoom, C to reset, V for villagers, J for the chronicle and Esc to close.</p>`;
     } else if (panel === 'share') {
-      title = 'Share village';
+      title = 'Save & share';
       const offline = location.protocol === 'file:';
       html = `<button class="outline" id="takePicture" aria-haspopup="dialog">${icon('camera')}Take a picture</button>
       <h3>Village files</h3><p>Keep the village, all available chronicle pages and favourites together.</p>
@@ -996,7 +1023,14 @@
     if (news) {
       body.querySelectorAll('.entry').forEach((el, i) => {
         el.record = records[i];
-        linkEntry(el.querySelector('span'), entries[i]);
+        const line=el.querySelector('span');
+        linkEntry(line, entries[i]);
+        if (selection?.life && Chronicle.result(records[i])) {
+          const button=document.createElement('button');
+          button.textContent='See the count';
+          button.dataset.count=records[i][0];
+          line.append(' ',button);
+        }
       });
     }
     body.scrollTop = pinned ? body.scrollHeight : scroll;
@@ -1017,10 +1051,14 @@
   }
   function relations(p) {
     const tutor=V.mentor(v,p), student=V.apprentice(v,p);
+    const [spot,companion,times]=p.habit||[];
+    const friend=companion && V.recorded(v,companion);
+    const memory=times>=2 || (times && spot===v.bench)?'<h3>A familiar haunt</h3>'+placeButton(spot,
+      friend?'Remembers talking with '+V.name(friend):'A favourite place to linger',true):'';
     const kin=new Map(V.kin(v,p).map(([q,tie])=>[q.id,tie]));
     return (
       (tutor || student ? '<h3>Apprenticeship</h3>'+row(tutor||student,tutor?'Learning from':'Teaching')+
-        placeButton((tutor||p).job,'Workshop'):'') + web(p) +
+        placeButton((tutor||p).job,'Workshop')+(V.activities.canJoin(v,p)?'<button class="outline" id="joinMentor">Join '+V.first[tutor.first]+' at '+v.map.sites[tutor.job].label+'</button>':''):'') + memory + web(p) +
       (p.age < 3
         ? ''
         : '<h3 id="neighbours" tabindex="-1">Neighbours</h3>' +
@@ -1129,6 +1167,20 @@
   $('body').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.id==='bench') {
+      const id=selection.site;
+      if (V.activities.moveBench(v,v.bench===id?null:id)) {
+        save();
+        view.locate(v.map.sites[id]);
+        refresh(true);
+      }
+      return;
+    }
+    if (b.id==='joinMentor') {
+      if (V.activities.join(v,V.person(v,selection.person))) save();
+      refresh(true);
+      return;
+    }
     if (b.dataset.favourite) {
       const id=Number(b.dataset.favourite);
       if (favourites.has(id)) favourites.delete(id); else favourites.add(id);
@@ -1136,6 +1188,7 @@
       refresh(true);
       return;
     }
+    if (b.dataset.count) return open('news',{count:Number(b.dataset.count)});
     if (b.dataset.life) return open('news',{life:Number(b.dataset.life)});
     if (b.dataset.cottage) return open('news',{cottage:Number(b.dataset.cottage)});
     if (b.id==='animals') return open('animals',{});
@@ -1246,8 +1299,19 @@
       }
     }
   };
-  $('body').onchange = async (e) => {
-    if (e.target.id==='filePicker') {
+  $('saveVillage').onclick=()=>panel==='share'?dismiss():open('share');
+  $('openVillage').onclick=()=>$('arrivalFile').click();
+  const compactTools=matchMedia('(max-width: 520px)');
+  function shareIcon() {
+    const b=$('share');
+    b.innerHTML=icon(compactTools.matches?'save':'share');
+    b.title=compactTools.matches?'Save and share village':'Share village';
+    b.setAttribute('aria-label',b.title);
+  }
+  shareIcon();
+  compactTools.addEventListener('change',shareIcon);
+  $('arrivalFile').onchange=$('body').onchange = async (e) => {
+    if (e.target.id==='filePicker' || e.target.id==='arrivalFile') {
       const file=e.target.files[0];
       e.target.value='';
       if (!file) return;
@@ -1255,7 +1319,10 @@
       try {
         const opened=Chronicle.restore(await file.text());
         if (!e.target.isConnected) return;
-        save();
+        if (e.target.id==='arrivalFile') {
+          if (arrival.hidden) return;
+          leaveArrival();
+        } else save();
         start(opened.v,true,opened);
         toast('Opened paused. Choose Share to keep this village.');
       } catch { toast('Could not open this village file.'); }
@@ -1265,6 +1332,7 @@
       const person=V.person(v,selection.person);
       if (person.intent!==V.workWish) delete person.intent;
       person.wish=Number(e.target.value);
+      delete person.join;
       $('wishHint').textContent=wishHint(person);
       save();
     }

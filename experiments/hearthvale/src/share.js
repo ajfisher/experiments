@@ -15,7 +15,7 @@ const Share = ((land, sim) => {
       v.next,
       v.food,
       v.built,
-      v.project ? [v.project.id, v.project.work] : null,
+      v.project ? [v.project.id, v.project.work, ...(v.project.foundation?[v.project.foundation]:[])] : null,
       v.news,
       v.people.map(p => keys.map(k => p[k]).concat(p.stool!=null ? [p.exit??null,p.stool] : p.exit==null ? [] : [p.exit])),
       v.graves.map((p) => memorialKeys.map((k) => p[k])),
@@ -36,7 +36,8 @@ const Share = ((land, sim) => {
         v.tradition ?? null, v.revival ?? false,
         v.people.filter(p=>p.intent).map(p=>[p.id,p.intent])],
       [v.repairs||[], v.expecting||[],
-        [...v.people,...v.graves,...(v.register||[])].filter(p=>p.adopted).map(p=>p.id),v.apprentices||[]],
+        [...v.people,...v.graves,...(v.register||[])].filter(p=>p.adopted).map(p=>p.id),v.apprentices||[],
+        sim.activities.pack(v)],
     ]);
   }
   function check(ok) {
@@ -92,6 +93,10 @@ const Share = ((land, sim) => {
         (Array.isArray(site) && plot(site[0]) && !built.includes(site[0]) && int(site[1], oldClock ? 26 : sim.buildWork-1)),
     );
     const project = site && { id: site[0], work: site[1] };
+    if (site?.length>2) {
+      check(site.length===3 && map.sites[site[0]].type==='Cottage' && int(site[2],next-1,1));
+      project.foundation=site[2];
+    }
     check(
       Array.isArray(news) &&
         news.length <= 24 &&
@@ -344,7 +349,7 @@ const Share = ((land, sim) => {
     }
     if (state.length>18) {
       const extra=state[18];
-      check(Array.isArray(extra) && [1,3,4].includes(extra.length));
+      check(Array.isArray(extra) && [1,3,4,5].includes(extra.length));
       const [repairs]=extra;
       check(Array.isArray(repairs) && repairs.length<=map.sites.length &&
         repairs.every(r=>Array.isArray(r) && r.length===2 && built.includes(r[0]) &&
@@ -384,6 +389,7 @@ const Share = ((land, sim) => {
       }
     }
     sim.restoreMill(v);
+    sim.activities.restore(v,state[18]?.[4],check,int);
     return v;
   }
   async function encode(v) {

@@ -233,14 +233,75 @@ const Trades = (() => {
     return {root,act};
   }
 
+  function pastryStation(task,building) {
+    if (!building) return;
+    const a=building.rotation.y, sign=task.slot?1:-1;
+    const {x,z}=building.position, u=sign*0.292;
+    return {x:x+cos(a)*u+sin(a)*1.72,z:z+cos(a)*1.72-sin(a)*u,angle:a-sign*PI/2};
+  }
+  // A single loaf changes hands at the midpoint. Use each worker's local
+  // scale for the reach, so two different heights meet over the same spot.
+  function bake(g,task) {
+    const data=g.userData;
+    if (!data.lessonLoaf) {
+      const b=new Models.Batch(data.head.material);
+      b.orb(0xe59c43,0,0,0,0.117,0.065,0.077,true);
+      for(let i=-1;i<=1;i++) b.box(cream,0.043*i,0.058,0,0.014,0.009,0.063,0,0.35);
+      data.lessonLoaf=b.mesh();
+      g.add(data.lessonLoaf);
+    }
+    const f=task.progress, pupil=task.pupil;
+    const pass=Math.min(1,Math.max(0,(f-0.65)/0.35));
+    const press=task.partner && (pupil?f<0.34:f>=0.34) ? 0 : 0.5-0.5*cos(10*PI*f);
+    const hold=0.21+0.03*press;
+    const middle=0.292/g.scale.z, reach=sin(PI*pass);
+    const y=(0.56-0.055*press)*(1-reach)+0.58/g.scale.y*reach;
+    const z=hold+(middle-hold)*reach;
+    data.head.rotation.x=0.21;
+    data.spine.rotation.x=0.13+0.14*press;
+    data.lessonLoaf.visible=!task.partner || pupil===(pass>=0.5);
+    data.lessonLoaf.position.set(0,y,z);
+    data.lessonLoaf.scale.set(1+0.16*press,1-0.22*press,1);
+    for(const side of [-1,1]) grip(g,side,new Vector3(side*0.094,y-0.018,z-0.014));
+  }
+
+  function furnish(g,task,time) {
+    const {type,slot}=task;
+    const a=3.5*time, sweep=sin(a), lift=cos(a);
+    if (type==='Church' && slot) return;
+    for (const side of [-1,1]) {
+      let x=0.1*side, y=0.535, z=0.285;
+      if(type==='Cottage' && !slot) {
+        x+=0.074*sweep; y=0.36+0.026*lift; z+=0.067*lift;
+        g.userData.spine.rotation.x=0.39;
+      } else if(slot && ['Cottage','Bakehouse','Smithy'].includes(type)) {
+        y=0.45+0.061*sweep; z+=0.075*lift;
+      } else if(type==='Weaver') {
+        x+=0.082*sweep; y+=0.078*lift*side; z+=0.046*side*sweep;
+      } else if(['Schoolhouse','Town hall','Church'].includes(type)) {
+        x=side>0 ? 0.101+0.05*sweep : -0.14; z+=0.03*lift;
+        g.userData.head.rotation.x=0.29;
+      } else if (type==='Brewhouse' || type==='Windmill') {
+        x=0.06*side+0.09*sweep; z+=0.045*lift; y+=0.04*side;
+      } else {
+        y+=0.057*side*lift; z+=0.045*sweep;
+      }
+      grip(g,side,new Vector3(x,y/g.scale.y,z));
+    }
+  }
   function animate(g,p,time,mode) {
     const data=g.userData;
     if (data.kit) data.kit.root.visible=!!mode.trade;
-    if (mode.trade) {
+    if (data.lessonLoaf) data.lessonLoaf.visible=false;
+    if (mode.brace) {
+      for (const side of [-1,1]) grip(g,side,new Vector3(0.12*side,0.62+0.02*sin(time),0.308));
+    } else if (mode.baking) bake(g,mode.activity);
+    else if (mode.indoor && !mode.moving && !mode.working) furnish(g,mode.activity,time);
+    else if (mode.trade) {
       data.kit ??= tools(g,mode.trade);
       data.head.rotation.x=0.18;
       data.kit.act(time+p.id,mode.watch);
     } else if (mode.oars && mode.boat.board===1 && !mode.boat.net) row(g,mode.oars);
   }
-  return {station,animate,grip};
+  return {station,animate,grip,pastryStation};
 })();

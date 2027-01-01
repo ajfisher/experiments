@@ -93,9 +93,22 @@ class Chronicle {
     }
     return result;
   }
-  entriesFor({life,cottage}) {
-    return this.years().flatMap(year=>this.chapters.get(year).rows.filter(e=>
-      life!=null ? e[2]===life || e[4]===life : e[3]===cottage));
+  static result(e) {
+    return e[3]===0 && / (received \d+ votes? in the election|was elected mayor with \d+ votes?) /.test(e[1]);
+  }
+  entriesFor({life,cottage,count},v) {
+    if (count!=null) return (this.chapters.get(Chronicle.decade(count))?.rows||[])
+      .filter(e=>e[0]===count && Chronicle.result(e));
+    // Connect only the arrival of a child to the parents' stories, rather
+    // than copying every event from a child's life into both timelines.
+    const sim=typeof module==='undefined'?Village:require('./village');
+    return this.years().flatMap(year=>this.chapters.get(year).rows.filter(e=>{
+      if (life==null) return e[3]===cottage;
+      if (e[2]===life || e[4]===life) return true;
+      if (e[5]!=='birth' && !/ (was born|joined the family by adoption) at /.test(e[1])) return false;
+      const child=v?sim.recorded(v,e[2]):this.residents.get(e[2]);
+      return child?.parents.includes(life);
+    }));
   }
   // A burial is filed at the churchyard, but the parish also recorded
   // the last address. Join these sources when reading the house without

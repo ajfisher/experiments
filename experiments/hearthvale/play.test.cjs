@@ -166,19 +166,32 @@ test('builders occupy different places and the frame grows with their work',()=>
 });
 
 test('a wedding move carries the reserved bed with the expectant household',()=>{
-  // The two partners live apart when their first child is expected.
+  // Exercise the two relevant household sizes at the wedding itself.
+  // A seed no longer guarantees a pregnancy and a wedding overlap.
+  for (const free of [1,2]) {
+    const world=V.create(1729,2);
+    const [a,b]=world.people, host=b.home;
+    for (const p of [a,b]) if(p.partner) V.person(world,p.partner).partner=0;
+    a.partner=b.id; b.partner=a.id;
+    const child=world.people.find(p=>p.home===a.home && p.age<16);
+    child.parents=child.parents.filter(id=>id!==a.id);
+    if (free===2) world.people.find(p=>p.home===host && p.age<16).home=world.people[2].home;
+    world.expecting=[[a.id,b.id,3*V.quarter]];
+    world.gathering=['Celebrating the wedding of',a.id,0,30,[a.id,b.id]];
+    V.step(world);
+    assert.equal(a.home===host,free===2);
+    assert.equal(world.people.filter(p=>p.home===a.home).length+1,4);
+    assert.equal(V.waiting(world,a)[0],a.id);
+  }
   const v=V.create(1729,2);
-  let weddings=0;
   while (v.tick<60*V.yearLength) {
     V.step(v);
     if (!v.expecting?.length || v.gathering?.[0]!=='Celebrating the wedding of' ||
         v.gathering[3]-v.tick!==29) continue;
-    if (V.waiting(v,V.person(v,v.gathering[1]))) weddings++;
     for (const h of V.homes(v)) {
       const beds=v.people.filter(p=>p.home===h.id).length+
         v.expecting.filter(([a])=>V.person(v,a).home===h.id).length;
       assert.ok(beds<=4);
     }
   }
-  assert.ok(weddings>0);
 });

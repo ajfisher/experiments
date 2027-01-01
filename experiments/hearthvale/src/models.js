@@ -1436,6 +1436,19 @@ const Models = (() => {
       b.orb(i%2 ? 0xf3db7b : 0xe0c5da,x,0.16,z,0.043);
     }
   }
+  function bench(mat) {
+    const b=new Batch(mat), wood=0xb5743c, oak=0x72442b;
+    for (const z of [-0.51,0.51]) {
+      for (const x of [-0.129,0.129]) b.box(oak,x,0.108,z,0.072,0.47,0.074);
+      b.box(oak,0.158,0.478,z,0.059,0.54,0.069);
+      b.box(wood,0,0.299,z,0.39,0.055,0.071);
+      b.box(0x5d4530,0.103,0.625,z,0.05,0.032,0.033);
+    }
+    for (const x of [-0.086,0.086]) b.box(wood,x,0.348,0,0.16,0.048,1.32);
+    b.box(wood,0.123,0.625,0,0.044,0.165,1.33);
+    b.box(oak,0,0.14,0,0.056,0.063,1.07);
+    return b.mesh();
+  }
   function picnic(mat) {
     const b=new Batch(mat);
     for (let i=-4;i<=4;i++) for (let j=-2;j<=2;j++)
@@ -2176,7 +2189,7 @@ const Models = (() => {
     const paper=g.userData.paper;
     paper.visible=!!vote && vote.d>=-2.6 && vote.d<0.23;
     const seated = mode.seated || 0;
-    const sitHeight=Land.innTable.top+0.048*g.scale.y;
+    const sitHeight=(mode.seatHeight??Land.innTable.top)+0.048*g.scale.y;
     g.position.y -= (0.412*g.scale.y-sitHeight)*seated;
     const dance = mode.dance!=null || (gathering && !mourning && !meal && !mode.vows);
     const cadence = (p.age >= 65 ? 7.4 : p.age < 16 ? 10.8 : 8.92) + 0.24 * (p.id % 5);
@@ -2522,10 +2535,6 @@ const Models = (() => {
       }
     }
     Trades.animate(g,p,time,mode);
-    if (mode.indoor && !moving && !working) {
-      for (const side of [-1,1]) Trades.grip(g,side,new T.Vector3(side*0.117,
-        0.515+0.071*sin(time*3.75+side),0.26+0.06*cos(time*3.75)));
-    }
     if (paper.visible) {
       // Drive the slip from the palm, even on the way round the chest.
       // Once released it tips down through the assigned slot.
@@ -2605,5 +2614,5 @@ const Models = (() => {
     pair(left,right);
     if (both) pair(-left,-right);
   }
-  return { swaddle, care, joinHands, flutter, Batch, fishingBoat, picnic, horse, fence, feast, ballotBox, maypole, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
+  return { swaddle, care, joinHands, flutter, Batch, fishingBoat, bench, picnic, horse, fence, feast, ballotBox, maypole, weddingGreen, site, citizen, animate, lifeStage, look, tunics, skin, hair };
 })();

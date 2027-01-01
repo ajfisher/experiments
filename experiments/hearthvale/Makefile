@@ -14,11 +14,13 @@ test-life:
 
 test:
 	$(guard) focused node --test motion.test.cjs
+	$(guard) focused node --test activities.test.cjs
 	$(guard) focused node --test play.test.cjs
 	$(guard) focused node --test village.test.cjs
 	$(guard) focused node --check browser.cjs
 
 check-dist: dist portable
+	$(guard) focused node browser.cjs --activities
 	$(guard) focused node browser.cjs --files
 	$(guard) focused node browser.cjs --memories
 	$(guard) focused node browser.cjs --square

@@ -1243,6 +1243,9 @@ const Land = (() => {
       yard,
     };
   }
-  return { make, openRoads, treeHeight, breeze, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
+  // The final stretch of both scenic paths approaches from the left.
+  // Keep the right verge clear for the bench, just beyond the picnic rug.
+  const bench=s=>box(s,0.215,0.69,1.26,1.8);
+  return { make, bench, openRoads, treeHeight, breeze, churchyard, roadGrade, innTable, innBox, bridleways, random, kinds, firstSeed, dimensions, overlaps, box, strip, keepClear, marketBox, crosses, detour };
 })();
 if (typeof module !== 'undefined') module.exports = Land;

@@ -68,6 +68,7 @@
 </button>
 <div id="tools">
 <button class="glass round" id="cameraShot" data-icon="camera" title="Take a picture (P)" aria-label="Take a picture" aria-haspopup="dialog"></button>
+<button class="glass round" id="saveVillage" data-icon="save" title="Save or open a village" aria-label="Save or open a village"></button>
 <button class="glass round" id="share" data-icon="share" title="Share village" aria-label="Share village"></button>
 <button class="glass round" id="help" data-icon="help" title="Field guide" aria-label="Field guide"></button>
 <button class="glass round" id="full" data-icon="expand" title="Fullscreen" aria-label="Fullscreen"></button>
@@ -120,6 +121,8 @@
     <label id="walkOption"><input id="guided" type="checkbox"> Show me around with a short walk</label>
     <p id="replaceWarning" hidden>Starting over replaces your saved village and its Chronicle.</p>
     <button id="new" class="primary" type="submit">Settle here <i data-icon="next"></i></button>
+    <button type="button" id="openVillage"><i data-icon="save"></i> Open a village file</button>
+    <input type="file" id="arrivalFile" accept=".json,application/json" hidden>
     <button type="button" id="returnVillage" hidden></button>
   </form>
 </section>

@@ -85,7 +85,14 @@ saving. The filename includes the village, season and year. The picture
 stays on your device.
 
 Select the village name for the food stores, capacity, seed and landscape
-picker. Starting a new village replaces the local autosave. Choose **Share → Save file** first to keep a copy with the full journal.
+picker. Under **Village bench**, choose one of the two scenic walks and
+place a bench by the path. You can move or remove it when both seats
+are free. Older neighbours often stop to rest. Friends may seek each
+other out there. A villager’s card can tell you about a favourite haunt
+after a conversation on the bench or repeated chats at an inn or picnic.
+
+Starting a new village replaces the local autosave. Choose **Save & share →
+Save file** first to keep a copy with the full journal.
 
 ## Village life
 
@@ -93,19 +100,28 @@ A builder’s work advances a site through ten stages. Watch the frame,
 rafters and roof go up, or see neighbours set fence posts around a new
 field. Choose **Look inside** on a completed building to see a furnished
 ground floor. Two people can use the work surfaces at a time. **Step
-outside** closes the cutaway.
+outside** closes the cutaway. A cottage’s **House history** credits
+people seen laying the foundations and finishing the roof. A parent’s
+story includes their children’s births and adoptions. Use **See the count**
+on a candidate’s election entry to see the votes cast in that election.
 
 A specialist aged 57 or older can take a younger farmer as an apprentice.
 Their own children and friends get first consideration. The apprentice
 visits the workshop between errands and takes over when the mentor
 retires at 65. Their cards link to each other while they train.
+**Go to work** sends the apprentice to the farm. When their mentor
+is available, **Join** requests one workshop visit after the current
+errand. At the bakehouse, watch the baker demonstrate kneading, then
+the pupil try it and take the loaf. The workshop remembers the first
+lesson the pair finish together.
 
 Watch for visiting dignitaries on the green. Mayors and noble households
 arrive with their own colours and attendants, then leave again. The
 chronicle records the visit. Summer heat brings swimmers to the water and
 snow brings children out to play. Rare storms, blizzards and heatwaves can
-damage homes or fields. Neighbours clear the debris and make repairs on
-their own.
+damage homes or fields. Two neighbours can finish the repairs faster
+together, with one steadying the boards while the other works. They
+grow closer and share credit in the Chronicle.
 
 At 1×, seasons last 75 seconds and a year takes five minutes. At 5× a
 year takes a minute, at 10× it takes 30 seconds and at 50× it takes six
@@ -240,7 +256,10 @@ Check the collection preview and its image descriptions in `gallery/index.html`.
 
 ## Sharing a village
 
-**Share → Save file** downloads a Hearthvale JSON file containing the
+The save and share buttons open **Save & share**. On a narrow screen
+they share one button. The welcome screen also offers **Open a village file**.
+
+**Save file** downloads a Hearthvale JSON file containing the
 simulation, favourites and all available chronicle pages, including
 departed residents. **Open file** lets you inspect it paused without
 replacing the local save. Choose **Keep on this device** and confirm to
@@ -251,7 +270,8 @@ is 32 MiB.
 Open Share to capture a snapshot. The hosted link carries a versioned,
 DEFLATE-compressed fragment. The terrain and paths regenerate from the seed.
 The link preserves people, relationships, current trips, construction,
-preferences, stores, market stock, purchases, recent events and random state at the last whole tick.
+preferences, stores, market stock, purchases, active work stations, invitations,
+workshop memories, the bench, recent events and random state at the last whole tick.
 A snapshot carries up to 24 events, 24 graves and 24 additional ancestral
 records. The full Chronicle and parish register stay in IndexedDB in this
 browser. They grow during play and reset when you start a new village.
@@ -264,6 +284,21 @@ The offline edition copies just the code. Send it with the HTML file. Paste a
 code or full link into Share to open a visit in either edition. A visit starts
 paused and leaves the local autosave alone. Use Share again to keep changes.
 Reload the page without a fragment to return to the local save.
+
+## Adding an activity
+
+Start in `src/activities.js`. Register the site types, eligibility and order
+of preferred slots with `define`. Existing occupants keep their places until
+they leave or an interruption makes them ineligible. The simulation resolves
+new arrivals in arrival and resident order. Use `task` for the current roles,
+labels and phase. Only a simulation step may grant the outcome of a lesson,
+repair or conversation. Keep rendering independent of those decisions.
+
+Use `src/rooms.js` for furniture and approach paths and `src/trades.js` for
+hands and tools. Both views should read the same reservation. Store any new
+persistent state in the activity snapshot and validate it on restore. Older
+saves omit the activity section. Cover interruption, an occupied station,
+and continuation from a share in `activities.test.cjs`.
 
 ## Run and check
 
