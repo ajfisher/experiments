@@ -28,7 +28,13 @@ src/bands.js: $(out)/overclock.wav tools/bands.cjs
 	$(guard) build node tools/bands.cjs $< $@
 
 $(audio): $(out)/overclock.wav
-	$(guard) build ffmpeg -nostdin -hide_banner -loglevel error -y -i $< -c:a libmp3lame -q:a 1 -metadata title=Overclock $@
+	@if command -v lame >/dev/null; then \
+		$(guard) build lame --silent -V 1 --noreplaygain --id3v2-only --tt Overclock $< $@; \
+	elif command -v ffmpeg >/dev/null; then \
+		$(guard) build ffmpeg -nostdin -hide_banner -loglevel error -y -i $< -c:a libmp3lame -q:a 1 -metadata title=Overclock $@; \
+	else \
+		echo 'Overclock needs lame or FFmpeg with libmp3lame to encode its soundtrack' >&2; exit 1; \
+	fi
 
 portable: ../../exports/Overclock.html
 ../../exports/Overclock.html: $(sources) $(audio) assets/boot.png $(fonts) style.css index.html tools/pack.mjs | ../../exports

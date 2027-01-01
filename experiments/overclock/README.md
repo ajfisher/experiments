@@ -42,7 +42,9 @@ Move near the top or bottom edge or tap the picture to reveal the controls. The 
 
 ## Rebuilding
 
-The editable site has no framework, network services or runtime packages. The Makefile is for producing new copies and running checks. Run it from this directory on macOS with Node, Python 3 and FFmpeg with libmp3lame, AAC and the setts filter. Movie rendering and browser checks use the Playwright Node package and an installed Google Chrome with WebGL 2 and WebCodecs H.264. Install Playwright locally with `npm install --no-save --package-lock=false playwright` or point NODE_PATH at a node_modules directory containing it.
+The editable site has no framework, network services or runtime packages. Run the Makefile from this directory with Node, Python 3 and `lame`. The hosted and portable builds encode the soundtrack with `lame` when available and fall back to FFmpeg with libmp3lame if it is missing.
+
+`make movie` requires FFmpeg with AAC and the setts filter, plus ffprobe. Movie rendering and browser checks use the Playwright Node package and an installed Google Chrome with WebGL 2 and WebCodecs H.264. Install Playwright locally with `npm install --no-save --package-lock=false playwright` or point NODE_PATH at a node_modules directory containing it.
 
 | Command | Output |
 | --- | --- |

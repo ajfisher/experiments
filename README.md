@@ -14,7 +14,9 @@ Small games, instruments and other investigations by [AJ Fisher](https://ajfishe
 
 ## Run locally
 
-Use macOS or Linux with GNU Make, Python 3.10+, Node.js 24, FFmpeg with libmp3lame, and cwebp. A normal build uses no npm packages. On macOS, Homebrew provides the media tools in `ffmpeg` and `webp`.
+Use macOS or Linux with GNU Make, Python 3.10+ and Node.js 24. A normal build uses no npm packages. The collection build and GitHub Actions use `lame` for Overclock's MP3 and `cwebp` for BucketBench. On macOS, install both with `brew install lame webp`.
+
+Overclock can also use an existing FFmpeg with libmp3lame if `lame` is missing. Only the optional Overclock movie and the local Bucket Conversion Index video build require FFmpeg.
 
 ```sh
 make list
@@ -24,7 +26,7 @@ make dev
 
 Open the [gallery](http://127.0.0.1:8000/) or go directly to [Wrongwave FM](http://127.0.0.1:8000/wrongwave/). Ctrl-C stops the server.
 
-**Bucket Conversion Index** uses a third-party video excluded from Git. Its [README](experiments/bucketindex/README.md) explains the local input. An ordinary checkout builds five projects and still runs the Bucket Index scoring and API tests. A missing video is reported explicitly. Use `make build-all` when a complete collection is required.
+**Bucket Conversion Index** uses a third-party video excluded from Git. Its [README](experiments/bucketindex/README.md) explains the local input. An ordinary checkout skips the video build and still runs the Bucket Index scoring and API tests. A missing video is reported explicitly. Use `make build-all` when a complete collection is required.
 
 | Command | Behaviour |
 | --- | --- |
