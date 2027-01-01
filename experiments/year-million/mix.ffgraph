@@ -1,0 +1,10 @@
+[1:a]volume=14dB[score];
+[2:a]asplit=7[cloth][air][ice][fire][bay][sea][end];
+[cloth]atrim=end=17,afade=t=out:st=10:d=7,volume=15dB[near];
+[air]atrim=start=10:end=26.5,asetpts=PTS-STARTPTS,afade=t=in:d=4,afade=t=out:st=13:d=3.5,volume=13dB,adelay=22000:all=1[wind];
+[ice]atrim=start=38.5:end=52,asetpts=PTS-STARTPTS,afade=t=in:d=3,afade=t=out:st=10:d=3,volume=13dB,adelay=55000:all=1[snow];
+[fire]atrim=start=51:end=60,asetpts=PTS-STARTPTS,afade=t=in:d=1,afade=t=out:st=7:d=2,volume=19dB,adelay=86500:all=1[embers];
+[bay]atrim=start=56,asetpts=PTS-STARTPTS,afade=t=in:d=4,afade=t=out:st=18:d=5,volume=16dB,adelay=102000:all=1[seaAir];
+[sea]atrim=start=38.5:end=52,asetpts=PTS-STARTPTS,afade=t=in:d=4,afade=t=out:st=10:d=3,lowpass=f=500,volume=12dB,adelay=136000:all=1[deep];
+[end]atrim=end=8,afade=t=out:st=5:d=3,volume=15dB,adelay=163000:all=1[tail];
+[score][near][wind][snow][embers][seaAir][deep][tail]amix=inputs=8:duration=first:normalize=0[mix]

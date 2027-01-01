@@ -1,0 +1,19 @@
+[0:v]format=gbrp16le,split[l][lx];
+[1:v]format=gbrp16le,split[r][rx];
+[l]crop=600:640:0:0[far];
+[lx]crop=80:640:600:0[la];
+[rx]crop=80:640:0:0[ra];
+[la][ra]blend=all_expr='A+(B-A)*(X/79)*(X/79)*(3-2*X/79)'[join];
+[r]crop=600:640:80:0[near];
+[far][join][near]hstack=inputs=3,
+curves=r='0/0.008 .27/.265 .53/.522 .85/.859 1/.996':g='0/.012 .28/.302 .56/.57 1/.993':b='0/.023 .26/.292 .63/.632 1/.962',
+split[sharp][window];
+[window]curves=all='0/0 .52/0 .79/.22 1/.94',gblur=sigma=8:steps=3[glow];
+[sharp][glow]blend=all_mode=screen:all_opacity=.135,
+scale=out_color_matrix=bt709:flags=spline+accurate_rnd,format=yuv444p10le,
+unsharp=5:5:.24:5:5:0,split[archival][display];
+[archival]format=yuv422p10le[master];
+[display]format=yuv444p,vignette=angle=PI/8,noise=c0s=4:c0f=t+u,format=yuv420p[screen];
+[2:a]atrim=start=1.6:duration=6,asetpts=PTS-STARTPTS,
+afade=t=in:d=0.46,afade=t=out:st=5.12:d=0.88,volume=26.5dB,
+alimiter=limit=.81:level=0:latency=1,aresample=48000,apad,atrim=end_sample=288000,asplit[room][air]

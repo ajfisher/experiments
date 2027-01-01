@@ -1,0 +1,12 @@
+{
+  "slug": "year-million",
+  "title": "The Other Hand",
+  "description": "Follow a line of people holding hands a million years into the past and a million years into one possible future. A film after Damien Broderick’s introduction to Year Million.",
+  "date": "2026-12-24",
+  "type": "film",
+  "tags": ["visuals", "sound", "video"],
+  "thumbnail": "poster.webp",
+  "status": "draft",
+  "featured": false,
+  "timeline": false
+}
