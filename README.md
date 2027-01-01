@@ -39,8 +39,6 @@ Open the [gallery](http://127.0.0.1:8000/) or go directly to [Wrongwave FM](http
 | `make browser` | Run each available project's hosted Chrome checks, with no production writes. |
 | `make portable NAME=wrongwave` | Build the offline edition in `exports/`. Omit NAME for all available editions. |
 | `make new NAME=radio-garden` | Create a draft with a minimal page, Makefile, metadata and README. |
-| `make feedback NAME=slug` | Preview one project locally with [typed and dictated playtest notes](tools/feedback/). |
-| `make notes NAME=slug` | List pending notes. Use `make watch-notes NAME=slug` to follow new ones. |
 
 Use `NAME=slug` to narrow browser checks, project checks, builds and exports. The collection tests always run with `make check`. Chrome checks require Google Chrome and Playwright. Install Playwright locally with `npm install --no-save --package-lock=false playwright` or set `NODE_PATH` to an existing installation. Set `AJF_HANDLERS` to the ajf.io handlers directory to exercise the edge policies in supported checks.
 
