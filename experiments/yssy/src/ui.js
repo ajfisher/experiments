@@ -1344,6 +1344,8 @@ export class UI {
     if (this.hidden || this.app.sky.tun > 0.5) return;
     const cam = this.pl.cam,
       V = (this._v ||= new THREE.Vector3()),
+      // Scenery labels can appear before the first live aircraft.
+      direction = (this._w ||= new THREE.Vector3()),
       L = [];
     const own = this.pl.mode === 'watch' && this.pl.wview > 0 && this.pl.wview < 4 ? this.pl.watch : null;
     for (const p of this.fleet.map.values()) {
@@ -1353,8 +1355,7 @@ export class UI {
       V.y += T.yc + T.Dh * 0.5 + T.L * 0.09;
       V.project(cam);
       if (V.z > 1 || (V.z < -1 && !cam.reversedDepth) || Math.abs(V.x) > 1.1 || Math.abs(V.y) > 1.1) continue;
-      const f = (this._w ||= new THREE.Vector3());
-      f.copy(p.pos).sub(cam.position);
+      const f = direction.copy(p.pos).sub(cam.position);
       const e = cam.matrixWorld.elements;
       if (f.x * -e[8] + f.y * -e[9] + f.z * -e[10] <= 0) continue;
       const x = (V.x * 0.5 + 0.5) * W,
@@ -1430,7 +1431,7 @@ export class UI {
         V.copy(s.pos);
         V.y += TYPES[s.type].yc + TYPES[s.type].Dh * 0.8;
         V.project(cam);
-        const f = this._w.copy(s.pos).sub(cam.position),
+        const f = direction.copy(s.pos).sub(cam.position),
           e = cam.matrixWorld.elements;
         if (f.x * -e[8] + f.y * -e[9] + f.z * -e[10] <= 0 || Math.abs(V.x) > 1) continue;
         g.font = '11.5px Helvetica, Arial';

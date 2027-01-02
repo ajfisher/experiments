@@ -1176,7 +1176,7 @@
         copy = $('copy');
       Share.encode(v)
         .then((hash) => {
-          code.value = location.protocol === 'file:' ? hash : location.href.split('#')[0] + hash;
+          code.value = location.protocol === 'file:' ? hash : location.origin + location.pathname + hash;
           copy.disabled = false;
         })
         .catch(() => toast('This browser cannot compress village links.'));
@@ -1235,6 +1235,13 @@
     previewMap(v.map.kind,returning ? rollSeed() : v.map.seed);
     if (returning) $('landscapes').querySelector('[aria-pressed=true]').focus({preventScroll:true});
   }
+  // A saved village or shared snapshot can skip the arrival screen entirely.
+  function enterVillage() {
+    if (arrival.hidden) globalThis.experimentAction?.('start');
+  }
+  $('scene').addEventListener('pointerdown', enterVillage);
+  $('scene').addEventListener('wheel', enterVillage, {passive:true});
+  $('hud').addEventListener('click', enterVillage);
   function leaveArrival() {
     arrival.hidden = true;
     selection = null;
@@ -1242,6 +1249,7 @@
     $('village').prepend($('seal'));
     previousVillage = null;
     view.reset();
+    enterVillage();
   }
   $('returnVillage').onclick = () => {
     if (!previousVillage) return;
@@ -1401,6 +1409,7 @@
       a.download=v.map.name+'-Year-'+V.yearAt(v.tick)+'.hearthvale.json';
       a.href=URL.createObjectURL(data);
       a.click();
+      globalThis.experimentAction?.('download');
       setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     } else if (b.id==='loadFile') $('filePicker').click();
     else if (b.id==='keepFile' && fromFile) {
@@ -1435,6 +1444,7 @@
       code.select();
       try {
         await navigator.clipboard.writeText(code.value);
+        globalThis.experimentAction?.('share');
         toast('Village copied');
       } catch {
         toast('Copy the selected text to share.');
@@ -1515,7 +1525,10 @@
   }
   $('cameraShot').onclick = takePicture;
   $('discardPicture').onclick = () => print.close();
-  download.onclick = () => print.close('download');
+  download.onclick = () => {
+    globalThis.experimentAction?.('download');
+    print.close('download');
+  };
   print.onclose = () => {
     const url = download.href;
     $('printView').removeAttribute('src');

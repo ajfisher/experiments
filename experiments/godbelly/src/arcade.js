@@ -59,7 +59,7 @@
       case 'missMoon':announce('Luna slipped the tether',event.passes===1?'One more pass. Aim for the moon.':'Two more passes. Aim for the moon.',2.75);break;
       case 'critical':ui['critical-caption'].textContent=flight.state.hp<=0?'Hull breached':'Luna out of reach';break;
       case 'lost':endReport(false);break;
-      case 'won':homecoming();break;
+      case 'won':globalThis.experimentAction?.('complete');homecoming();break;
     }
     lastHud=-1;
   }
@@ -84,6 +84,7 @@
     if(!scene)scene=new G.Scene(ui.world,ui.glass);
     scene.reset();
     flight=new G.Flight(seed,notify);music.reset();
+    globalThis.experimentAction?.('start');
     announce('Lunar salvage control','Aim your white sight through the mint rings.',3.3);
     ui.glass.focus({preventScroll:true});updateHud();scene.render(flight,0,reduced.matches);schedule();
   }

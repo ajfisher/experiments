@@ -34,6 +34,7 @@ Open the [gallery](http://127.0.0.1:8000/) or go directly to [Wrongwave FM](http
 | `make deploy-plan` | Build locally and print the upload order and cache paths. No AWS credentials or writes. |
 | `make gallery` | Build the homepage, JSON and gallery assets in `build/gallery/` using existing hosted experiment URLs. |
 | `make check-gallery` | Exercise the standalone gallery in Chrome with local routing and artwork. |
+| `make check-analytics` | Check consent, events and both public URL forms locally. Use `NAME=slug` to exercise one project's actual start control. |
 | `make gallery-card` | Capture the gallery social preview in `gallery/share.jpg`. Rebuild the gallery to include it. |
 | `make build` | Assemble the gallery and available published and unlisted projects in a fresh root `dist/`. |
 | `make build NAME=overclock` | Replace just `dist/overclock/`. Named builds also work for drafts and fail on missing inputs. |
@@ -43,6 +44,34 @@ Open the [gallery](http://127.0.0.1:8000/) or go directly to [Wrongwave FM](http
 | `make new NAME=radio-garden` | Create a draft with a minimal page, Makefile, metadata and README. |
 
 Use `NAME=slug` to narrow browser checks, project checks, builds and exports. The collection tests always run with `make check`. Chrome checks require Google Chrome and Playwright. Install Playwright locally with `npm install --no-save --package-lock=false playwright` or set `NODE_PATH` to an existing installation. Set `AJF_HANDLERS` to the ajf.io handlers directory to exercise the edge policies in supported checks.
+
+## Experiment analytics
+
+The gallery and hosted projects share the blog's GA4 web stream. The **Experiments · Reach, starts and outcomes** exploration groups activity by `experiment_slug`. Read **Starts per 100 views** on each project row. The gallery has no start action. **People by action** counts distinct users, while **Action counts** includes repeated shares and downloads. **Discovery** separates entry route from session source. **Launch week** uses days 1–7 from the catalogue date in Melbourne, within the selected report dates.
+
+Google Analytics loads on the production host after opt-in. Change the choice in the gallery footer. Global Privacy Control, Do Not Track, local previews, embedded frames, offline visits and portable editions stay out. Counts therefore cover a subset of traffic. CloudFront separately records requests, including automated traffic, on the hosting side.
+
+* `experiment_select` records the destination of a gallery card or blog link. The blog uses its own existing Google tag. Both sites suppress referrers. A normal gallery click stores the destination slug and timestamp in the tab. The matching project records that selection once on arrival within 30 seconds. Opening in another tab or blocking storage uses a best-effort click event instead. Blog attribution can be inferred from the cross-domain linker.
+* `experiment_start` and `experiment_complete` each fire at most once per measured page load. A completion requires an observed start. Open-ended projects have no completion event.
+* `experiment_download` counts a requested download. `experiment_share` counts a successful clipboard write or opening a social composer. Neither verifies what someone did afterwards.
+
+| Project | First action | Completion |
+| --- | --- | --- |
+| BucketBench | Run the benchmark | Results ready |
+| Bucket Conversion Index | Video plays | Report appears |
+| Cabin Loops | Playback starts | — |
+| Evergreen | Start decorating or edit a tree | Open showcase |
+| Godbelly | Launch a flight | Win |
+| Hearthvale | Enter a village or interact with a restored one | — |
+| Overclock | Playback starts | Reach the end |
+| Redshift | Start a run | Finish a leg |
+| Redshift 3D | Take control of playback, comparison or camera | — |
+| Wrongwave | Start the receiver | Discover the return station |
+| YSSY | Choose a starting mode | — |
+
+For a new project, call `globalThis.experimentAction?.('start')` at the first meaningful action. Use `complete`, `download` or `share` where applicable. Pass only the action. Never send scores, uploaded files, IDs, saved state or full URLs. The build adds the loader to hosted indexes. Keep it out of project source templates and portable files.
+
+The browser check intercepts requests locally. By default it stubs the Google script. Set `GA_TAG_FIXTURE` to a local copy of the public Google tag to verify batched requests too. The YSSY start test uses the same local scene packs as its browser check. Bucket Index requires the local video and still follows its [manual release procedure](experiments/bucketindex/README.md#aws-launch).
 
 ## Add an experiment
 

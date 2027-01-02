@@ -14,7 +14,7 @@ function setup(){
   if(!live)return;
   all('[data-act=stats]').forEach(b=>b.hidden=false);
   $('#opt').hidden=!!stored||submitted;
-  $('#privacy').textContent=$('#opt').hidden?'Practice run · Your first entry is already recorded.':'No account required. Only a time and a random ID are sent.';
+  $('#privacy').textContent=$('#opt').hidden?'Practice run · Your first entry is already recorded.':'No account required. The study receives a time and a random ID. Site analytics are optional and separate.';
 }
 setup();
 video.src=asset('demo.mp4');
@@ -62,7 +62,10 @@ function start(){
 function toggle(){if(video.paused)start();else video.pause()}
 $('#audio').onclick=()=>{video.muted=!video.muted;sound()};
 $('#play').onclick=toggle;$('#overlay').onclick=toggle;video.onclick=toggle;
-video.onplaying=()=>{notice();controls()};
+video.onplaying=()=>{
+  if(state==='watch')globalThis.experimentAction?.('start');
+  notice();controls()
+};
 video.onwaiting=()=>{notice('Buffering…');$('#want').disabled=true};
 video.onpause=()=>{notice();controls()};
 video.onerror=failed;
@@ -76,6 +79,7 @@ document.addEventListener('keydown',e=>{
   }
 });
 function finish(tick){
+  globalThis.experimentAction?.('complete');
   const current=++session;
   result=tick;screen('report');video.pause();cancelAnimationFrame(frame);
   const index=Study.stage(tick),[,feature,type,diagnosis]=Study.stages[index];
@@ -83,7 +87,7 @@ function finish(tick){
   $('#outcome').textContent=index===7?'Full exposure · No conversion':'Time to conversion';
   $('#finalTime').textContent=Study.time(tick);$('#feature').textContent=feature;$('#type').textContent=type;
   $('#diagnosis').textContent=diagnosis;$('#comparison').textContent='';
-  $('#receipt').textContent=live?'Checking study results…':'Personal result · No data sent';
+  $('#receipt').textContent=live?'Checking study results…':'Personal result · No study entry sent';
   $('#type').focus({preventScroll:true});
   if(live)compare(tick,current);
 }
@@ -190,7 +194,8 @@ async function makeCard(tick){
   return el
 }
 async function save(){
-  const a=document.createElement('a');a.download='Bucket-Conversion-Index.png';a.href=(await makeCard(result)).toDataURL();a.click()
+  const a=document.createElement('a');a.download='Bucket-Conversion-Index.png';a.href=(await makeCard(result)).toDataURL();a.click();
+  globalThis.experimentAction?.('download');
 }
 async function share(){
   const i=Study.stage(result),[,feature,type]=Study.stages[i];
@@ -199,10 +204,11 @@ async function share(){
   dialog('Share your report');
   const card=await makeCard(result);content.append(card);
   content.insertAdjacentHTML('beforeend','<p>Save the image to attach to your post.</p><div class="tools"><button class="action" data-act="save">Save image ↓</button><button class="link" id="copy">Copy text</button><a id="bluesky" target="_blank" rel="noopener">Bluesky ↗</a></div>');
+  $('#bluesky').onclick=()=>globalThis.experimentAction?.('share');
   $('#bluesky').href='https://bsky.app/intent/compose?text='+encodeURIComponent(message);
   $('#copy').onclick=async e=>{
     const b=e.currentTarget;
-    try{await navigator.clipboard.writeText(message);b.textContent='Copied'}
+    try{await navigator.clipboard.writeText(message);globalThis.experimentAction?.('share');b.textContent='Copied'}
     catch{const field=document.createElement('textarea');field.value=message;content.append(field);field.select()}
   }
 }

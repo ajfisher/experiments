@@ -779,6 +779,7 @@ async function boot() {
   app.start = (m) => {
     if (started) return;
     started = true;
+    globalThis.experimentAction?.('start');
     fleet.pt = 0;
     /* use the whole buffer gathered while loading */ sfx.start();
     intro.classList.add('gone');

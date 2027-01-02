@@ -31,5 +31,8 @@ fs.writeFileSync('dist/index.html',packagePage(false));
 fs.mkdirSync(hosted,{recursive:true});
 fs.copyFileSync('dist/demo.mp4',hosted+'/demo.mp4');
 for(const dir of ['dist',hosted]) fs.copyFileSync('src/preview.png',dir+'/preview.png');
-fs.writeFileSync(hosted+'/index.html',packagePage(true));
+// This site is also built manually outside the collection release.
+fs.writeFileSync(hosted+'/index.html',execFileSync('python3',['../../tools/site_analytics.py'],{
+  input:packagePage(true),maxBuffer:8*1024*1024
+}));
 console.log('Packed personal and CloudFront study pages');

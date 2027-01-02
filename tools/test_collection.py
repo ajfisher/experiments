@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import gallery
+from site_analytics import instrument
 from collection import build, catalogue, new, select, validate
 
 
@@ -97,6 +98,21 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(entries[1]['image'], 'https://experiments.ajf.io/sample/image.png')
         del item['timeline']
         self.assertEqual(json.loads(gallery.feed({'sample': item}))['experiments'], [])
+
+    def test_analytics(self):
+        source = '<title>Sample</title><h1>Sample</h1>'
+        self.assertEqual(instrument(source, self.data), source)
+        public = {**self.data, 'status': 'unlisted'}
+        page = instrument(source, public)
+        self.assertEqual(page.count('data-experiment="sample"'), 1)
+        self.assertEqual(instrument(page, public), page)
+        self.assertIn('data-experiment="gallery"', instrument(source))
+        self.data.update(public)
+        build(self.root, self.items, ['sample'], 'sample')
+        hosted = self.root / 'dist/sample/index.html'
+        self.assertIn('data-experiment="sample"', hosted.read_text())
+        raw = self.root / 'experiments/sample/src/index.html'
+        self.assertNotIn('googletagmanager', raw.read_text())
 
     def test_staging(self):
         dest = self.root / 'dist'

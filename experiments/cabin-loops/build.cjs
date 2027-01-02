@@ -27,7 +27,10 @@ if (process.argv.includes('--portable')) {
   console.log('Wrote exports/Cabin Loops.html');
 } else {
   mkdirSync(output, { recursive: true });
-  const html = page(true);
+  // Include the hosted tag in the service worker's cache revision.
+  const html = require('node:child_process').execFileSync('python3', ['../../tools/site_analytics.py'], {
+    input: page(true), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
+  });
   write('index.html', html);
   write('offline.html', portable);
   const hash = createHash('sha256').update(html).update(portable);

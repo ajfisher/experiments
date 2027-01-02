@@ -86,6 +86,7 @@
   }
   function discoverReturn() {
     if (foundReturn || !hasAllClues() || !deck.active || station!==last || frequency!==last.frequency) return;
+    globalThis.experimentAction?.('complete');
     foundReturn=true; saveLog(); buildPresets();
     toast('A phone is ringing in the Yarra. Return line logged.');
   }
@@ -125,6 +126,7 @@
     if (!starting) {
       $('listen').disabled=true; $('listen-label').textContent='Tuning in…';
       starting=deck.start().then(() => {
+        globalThis.experimentAction?.('start');
         discoverReturn(); refreshTransport(); instruments.invalidate(); tick(); return true;
       }).catch(() => {
         toast('Audio output is unavailable. Open the offline receiver in a browser with sound enabled.');
@@ -382,6 +384,7 @@
       const url=URL.createObjectURL(tape.blob); modalUrls.push(url);
       const player=tapePlayer(tape,title,level);
       const links=node('div','tape-options'); const file=node('a','','Download WAV');
+      file.onclick=()=>globalThis.experimentAction?.('download');
       file.href=url; file.download='wrongwave-'+new Date(tape.created).toISOString().replace(/[:.]/g,'-')+'.wav';
       const erase=action('Erase',() => {
         if (erase.dataset.confirm!=='yes') { erase.dataset.confirm='yes'; erase.textContent='Confirm erase'; return; }

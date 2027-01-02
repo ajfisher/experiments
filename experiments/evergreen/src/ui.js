@@ -276,6 +276,7 @@ function commit(pieces, sound) {
     notice('Tree full · Remove a few decorations first');
     return;
   }
+  globalThis.experimentAction?.('start');
   undo.push(state.pieces);
   if (undo.length > 80) undo.shift();
   redo = [];
@@ -602,6 +603,7 @@ function start(keep) {
   redo = [];
   resetItems();
   show('play');
+  globalThis.experimentAction?.('start');
   save(previous);
 }
 $('start').onclick = () => start(false);
@@ -615,6 +617,7 @@ $('back').onclick = () => show('play');
 $('orbit').onclick = () => {
   finish();
   show('orbit');
+  globalThis.experimentAction?.('complete');
 };
 $('pause').onclick = () => {
   scene.pause(!scene.paused);
@@ -627,6 +630,7 @@ $('snap').onclick = $('photo').onclick = () => {
   a.href = scene.photo();
   a.download = 'Evergreen.jpg';
   a.click();
+  globalThis.experimentAction?.('download');
 };
 // Reuse the controls so reopening Share cannot start a second export while the first is busy.
 const treeExport = document.createElement('div');
@@ -650,6 +654,7 @@ const exportButton = button(
       setTimeout(() => URL.revokeObjectURL(url), 30000);
       a.href = url;
       a.click();
+      globalThis.experimentAction?.('download');
       exportStatus.textContent = 'Your 3D tree is ready as Evergreen.glb.';
     } catch (error) {
       console.warn('Tree export failed', error);
@@ -676,7 +681,7 @@ $('share').onclick = () => {
   const input = document.createElement('input');
   input.type = 'text';
   input.setAttribute('aria-label', portable ? 'Tree code' : 'Tree link');
-  input.value = (portable ? '' : location.href.split('#')[0]) + D.encode(state);
+  input.value = (portable ? '' : location.origin + location.pathname) + D.encode(state);
   input.onfocus = () => input.select();
   content.append(input);
   const copy = button(
@@ -686,6 +691,7 @@ $('share').onclick = () => {
       input.select();
       try {
         await navigator.clipboard.writeText(input.value);
+        globalThis.experimentAction?.('share');
         copy.textContent = 'Copied';
       } catch {
         copy.textContent = document.execCommand('copy') ? 'Copied' : 'Select and copy the text above';
