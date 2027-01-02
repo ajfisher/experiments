@@ -1730,6 +1730,8 @@ const Models = (() => {
       const l = row[j - 1] || (arc === PI ? row[count - 1] : point);
       const r = row[j + 1] || (arc === PI ? row[1] : point);
       const across = new T.Vector3(r[0] - l[0], r[1] - l[1], r[2] - l[2]);
+      // A closed end has no tangent across the ring at its pole.
+      if (across.lengthSq() === 0) return new T.Vector3(0, i ? 1 : -1, 0);
       const up = new T.Vector3(next[0] - prev[0], next[1] - prev[1], next[2] - prev[2]);
       return across.cross(up).normalize();
     }));
@@ -2150,19 +2152,112 @@ const Models = (() => {
     };
     return g;
   }
+  const babyHead=new T.SphereGeometry(1,28,20);
+  function sleepingHead(b,face,locks,linen) {
+    const w=0.069, h=0.074, d=0.067;
+    b.shape(babyHead,face,0,0,0,w,h,d);
+    // Feather a little warmth into each cheek, keeping one continuous skin.
+    const blush=new T.Color(face).lerp(new T.Color(0xe57058),0.65);
+    const tint=new T.Color();
+    for(let i=0;i<b.vertices.length;i+=3) {
+      const x=b.vertices[i], y=b.vertices[i+1], z=b.vertices[i+2];
+      if(z<0) continue;
+      const r=Math.hypot(Math.abs(x)-0.038,y+0.022);
+      tint.setHex(face).lerp(blush,1-T.MathUtils.smoothstep(r,0.006,0.026)).toArray(b.colors,i);
+    }
+    // Follow the curve of the face all the way to the ends of the eyelids.
+    function stroke(colour,radius,x,y,length,bend) {
+      const line=[];
+      for(let i=-3;i<=3;i++) {
+        const u=x+length*i/3, v=y+bend*(i/3)**2;
+        line.push(new T.Vector3(u,v,d*Math.sqrt(1-(u/w)**2-(v/h)**2)));
+      }
+      const tube=new T.TubeGeometry(new T.CatmullRomCurve3(line),6,radius,6);
+      b.shape(tube,colour,0,0,0,1,1,1);
+      for(const end of [line[0],line.at(-1)]) b.orb(colour,end.x,end.y,end.z,radius);
+    }
+    for(const side of [-1,1]) {
+      b.orb(face,side*0.067,-0.013,0,0.011,0.016,0.009,true);
+      b.orb(blush,side*0.069,-0.014,0.006,0.005,0.009,0.004,true);
+      stroke(locks,0.00135,side*0.03,0.011,0.011,-0.003);
+      stroke(dark,0.0023,side*0.027,-0.007,0.013,0.0048);
+    }
+    b.orb(face,0,-0.019,0.063,0.009,0.008,0.008,true);
+    stroke(0x873c39,0.002,0,-0.036,0.009,0.0017);
+    // A folded linen cap with a curl peeking out below the brim.
+    cloth(b,linen,[
+      [0.023,0.072,0.069],[0.038,0.068,0.067],
+      [0.061,0.056,0.054,0.022,-0.005],[0.079,0.031,0.032,0.036,-0.018],
+      [0.085,0,0,0,-0.021],
+    ],24);
+    cloth(b,0xfff4d6,[[0.023,0.061,0.059],[0.022,0.072,0.07],[0.026,0.075,0.072],
+      [0.036,0.073,0.07],[0.039,0.066,0.065]],24);
+    b.shape(round,locks,0.004,0.019,0.063,0.017,0.007,0.006,0,0,-0.45);
+    b.shape(round,locks,-0.012,0.022,0.062,0.011,0.006,0.006,0,0,0.54);
+  }
   function swaddle(p,material,crib=false) {
-    const b=new Batch(material), cream=0xffedc5, wool=tunics[p.id%tunics.length];
-    const face=skin[p.first%4];
-    b.orb(wool,0,0,0,0.156,0.076,0.077);
-    b.orb(cream,0,0.037,0,0.132,0.054,0.066);
-    b.orb(cream,0.117,0.047,0,0.092,0.093,0.095);
-    b.orb(face,0.122,0.083,0.027,0.075,0.073,0.074);
-    for (const side of [-1,1]) {
-      b.orb(dark,0.131+side*0.025,0.133,0.08,0.012,0.005,0.007);
-      b.box(wool,-0.013,0.046,0.038,0.053,0.077,0.092,0,0,side*0.73);
+    const b=new Batch(material), linen=0xffebc3, wool=tunics[p.id%tunics.length];
+    const face=skin[p.first%skin.length];
+    sleepingHead(b,face,hair[p.last%hair.length],linen);
+    const headEnd=b.vertices.length;
+    // Model upright, with one fist tucked beside the cheek and the other
+    // resting on the chest. The sleeves disappear into the top of the wrap.
+    b.orb(linen,0,0.005,0.038,0.076,0.071,0.061,true);
+    for(const side of [-1,1]) {
+      const raised=side===(crib?-1:1);
+      const x=side*(raised?0.059:0.021), y=raised?0.049:0.011, z=raised?0.102:0.109;
+      b.orb(linen,side*0.062,0.004,0.05,0.029,0.046,0.04,true);
+      b.shape(round,0xfff4d6,(side*0.076+x)/2,y*0.44,0.08,0.025,0.024,0.04,
+        raised?-0.79:-0.24,-side*(raised?0.29:0.84));
+      // Turn the wrists inwards. Show the backs of the hands with the
+      // fingers folding down from the knuckles into the cheek and shirt.
+      const turn=side*(raised?0.63:1.32), u=sin(turn), v=cos(turn);
+      b.shape(round,0xeacb92,x+0.016*u,y-0.016*v,z-0.008,
+        0.023,0.009,0.022,raised?0.72:0.32,0,turn);
+      b.orb(face,x,y,z,0.017,0.016,0.014,true);
+      for(let k=-1.5;k<=1.5;k++) {
+        const across=k*0.0065, reach=0.014-0.0015*k*k;
+        b.shape(round,face,x+across*v-reach*u,y+across*u+reach*v,z-0.002,
+          0.0048,0.0065,0.011,0,0,turn);
+      }
+      b.shape(round,face,x+side*0.012*v-0.005*u,y+side*0.012*u+0.005*v,z+0.002,
+        0.006,0.011,0.008,0,0,turn+side*0.37);
+    }
+    // A rounded foot, a little fullness at the knees and a turned-back hem.
+    cloth(b,wool,[
+      [-0.182,0,0,0,0.018],[-0.177,0.038,0.039,0.04,0.02],
+      [-0.153,0.064,0.054,0.04,0.025],[-0.129,0.068,0.059,0.03,0.03],
+      [-0.09,0.085,0.073,0.02,0.038],[-0.054,0.087,0.07,0.03,0.034],
+      [-0.018,0.084,0.067,0.02,0.031,-0.017],[0.004,0.055,0.043,0,0.036],
+    ],24);
+    cloth(b,linen,[[-0.048,0.087,0.071,0.02,0.035,-0.013],
+      [-0.043,0.092,0.074,0.02,0.035,-0.014],[-0.019,0.092,0.072,0.01,0.034,-0.017],
+      [-0.013,0.085,0.066,0.01,0.033,-0.017]],24);
+    cloth(b,wool,[[-0.037,0.094,0.075,0.02,0.035,-0.015],
+      [-0.032,0.094,0.075,0.02,0.035,-0.016]],24);
+    // A little embroidered flower over the knees.
+    for(let k=0;k<6;k++) {
+      const a=k*PI/3;
+      b.shape(round,linen,0.011*sin(a),-0.09+0.011*cos(a),0.11,0.004,0.009,0.0035,0,0,-a);
+    }
+    b.orb(0xe8ac47,0,-0.09,0.112,0.005,0.005,0.003,true);
+    // Lay the whole bundle along the cradle. Turn only the head, towards
+    // the room in a crib or outwards when carried, keeping one draw call.
+    const tilt=new T.Quaternion().setFromEuler(new T.Euler(0.21,crib?-0.38:0.46,0,'YXZ'));
+    const v=new T.Vector3();
+    for(const values of [b.vertices,b.normals]) {
+      for(let i=0;i<values.length;i+=3) {
+        v.fromArray(values,i);
+        if(i<headEnd) {
+          v.applyQuaternion(tilt);
+          if(values===b.vertices) {v.y+=0.11;v.z+=0.066;}
+        }
+        values[i]=v.y;values[i+1]=v.z;values[i+2]=v.x;
+      }
     }
     if(crib) {
       b.box(0xb27a44,0,-0.071,0,0.467,0.054,0.257);
+      b.box(0xe7c998,0,-0.025,0,0.422,0.04,0.221);
       for(const side of [-1,1]) {
         b.box(lightWood,0,0.006,side*0.126,0.46,0.143,0.032);
         b.box(timber,side*0.23,-0.046,0,0.037,0.328,0.282);
@@ -2187,15 +2282,23 @@ const Models = (() => {
     if(child && data.bundle?.userData.id!==child.id) {
       if(data.bundle) {g.remove(data.bundle);data.bundle.geometry.dispose();}
       data.bundle=swaddle(child,mat);
+      // The carried swaddle spans just under a third of the adult's height.
+      data.bundle.scale.setScalar(0.67);
+      data.bundle.rotation.z=0.24;
       data.bundle.userData.id=child.id;
       g.add(data.bundle);
     }
     if(data.bundle) data.bundle.visible=!!child;
     if(child) {
-      const y=0.572+0.013*sin(clock*3.24);
-      data.bundle.position.set(0,y,0.202);
-      data.bundle.rotation.z=0.18;
-      for(const side of [-1,1]) Trades.grip(g,side,new T.Vector3(side*0.114,y-0.029,0.234));
+      const y=0.572+0.006*sin(clock*3.24);
+      data.bundle.position.set(0,y,0.156);
+      data.bundle.updateMatrix();
+      // Support the neck and knees in the bundle's tilted frame.
+      for(const {side,wrist} of data.limbs) {
+        const palm=side>0 ? new T.Vector3(0.091,-0.004,0.046) : new T.Vector3(-0.093,-0.037,0.05);
+        Trades.grip(g,side,palm.applyMatrix4(data.bundle.matrix));
+        wrist.rotation.set(side<0?-0.23:0.08,side*1.5,0);
+      }
     }
   }
   function animate(g, p, time, mode) {

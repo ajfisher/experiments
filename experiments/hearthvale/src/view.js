@@ -767,7 +767,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
         room.nursery=new T.Group();
         room.floor.add(room.nursery);
         for (const [i,baby] of atHome.entries()) {
-          const g=baby.age===0 ? Models.swaddle(baby,mat.solid,true) :
+          const g=baby.age===0 ? Models.swaddle(baby,mat.faces,true) :
             Models.citizen(baby,mat.faces,'Child',false,V.seasonAt(v.tick));
           const side=room.plan.door<0?1:-1;
           g.position.set(side*(room.plan.w-0.34-i*0.42),baby.age===0?0.37:0.13,room.plan.d-0.31);
@@ -775,7 +775,7 @@ function valleyView(canvas, onPick, onPan, onMove) {
             g.scale.setScalar(0.44+baby.age*0.04);
             g.rotation.y=-side*2.15;
             g.userData.toddler=baby;
-          }
+          } else g.scale.x=side; // Keep the baby's head by the wall, feet towards the aisle.
           room.nursery.add(g);
         }
       }
