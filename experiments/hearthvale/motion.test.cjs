@@ -10,6 +10,63 @@ const v=V.create(1729,0);
 const adult=v.people.find(p=>p.age>=18);
 const palm=l=>l.wrist.localToWorld(new THREE.Vector3(0,-0.03,0));
 
+// The models batch all parts as non-indexed triangles. Measure the actual
+// surface rather than the distance to a pivot inside the mesh.
+function touches(geometry,point,margin,skipColour) {
+  const {position,color}=geometry.attributes;
+  const triangle=new THREE.Triangle(), nearest=new THREE.Vector3(), tint=new THREE.Color();
+  for(let i=0;i<position.count;i+=3) {
+    if(skipColour!=null && tint.fromBufferAttribute(color,i).getHex()===skipColour) continue;
+    triangle.setFromAttributeAndIndices(position,i,i+1,i+2);
+    if(triangle.closestPointToPoint(point,nearest).distanceTo(point)<margin) return true;
+  }
+  return false;
+}
+
+test('sleeping infants keep their eyelids on the face in the cradle and in arms',()=>{
+  const baby={id:21,first:16,last:4,age:0};
+  const eyelid=0x392922;
+  for (const crib of [true,false]) {
+    const bundle=Models.swaddle(baby,material,crib);
+    const {position,color,normal}=bundle.geometry.attributes;
+    const tint=new THREE.Color(), point=new THREE.Vector3();
+    const lids=[];
+    for (let i=0;i<position.count;i++) {
+      assert.ok(point.fromBufferAttribute(normal,i).length()>0.99,'unlit seam');
+      const colour=tint.fromBufferAttribute(color,i).getHex();
+      if (colour===eyelid) lids.push(new THREE.Vector3().fromBufferAttribute(position,i));
+    }
+    const eyes=new THREE.Box3().setFromPoints(lids);
+    assert.ok(eyes.getSize(point).z>0.06,'two closed eyes');
+    assert.ok(eyes.getCenter(point).z*(crib?-1:1)>0,'looks towards the room or out of the arms');
+    for (const lid of lids) assert.ok(touches(bundle.geometry,lid,0.004,eyelid),'floating eyelid');
+    bundle.geometry.dispose();
+  }
+});
+
+test('both palms support a sleeping infant as the parent walks',()=>{
+  const g=Models.citizen(adult,material,'Farmer');
+  const baby={id:24,first:9,last:2,age:0};
+  const {width,height}=g.userData;
+  g.scale.set(width,height,width);
+  for(const t of [0,0.5,1.5,2]) {
+    Models.animate(g,adult,t,{moving:true});
+    Models.care(g,adult,0,baby,material,t);
+    const {limbs,bundle}=g.userData;
+    bundle.geometry.computeBoundingBox();
+    const length=bundle.geometry.boundingBox.getSize(new THREE.Vector3()).x*bundle.scale.x;
+    assert.ok(length>0.22 && length<0.29,'newborn fits across the chest');
+    for(const limb of limbs) {
+      const contact=bundle.worldToLocal(palm(limb));
+      assert.ok(contact.x*limb.side>0.07 && contact.x*limb.side<0.12);
+      assert.ok(Math.abs(contact.z)<0.06 && contact.y<0 && contact.y>-0.05);
+      assert.ok(touches(bundle.geometry,contact,0.022),'palm must touch the swaddle');
+    }
+  }
+  Models.care(g,adult,0,null,material,3);
+  assert.equal(g.userData.bundle.visible,false);
+});
+
 test('every furnished building draws both a floor plan and a walk-in room',()=>{
   const sites=v.map.sites.filter(Rooms.available);
   sites.push({...v.map.sites[v.map.oldMill],type:'Granary'});
