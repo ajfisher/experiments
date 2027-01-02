@@ -15,6 +15,7 @@ const hooks = registerHooks({
 const { Fleet } = await import('../src/fleet.js');
 const { airlineFor, liveryMats } = await import('../src/liveries.js');
 const { Player } = await import('../src/player.js');
+const { UI } = await import('../src/ui.js');
 const { Group, PerspectiveCamera, Vector3 } = await import('three');
 hooks.deregister();
 
@@ -148,6 +149,26 @@ for (const type of ['DH8D', 'B738', 'HELI', 'VEH']) {
     peer.model.dispose();
   });
 }
+
+test('walking can show a placeholder before a live aircraft arrives', (t) => {
+  Object.assign(globalThis, { devicePixelRatio: 1, innerWidth: 960, innerHeight: 540 });
+  t.after(() => {
+    delete globalThis.devicePixelRatio;
+    delete globalThis.innerWidth;
+    delete globalThis.innerHeight;
+  });
+  const text = [];
+  const placeholder = { type: 'B738', pos: new Vector3(0, 0, -50), dist: 50 };
+  const ui = Object.assign(Object.create(UI.prototype), {
+    pl: { mode: 'walk', cam: new PerspectiveCamera() },
+    fleet: { map: new Map(), showScenery: true, scenery: [placeholder] },
+    app: { sky: { tun: 0 } }, labels: true, boxes: [], lc: {},
+    lg: Object.assign(Object.create(drawing), { fillText: value => text.push(value) }),
+  });
+  ui.drawLabels();
+  assert.equal(text.length, 1);
+  assert.match(text[0], /Placeholder/);
+});
 
 test('the tower view follows flights from outside the cab, on every bearing', () => {
   const tower = new Vector3(-760, 48, 212);
