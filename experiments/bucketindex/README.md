@@ -6,6 +6,8 @@ The original third-party clip is kept out of Git. For a full build, put an autho
 
 ## AWS launch
 
+Only the hosted build offers the collection's optional Google Analytics. Its start and completion events are separate from the study checkbox. They carry no measurement of the reaction time, outcome or study identifier. The local edition has no Google tag.
+
 Run `make build` in this folder to prepare `aws-dist/` and the local edition. The existing experiments.ajf.io distribution serves the page, two fonts, video and preview from S3. Only `/bucketindex/api/results` goes to the uncached HTTP API, Lambda and DynamoDB in Sydney. Infrastructure belongs to the ajf.io repository.
 
 1. Confirm permission to rehost the demonstration before publishing. The source is credited below.

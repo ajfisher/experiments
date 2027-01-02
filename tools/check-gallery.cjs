@@ -50,6 +50,8 @@ async function run() {
     };
     await page.route('**/*', serve);
     await page.goto(origin);
+    await page.getByRole('button', {name:'No thanks'}).click();
+    assert.equal(await page.locator('#analytics-choice').count(), 0);
     await page.evaluate(async () => {
       await document.fonts.ready;
       await Promise.all([...document.images].map(img => {

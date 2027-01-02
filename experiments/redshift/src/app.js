@@ -110,6 +110,7 @@ function start() {
   sound.unlock();
   sound.reset();
   run = newRace(leg);
+  globalThis.experimentAction?.('start');
   if (practice) {
     run.distance = practice[1];
     run.x = section(leg, run.distance).centre;
@@ -165,6 +166,7 @@ function points() {
   return Math.floor(run.score).toLocaleString('en-AU');
 }
 function finish() {
+  globalThis.experimentAction?.('complete');
   show('results');
   el('marker').textContent = record(run.time) ? 'New best time' : leg.to;
   el('state').textContent = practice ? 'Practice complete' : 'Leg complete';

@@ -6,6 +6,8 @@ from pathlib import Path
 from shutil import copytree
 from string import Template
 
+from site_analytics import instrument
+
 ORIGIN = 'https://experiments.ajf.io'
 REPO = 'https://github.com/ajfisher/experiments/tree/main/experiments'
 ASSETS = Path(__file__).resolve().parents[1] / 'gallery'
@@ -50,7 +52,7 @@ def card(item, local, position):
     stamp = date.fromisoformat(item['date'])
     return f"""
         <article data-topics="{' '.join(topics(item))}">
-          <a href="{url}">
+          <a href="{url}" data-project="{slug}">
             <picture><img src="{url}{item['thumbnail']}" alt="" width="1200" height="630" loading="{loading}"></picture>
             <h2>{title} <svg aria-hidden="true"><use href="#arrow"/></svg></h2>
           </a>
@@ -83,5 +85,5 @@ def render(dest, items, local=()):
     for name in ('site.css', 'site.js', 'mark.svg', 'share.jpg'):
         (dest / 'gallery' / name).write_bytes((ASSETS / name).read_bytes())
     copytree(ASSETS / 'fonts', dest / 'gallery/fonts')
-    (dest / 'index.html').write_text(html, encoding='utf-8')
+    (dest / 'index.html').write_text(instrument(html), encoding='utf-8')
     (dest / 'experiments.json').write_text(feed(items), encoding='utf-8')

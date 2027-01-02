@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 
 import gallery
+from site_analytics import instrument
 
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
@@ -137,6 +138,11 @@ def build(root, items, selected, name):
             for file in required:
                 if not (out / file).is_file() or not (out / file).stat().st_size:
                     raise ValueError(f'{slug}: missing hosted file {file}')
+            page = out / 'index.html'
+            html = page.read_text(encoding='utf-8')
+            tagged = instrument(html, items[slug])
+            if tagged != html:
+                page.write_text(tagged, encoding='utf-8')
         if not name:
             gallery.render(stage, items, selected)
         dest = root / 'dist'

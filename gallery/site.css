@@ -131,6 +131,10 @@ nav {
 
 body > footer {
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  button { color: inherit; cursor: pointer; text-decoration: underline }
   margin-top: 76px;
   padding-block: 26px 36px;
   border-top: 1px solid var(--rule);

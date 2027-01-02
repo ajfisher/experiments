@@ -127,6 +127,7 @@
     await track.play();
     if(!showing){track.pause();return}
     state(true);
+    globalThis.experimentAction?.('start');
    }catch(e){
     if(!showing||e.name==='AbortError')return;
     state(false);say('Audio could not start. Press Play to try again.',true);
@@ -159,6 +160,7 @@
    splash.hidden=false;transport.hidden=true;track.currentTime=0;
    $('status').hidden=true;
    if(ended){
+     globalThis.experimentAction?.('complete');
      $('launch').querySelector('strong').textContent='Replay';
      stage.classList.add('returning');
    }

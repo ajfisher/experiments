@@ -64,6 +64,7 @@ $('#ranking').onclick=()=>{chart=true;render()};
 $('#run').onclick=async()=>{
   if(busy)return;
   busy=true;
+  globalThis.experimentAction?.('start');
   const controls=document.querySelectorAll('#run,#save,[data-action="share"],[data-action="add"]');
   controls.forEach(el=>el.disabled=true);
   const title=$('#run').innerHTML;
@@ -73,6 +74,7 @@ $('#run').onclick=async()=>{
     $('#run').textContent='Testing '+(done+1)+' / '+all().length;
     await new Promise(resolve=>setTimeout(resolve,520));
   }
+  globalThis.experimentAction?.('complete');
   done=all().length;busy=false;render();controls.forEach(el=>el.disabled=false);$('#run').innerHTML=title;
   $('#status').textContent='Run complete. MultiPail scored '+score(4)+'%. No additional compute required.';
 };
@@ -138,21 +140,23 @@ function card(){
   return el;
 }
 function saveCard(){
-  const a=document.createElement('a');a.download='BucketBench.png';a.href=card().toDataURL();a.click()
+  const a=document.createElement('a');a.download='BucketBench.png';a.href=card().toDataURL();a.click();
+  globalThis.experimentAction?.('download');
 }
 // Keep both export paths in sync, even during a slow first image decode.
 const imageReady=$('#pail').decode();
 $('#save').onclick=async()=>{await imageReady;saveCard()};
 function share(){
   const live=/^https?:$/.test(location.protocol)&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const address=live?location.href.split('#')[0]+(custom?'#'+new URLSearchParams({test:custom.name,scores:custom.passes.map(Number).join('')}):''):'';
+  const address=live?location.origin+location.pathname+(custom?'#'+new URLSearchParams({test:custom.name,scores:custom.passes.map(Number).join('')}):''):'';
   const blurb='BucketBench: Frontier AI vs. a plastic bucket.\n\n'+(custom?'My extra test — '+custom.name+'\n':'')+models.map((m,i)=>m+' '+score(i)+'%').join(' · ')+'\n\n'+(custom?'Peer review welcome.':'Only one held water.')+(live?'\n'+address:'');
   openPanel('<div class="meta">BUCKETBENCH / RESULTS</div><h2>Share results</h2><div id="preview"></div><p>'+(live?'Copy the link or download the chart for your post.':'This copy is offline. Download the image to attach to your post.')+'</p><div class="actions"><button class="primary" id="png">Download PNG</button><button id="copy">'+(live?'Copy link':'Copy text')+'</button><a id="post" target="_blank" rel="noopener">Bluesky ↗</a></div>');
   $('#preview').append(card());$('#png').onclick=saveCard;
+  $('#post').onclick=()=>globalThis.experimentAction?.('share');
   $('#post').href='https://bsky.app/intent/compose?text='+encodeURIComponent(blurb);
   $('#copy').onclick=async()=>{
     const value=address||blurb;
-    try{await navigator.clipboard.writeText(value);$('#copy').textContent='Copied!'}
+    try{await navigator.clipboard.writeText(value);globalThis.experimentAction?.('share');$('#copy').textContent='Copied!'}
     catch{let ta=document.createElement('textarea');ta.value=value;content.append(ta);ta.select()}
   };
 }

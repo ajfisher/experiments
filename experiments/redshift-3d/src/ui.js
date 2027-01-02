@@ -169,10 +169,12 @@ function setupUI() {
   });
 
   function zoom(factor) {
+    interact();
     scale = clamp(scale * factor, 0.18, 3.8);
     showFrame();
   }
   function rotate(x, y) {
+    interact();
     spin += x;
     angle = clamp(angle + y, 0.04, 1.56);
     showFrame();
@@ -191,6 +193,7 @@ function setupUI() {
     } else if (horizontal && e.target !== split) {
       seek(index + horizontal * (e.shiftKey ? 60 : 1));
     } else return;
+    interact();
     e.preventDefault();
   });
 
@@ -222,6 +225,13 @@ function setupUI() {
     { passive: false },
   );
   divider();
+  // The opening animation runs automatically. Count a viewer taking control.
+  const interact = () => globalThis.experimentAction?.('start');
+  for (const button of document.querySelectorAll('[data-mode], [data-frame], #orbit, #chase, #play, #speed')) {
+    button.addEventListener('click', interact);
+  }
+  scrub.addEventListener('input', interact);
+  split.addEventListener('input', interact);
   select(mode, orbit);
 }
 

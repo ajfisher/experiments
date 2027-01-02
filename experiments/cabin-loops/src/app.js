@@ -112,6 +112,7 @@ function download(blob, name) {
   a.href = URL.createObjectURL(blob);
   a.download = name;
   a.click();
+  globalThis.experimentAction?.('download');
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 $('save').onclick = () =>
@@ -223,6 +224,7 @@ $('play').onclick = async () => {
         timers.add(timer);
       },
     );
+    globalThis.experimentAction?.('start');
     keepAwake();
   } catch (e) {
     stop();

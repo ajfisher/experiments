@@ -3,6 +3,7 @@ async function prepare() {
   const badge = $('offline');
   const note = $('offline-info');
   $('portable').hidden = false;
+  $('portable').onclick = () => globalThis.experimentAction?.('download');
   badge.classList.add('pending');
   badge.textContent = $('offline-title').textContent = 'Go offline';
   note.textContent =
